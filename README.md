@@ -104,7 +104,7 @@ mcp_servers:
       Authorization: Bearer <key>
 ```
 
-`curl -H "Authorization: Bearer $OPERATOR_TOKEN" https://<domain>/health/books` lists every book with the **link for its owner**. The link sets a session cookie for 30 days and takes the code out of the address bar.
+Open `https://<domain>/` and paste `OPERATOR_TOKEN`: with one book it opens, with several it lists each book with the **link for its owner**. `curl -H "Authorization: Bearer $OPERATOR_TOKEN" https://<domain>/health/books` gives the same list as JSON. The owner opens their link, or pastes it or its code on the same front page; it sets a session cookie for 30 days and takes the code out of the address bar.
 
 One service holds several books: a key names its book (`name:key:book`) and reaches nothing else. Each book is `/data/books/<book>/book.sqlite`; back up `/data`.
 

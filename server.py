@@ -42,7 +42,7 @@ import sie
 import tools
 from ledger import Refused
 
-SERVER_NAME, SERVER_VERSION = "agentbook", "0.2.0"
+SERVER_NAME, SERVER_VERSION = "agentbook", "0.2.1"
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 SECRET = (os.environ.get("LINK_SECRET") or secrets.token_hex(32)).encode()
 OPERATOR = os.environ.get("OPERATOR_TOKEN", "")
@@ -287,7 +287,7 @@ SECURITY = {"X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer
             "X-Frame-Options": "DENY", "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
             **({"Strict-Transport-Security": "max-age=31536000"} if PUBLIC_URL.startswith("https://") else {})}
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
-       "form-action 'none'; frame-ancestors 'none'; base-uri 'none'")
+       "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 
 
 def in_clear(handler):
@@ -340,6 +340,34 @@ class Handler(BaseHTTPRequestHandler):
     def lang(self):
         return page.language(self.headers.get("Accept-Language"), PAGE_LANG)
 
+    def open_book(self, b):
+        """The person's session for book b, then the book page."""
+        cookie = (f"book={sign('s', b.slug, book_code(b.slug)[:12], seconds=SESSION_DAYS * 86400)}; Path=/; "
+                  f"Max-Age={SESSION_DAYS * 86400}; HttpOnly; SameSite=Lax" + ("; Secure" if PUBLIC_URL.startswith("https") else ""))
+        log(f"{b.slug}: book page opened from {client_ip(self)}")
+        return self.send(303, b"", extra={"Location": "/book", "Set-Cookie": cookie})
+
+    def front_door(self, size):
+        """POST /open from the home page: a link, its code, or OPERATOR_TOKEN (one book opens, several are listed)."""
+        if size > 4096:
+            return self.say(413, error="too long")
+        form = urllib.parse.parse_qs(self.rfile.read(size).decode("utf-8", "replace"))
+        code = (form.get("code") or [""])[0].strip()
+        code = code.rsplit("/b/", 1)[-1].split("?")[0].strip("/ ") if "/b/" in code else code
+        if code:
+            b = book_of_code(code)
+            if b:
+                return self.open_book(b)
+            if OPERATOR and hmac.compare_digest(code.encode(), OPERATOR.encode()):
+                books = overview()["books"]
+                log(f"operator opened the book list from {client_ip(self)}")
+                if len(books) == 1:
+                    return self.open_book(ledger.BOOKS[books[0]["book"]])
+                return self.html(200, page.books_page(self.lang(), books))
+        if refused(self, "front door code"):
+            return self.send(429, b'{"error":"too many tries"}', extra={"Retry-After": "60"})
+        return self.html(401, page.home_page(self.lang(), wrong=True))
+
     def html(self, code, body, extra=None):
         return self.send(code, body, "text/html; charset=utf-8", {"Content-Security-Policy": CSP, **(extra or {})})
 
@@ -365,7 +393,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/health":
             return self.send(200, b'{"ok":true}')
         if path == "/":
-            return self.html(200, page.message_page(self.lang(), "AgentBook", page.TEXT[self.lang()]["home"]))
+            return self.html(200, page.home_page(self.lang()))
         if path in ("/static/app.js", "/static/app.css"):
             keep = "public, max-age=31536000, immutable" if f"v={page.VERSION}" in self.path else "no-cache"
             body, kind = (page.JS, "text/javascript") if path.endswith(".js") else (page.CSS, "text/css")
@@ -383,10 +411,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(429, b'{"error":"too many tries"}', extra={"Retry-After": "60"})
                 t = page.TEXT[self.lang()]
                 return self.html(404, page.message_page(self.lang(), t["expired"], t["expired_text"]))
-            cookie = (f"book={sign('s', b.slug, book_code(b.slug)[:12], seconds=SESSION_DAYS * 86400)}; Path=/; "
-                      f"Max-Age={SESSION_DAYS * 86400}; HttpOnly; SameSite=Lax" + ("; Secure" if PUBLIC_URL.startswith("https") else ""))
-            log(f"{b.slug}: book page opened from {client_ip(self)}")
-            return self.send(303, b"", extra={"Location": "/book", "Set-Cookie": cookie})
+            return self.open_book(b)
         if path == "/book":
             b = session_book(self)
             if not b:
@@ -443,6 +468,8 @@ class Handler(BaseHTTPRequestHandler):
         if size > BODY_MAX:
             self.close_connection = True
             return self.say(413, error=f"At most {BODY_MAX // (1024 * 1024)} MB.")
+        if path == "/open":
+            return self.front_door(size)
         if path.startswith("/api/"):  # the person, from the book page
             b = session_book(self)
             if not b:
