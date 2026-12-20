@@ -42,7 +42,7 @@ import sie
 import tools
 from ledger import Refused
 
-SERVER_NAME, SERVER_VERSION = "agentbook", "0.2.2"
+SERVER_NAME, SERVER_VERSION = "agentbook", "0.2.3"
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 SECRET = (os.environ.get("LINK_SECRET") or secrets.token_hex(32)).encode()
 OPERATOR = os.environ.get("OPERATOR_TOKEN", "")
@@ -394,6 +394,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, b'{"ok":true}')
         if path == "/":
             return self.html(200, page.home_page(self.lang()))
+        if path.startswith("/static/icon") and path[8:] in page.ICONS or path == "/favicon.ico":
+            body, kind = page.ICONS["icon-32.png" if path == "/favicon.ico" else path[8:]]
+            keep = "public, max-age=31536000, immutable" if f"v={page.VERSION}" in self.path else "public, max-age=86400"
+            return self.send(200, body, kind, {"Cache-Control": keep})
         if path in ("/static/app.js", "/static/app.css"):
             keep = "public, max-age=31536000, immutable" if f"v={page.VERSION}" in self.path else "no-cache"
             body, kind = (page.JS, "text/javascript") if path.endswith(".js") else (page.CSS, "text/css")
