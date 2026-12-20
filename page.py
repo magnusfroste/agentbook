@@ -13,7 +13,11 @@ def _read(name):
 
 
 JS, CSS = _read("app.js"), _read("app.css")
-VERSION = hashlib.sha256(JS + CSS).hexdigest()[:10]
+# The tab's and the home screen's picture: icon.svg is the drawing, the PNGs are it rendered square
+# (phones round the corners themselves) for browsers and phones that take no SVG.
+ICONS = {"icon.svg": (_read("icon.svg"), "image/svg+xml"),
+         **{f"icon-{n}.png": (_read(f"icon-{n}.png"), "image/png") for n in (32, 180, 192, 512)}}
+VERSION = hashlib.sha256(JS + CSS + b"".join(body for body, _ in ICONS.values())).hexdigest()[:10]
 
 TEXT = {
     "sv": {"home": "Här förs bokföring av agenter. Den som äger böckerna öppnar dem med sin personliga länk.",
@@ -59,6 +63,9 @@ def _shell(lang, title, body):
     return (f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
             '<meta name="robots" content="noindex"><meta name="color-scheme" content="light dark">'
+            f'<link rel="icon" href="/static/icon.svg?v={VERSION}" type="image/svg+xml">'
+            f'<link rel="icon" href="/static/icon-32.png?v={VERSION}" sizes="32x32" type="image/png">'
+            f'<link rel="apple-touch-icon" href="/static/icon-180.png?v={VERSION}">'
             f'<title>{html.escape(title)}</title><link rel="stylesheet" href="/static/app.css?v={VERSION}"></head>'
             f'<body>{body}</body></html>').encode()
 
