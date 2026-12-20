@@ -152,3 +152,14 @@ table.edit .w-unit { width: 4rem; }
 .small-value { font-size: 1.4rem; }
 .drawer .note .row { margin-top: .5rem; }
 @media (max-width: 640px) { .grid.three { grid-template-columns: 1fr 1fr; } }
+
+/* the front door */
+form.open { display: grid; gap: .6rem; margin: 1.4rem 0 .8rem; text-align: left; }
+form.open label { display: grid; gap: .3rem; font-size: .9rem; color: var(--muted); }
+form.open input { font: inherit; padding: .6rem .7rem; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
+.message .small { font-size: .8rem; }
+.message .bad { color: var(--bad); }
+ul.books { list-style: none; padding: 0; margin: 1.2rem 0; display: grid; gap: .8rem; text-align: left; }
+ul.books li { display: grid; gap: .3rem; }
+ul.books a.btn { justify-self: start; text-decoration: none; }
+ul.books code { font-size: .72rem; color: var(--muted); word-break: break-all; }
