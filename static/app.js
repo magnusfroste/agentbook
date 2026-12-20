@@ -6,6 +6,29 @@
   const LANG = document.documentElement.lang === "sv" ? "sv" : "en";
   const L = {
     sv: {
+      invoices: "Fakturor", customers: "Kunder", customer: "Kund", newInvoice: "Ny faktura", newCustomer: "Ny kund",
+      invNo: "Nr", invDate: "Fakturadatum", dueDate: "Förfaller", total: "Belopp", left: "Kvar", unpaid: "Obetalda",
+      overdueTab: "Förfallna", paidTab: "Betalda", toSend: "Att skicka", creditTab: "Kreditfakturor",
+      st: { draft: "utkast", unpaid: "obetald", partly_paid: "delbetald", paid: "betald", overdue: "förfallen", credited: "krediterad", credit_note: "kreditfaktura" },
+      waitingSend: "väntar på att skickas", sentOn: "skickad", notSent: "ej skickad", receivables: "Kundfordringar", overdueN: "förfallna",
+      issue: "Utfärda", confirmIssue: "Utfärda fakturan? Den får nästa nummer, bokförs och kan sedan bara krediteras.",
+      edit: "Redigera", preview: "Förhandsgranska PDF", openPdf: "Öppna PDF", sendDots: "Skicka…", sendNow: "Skicka nu",
+      markSent: "Markera skickad", markSentPrompt: "Hur skickades den? (t.ex. eget mejl, post)", pay: "Registrera betalning…",
+      payPrompt: "Belopp i kronor:", payDate: "Betaldatum (ÅÅÅÅ-MM-DD):", creditAll: "Kreditera hela…",
+      creditPrompt: "Varför krediteras fakturan? (står på kreditfakturan)", prepared: "Förberett mejl", preparedBy: "förberett av",
+      cancelSend: "Avbryt utskick", to: "Till", cc: "Kopia", subject: "Ämne", message: "Meddelande", sentOk: "Skickat.",
+      noMail: "E-post är inte inställd för boken (SMTP_URL). Öppna PDF:en, skicka den själv och markera den skickad.",
+      payments: "Betalningar", sends: "Utskick", qty: "Antal", unit: "Enhet", price: "À-pris kr", vatRate: "Moms",
+      addLine: "+ Rad", netEx: "Summa exkl. moms", toPayT: "Att betala", creditsInv: "Krediterar", creditNotes: "Kreditfakturor",
+      yourRef: "Er referens", ourRef: "Vår referens", delivery: "Leveransdatum", note: "Text på fakturan", treatment: "Momsbehandling",
+      ocr: "OCR", reminder: "påminnelse", email: "E-post", address: "Adress", postal: "Postnummer", city: "Ort", country: "Land",
+      contact: "Kontaktperson", terms: "Betalningsvillkor (dagar)", language: "Språk", vatNo: "Momsreg.nr", openAmt: "Att få",
+      invoicing: "Fakturering", invoicingHint: "Uppgifterna som står på varje faktura.", fskatt: "Godkänd för F-skatt",
+      seat: "Styrelsens säte", bankgiro: "Bankgiro", plusgiro: "Plusgiro", iban: "IBAN", bic: "BIC", invEmail: "Fakturamejl (svar och kopia)",
+      phone: "Telefon", web: "Webbplats", termsDays: "Betalningsvillkor (dagar)", lateInt: "Dröjsmålsränta (text)",
+      startNo: "Första fakturanummer", sending: "Skickas av", sendPerson: "Agenten förbereder, du skickar", sendAgent: "Agenten skickar själv",
+      remDays: "Påminnelser (dagar efter förfallodag)", mailOn: "E-post skickas via", mailOff: "E-post är inte inställd (SMTP_URL saknas)",
+      treat: { domestic: "Sverige, moms", eu_services: "Tjänster till företag i EU", eu_goods: "Varor till företag i EU", export_goods: "Varor utanför EU", export_services: "Tjänster utanför Sverige", construction_reverse_charge: "Byggtjänster, omvänd moms" },
       overview: "Översikt", entries: "Verifikationer", ledger: "Huvudbok", reports: "Rapporter", vat: "Moms",
       periods: "Perioder", accounts: "Kontoplan", settings: "Inställningar", fy: "Räkenskapsår",
       result: "Årets resultat", cash: "Kassa och bank", vatPeriod: "Moms för perioden", drafts: "Utkast som väntar",
@@ -48,9 +71,34 @@
         NO_DOCUMENT: "Verifikationer utan underlag", VAT_ACCOUNT_UNMAPPED: "Momskonto utanför deklarationen",
         VOUCHER_GAPS: "Luckor i verifikationsnummer (importerad historik)", YEAR_NOT_CLOSED: "Året är inte bokslutat",
         BRIDGE_UNBALANCED: "Ingående balanser balanserar inte", NO_COMPANY: "Företagsnamn saknas", EMPTY_BOOK: "Boken är tom",
+        INVOICES_OVERDUE: "Förfallna kundfakturor", INVOICES_TO_SEND: "Fakturamejl att skicka", INVOICES_NOT_SENT: "Utfärdade fakturor som inte skickats",
+        REMINDERS_DUE: "Påminnelser att skicka",
       },
     },
     en: {
+      invoices: "Invoices", customers: "Customers", customer: "Customer", newInvoice: "New invoice", newCustomer: "New customer",
+      invNo: "No.", invDate: "Invoice date", dueDate: "Due", total: "Amount", left: "Left", unpaid: "Unpaid",
+      overdueTab: "Overdue", paidTab: "Paid", toSend: "To send", creditTab: "Credit notes",
+      st: { draft: "draft", unpaid: "unpaid", partly_paid: "partly paid", paid: "paid", overdue: "overdue", credited: "credited", credit_note: "credit note" },
+      waitingSend: "waiting to be sent", sentOn: "sent", notSent: "not sent", receivables: "Receivables", overdueN: "overdue",
+      issue: "Issue", confirmIssue: "Issue the invoice? It gets the next number, is booked, and can then only be credited.",
+      edit: "Edit", preview: "Preview PDF", openPdf: "Open PDF", sendDots: "Send…", sendNow: "Send now",
+      markSent: "Mark as sent", markSentPrompt: "How was it sent? (e.g. own email, post)", pay: "Record payment…",
+      payPrompt: "Amount in kronor:", payDate: "Paid on (YYYY-MM-DD):", creditAll: "Credit in full…",
+      creditPrompt: "Why is the invoice credited? (printed on the credit note)", prepared: "Prepared email", preparedBy: "prepared by",
+      cancelSend: "Cancel", to: "To", cc: "Cc", subject: "Subject", message: "Message", sentOk: "Sent.",
+      noMail: "Email is not set up for this book (SMTP_URL). Open the PDF, send it yourself and mark it as sent.",
+      payments: "Payments", sends: "Sent", qty: "Qty", unit: "Unit", price: "Unit price", vatRate: "VAT",
+      addLine: "+ Line", netEx: "Subtotal excl. VAT", toPayT: "Total due", creditsInv: "Credits", creditNotes: "Credit notes",
+      yourRef: "Your reference", ourRef: "Our reference", delivery: "Delivery date", note: "Text on the invoice", treatment: "VAT treatment",
+      ocr: "OCR", reminder: "reminder", email: "Email", address: "Address", postal: "Postal code", city: "City", country: "Country",
+      contact: "Contact", terms: "Payment terms (days)", language: "Language", vatNo: "VAT no", openAmt: "Owes",
+      invoicing: "Invoicing", invoicingHint: "What every invoice carries.", fskatt: "Approved for F-tax",
+      seat: "Registered office", bankgiro: "Bankgiro", plusgiro: "Plusgiro", iban: "IBAN", bic: "BIC", invEmail: "Invoice email (replies and copy)",
+      phone: "Phone", web: "Website", termsDays: "Payment terms (days)", lateInt: "Late interest (text)",
+      startNo: "First invoice number", sending: "Sent by", sendPerson: "The agent prepares, you send", sendAgent: "The agent sends",
+      remDays: "Reminders (days after due date)", mailOn: "Email goes through", mailOff: "Email is not set up (no SMTP_URL)",
+      treat: { domestic: "Sweden, with VAT", eu_services: "Services to an EU business", eu_goods: "Goods to an EU business", export_goods: "Goods outside the EU", export_services: "Services outside Sweden", construction_reverse_charge: "Construction, reverse charge" },
       overview: "Overview", entries: "Verifications", ledger: "Ledger", reports: "Reports", vat: "VAT",
       periods: "Periods", accounts: "Chart", settings: "Settings", fy: "Fiscal year",
       result: "Result this year", cash: "Cash and bank", vatPeriod: "VAT this period", drafts: "Drafts waiting",
@@ -93,10 +141,12 @@
         NO_DOCUMENT: "Verifications without a document", VAT_ACCOUNT_UNMAPPED: "VAT account outside the return",
         VOUCHER_GAPS: "Gaps in voucher numbers (imported history)", YEAR_NOT_CLOSED: "The year is not closed",
         BRIDGE_UNBALANCED: "Opening balances do not balance", NO_COMPANY: "Company name missing", EMPTY_BOOK: "The book is empty",
+        INVOICES_OVERDUE: "Overdue customer invoices", INVOICES_TO_SEND: "Invoice emails to send", INVOICES_NOT_SENT: "Issued invoices not sent",
+        REMINDERS_DUE: "Reminders to send",
       },
     },
   }[LANG];
-  const TABS = ["overview", "entries", "ledger", "reports", "vat", "periods", "accounts", "settings"];
+  const TABS = ["overview", "invoices", "entries", "ledger", "reports", "vat", "periods", "accounts", "settings"];
   const S = { ctx: null, years: [], fy: null, tab: "overview", sub: {}, drafts: 0 };
 
   // --- helpers ---------------------------------------------------------------------------------------
@@ -171,11 +221,13 @@
   function drawNav() {
     fill(nav, ...TABS.map((t) => h("button", {
       "aria-current": S.tab === t ? "page" : null, onclick: () => { location.hash = t; },
-    }, L[t], t === "entries" && S.drafts ? h("span", { class: "count" }, S.drafts) : null)));
+    }, L[t], t === "entries" && S.drafts ? h("span", { class: "count" }, S.drafts) : null,
+      t === "invoices" && S.toSend ? h("span", { class: "count" }, S.toSend) : null)));
   }
   async function refreshCtx() {
     S.ctx = await api("agent_context");
     S.drafts = S.ctx.drafts_waiting || 0;
+    S.toSend = (S.ctx.invoicing && S.ctx.invoicing.waiting_to_send) || 0;
     if (nav) drawNav();
   }
   async function show() {
@@ -295,7 +347,8 @@
   }
   const FINDING_TAB = { DRAFTS: "entries/draft", NO_DOCUMENT: "entries/nodocs", MONTHS_OPEN: "periods", FILING_OVERDUE: "vat",
     FILING_DUE_SOON: "vat", VAT_ACCOUNT_UNMAPPED: "vat", BRIDGE_UNBALANCED: "reports/balance", NO_COMPANY: "settings",
-    EMPTY_BOOK: "settings", YEAR_NOT_CLOSED: "reports/income", VOUCHER_GAPS: "entries" };
+    EMPTY_BOOK: "settings", YEAR_NOT_CLOSED: "reports/income", VOUCHER_GAPS: "entries",
+    INVOICES_OVERDUE: "invoices/overdue", INVOICES_TO_SEND: "invoices/to_send", INVOICES_NOT_SENT: "invoices/to_send", REMINDERS_DUE: "invoices/overdue" };
 
   async function markFiled(d, after) {
     const ref = prompt(L.refPrompt, "");
@@ -316,6 +369,8 @@
       api("manage_journal_entry", { action: "list", fiscal_year: S.fy, status: "posted", newest_first: true, limit: 8 }),
       api("statutory_deadlines", { days: 120 }),
       vp ? api("prepare_vat_return", { from: vp.from, to: vp.to }) : Promise.resolve(null)]);
+    const [aging, toSend] = await Promise.all([api("ar_aging_report"), api("manage_invoice", { action: "list", status: "to_send", limit: 20 })]);
+    const sendRows = toSend.invoices.filter((r) => r.waiting_to_send);
     const bank = tb.accounts.filter((a) => a.account_code.startsWith("19"));
     const cash = bank.reduce((s, a) => s + a.closing_cents, 0);
     const kpi = (label, value, note, cls) => h("div", { class: "card kpi" }, h("div", { class: "label" }, label),
@@ -327,7 +382,8 @@
         kpi(L.result, short(inc.net_result_cents) + " kr", from + " – " + (S.ctx.today < to ? S.ctx.today : to)),
         kpi(L.cash, short(cash) + " kr", bank.length ? bank.map((a) => a.account_code).join(", ") : L.nobank),
         kpi(L.vatPeriod, vat ? short(Math.abs(vat.net_to_pay_cents)) + " kr" : "—", vat ? vp.label + " · " + (vat.net_to_pay_cents >= 0 ? L.toPay : L.toGet) : S.ctx.vat_period),
-        kpi(L.drafts, String(drafts.total), drafts.total ? L.waitingHint : "")),
+        kpi(L.receivables, short(aging.totals.total) + " kr", aging.totals.total - aging.totals.current
+          ? short(aging.totals.total - aging.totals.current) + " kr " + L.overdueN : (drafts.total ? drafts.total + " " + L.drafts.toLowerCase() : ""))),
       h("div", { class: "grid two section-gap" },
         card(L.attention, null, check.findings.length ? check.findings.map((f) => {
           const [title, detail] = findingText(f);
@@ -344,10 +400,212 @@
               { filed: "good", overdue: "bad", due_soon: "draft" }[d.status])),
             h("td", { class: "num" }, d.status !== "filed" && d.days_left < 30 ? h("button", { class: "btn small", onclick: () => markFiled(d, reload) }, L.markFiled) : null))))))
           : h("p", { class: "empty" }, L.none), cal.note && LANG === "en" ? h("p", { class: "small muted" }, cal.note) : null)),
+      sendRows.length ? h("div", { class: "section-gap" }, card(L.waiting, L.toSend, invoiceTable(sendRows))) : null,
       drafts.total ? h("div", { class: "section-gap" }, card(L.waiting, L.waitingHint, entriesTable(drafts.entries, { actions: (r) => [
         h("button", { class: "btn small primary", onclick: async (ev) => { ev.stopPropagation(); if (await act(() => api("post_journal_entry", { entry_id: r.id }), L.posted)) reload(); } }, L.post), " ",
         h("button", { class: "btn small danger", onclick: async (ev) => { ev.stopPropagation(); if (confirm(L.confirmDelete) && await act(() => api("manage_journal_entry", { action: "delete", entry_id: r.id }))) reload(); } }, L.del)] }))) : null,
       h("div", { class: "section-gap" }, card(L.recent, null, entriesTable(recent.entries))));
+  };
+
+  // --- invoices --------------------------------------------------------------------------------------------
+  const STATE_CLS = { draft: "draft", unpaid: "", partly_paid: "draft", paid: "good", overdue: "bad", credited: "closed", credit_note: "closed" };
+  const parseKr = (v) => {
+    const n = parseFloat(String(v || "").replace(/\s/g, "").replace(/\u2212/g, "-").replace(",", "."));
+    return Number.isFinite(n) ? Math.round(n * 100) : null;
+  };
+  const mailOn = () => S.ctx.invoicing && S.ctx.invoicing.mail && S.ctx.invoicing.mail.configured;
+  const invTitle = (r) => (r.kind === "credit" ? (LANG === "sv" ? "Kreditfaktura " : "Credit note ") : (LANG === "sv" ? "Faktura " : "Invoice ")) + (r.number || L.draft);
+
+  function invoiceTable(rows) {
+    if (!rows.length) return h("p", { class: "empty" }, L.none);
+    return h("div", { class: "table-wrap" }, h("table", null,
+      h("thead", null, h("tr", null, h("th", null, L.invNo), h("th", null, L.customer), h("th", { class: "hide-sm" }, L.invDate),
+        h("th", { class: "hide-sm" }, L.dueDate), h("th", { class: "num" }, L.total), h("th", { class: "num" }, L.left), h("th", null, L.status))),
+      h("tbody", null, rows.map((r) => h("tr", { class: "click", onclick: () => openInvoice(r.id) },
+        h("td", { class: "code" }, r.number ? String(r.number) : chip(L.draft, "draft")),
+        h("td", null, r.customer), h("td", { class: "code hide-sm" }, r.invoice_date), h("td", { class: "code hide-sm" }, r.due_date || ""),
+        numTd(r.kind === "credit" ? -r.total_cents : r.total_cents), h("td", { class: "num" }, r.outstanding_cents ? money(r.outstanding_cents) : ""),
+        h("td", null, chip(L.st[r.state] || r.state, STATE_CLS[r.state]),
+          r.waiting_to_send ? chip(L.waitingSend, "draft") : (r.status === "issued" && !r.sent_at && r.state !== "credited" ? h("span", { class: "small muted" }, " " + L.notSent) : null)))))));
+  }
+
+  async function openInvoice(id) {
+    const r = await api("manage_invoice", { action: "get", invoice_id: id });
+    const after = async (keepId) => { await refreshCtx(); show(); if (keepId) openInvoice(keepId); else closeDrawer(); };
+    const lines = r.lines.map((l) => h("tr", null, h("td", null, l.description), h("td", { class: "num" }, String(l.quantity).replace(".", LANG === "sv" ? "," : ".") + (l.unit ? " " + l.unit : "")),
+      h("td", { class: "num hide-sm" }, money(l.unit_price_cents)), h("td", { class: "num hide-sm muted" }, l.vat_rate + " %"), numTd(l.net_cents)));
+    const tot = [h("tr", { class: "sub" }, h("td", { colspan: 4 }, L.netEx), numTd(r.net_cents))]
+      .concat(r.vat_by_rate.filter((v) => v.vat_cents).map((v) => h("tr", { class: "sub" }, h("td", { colspan: 4 }, L.vatRate + " " + v.vat_rate + " %"), numTd(v.vat_cents))))
+      .concat([h("tr", { class: "total" }, h("td", { colspan: 4 }, L.toPayT), numTd(r.total_cents))]);
+    const actions = h("div", { class: "row section-gap" });
+    const compose = h("div");
+    const pdf = r.pdf_link || r.preview_link;
+    if (pdf) actions.append(h("a", { class: "btn", href: pdf, target: "_blank", rel: "noopener noreferrer" }, r.status === "draft" ? L.preview : L.openPdf));
+    if (r.status === "draft") {
+      actions.append(
+        h("button", { class: "btn", onclick: () => editInvoice(r) }, L.edit),
+        h("button", { class: "btn primary", onclick: async () => { if (confirm(L.confirmIssue) && await act(() => api("manage_invoice", { action: "issue", invoice_id: r.id }), L.saved)) after(r.id); } }, L.issue),
+        h("button", { class: "btn danger", onclick: async () => { if (confirm(L.confirmDelete) && await act(() => api("manage_invoice", { action: "delete", invoice_id: r.id }))) after(); } }, L.del));
+    } else {
+      actions.append(h("button", { class: "btn" + (r.send_request ? "" : " primary"), onclick: () => composeMail(r, compose, after) }, L.sendDots),
+        h("button", { class: "btn", onclick: async () => {
+          const note = prompt(L.markSentPrompt, "");
+          if (note !== null && await act(() => api("manage_invoice", { action: "mark_sent", invoice_id: r.id, note }), L.saved)) after(r.id);
+        } }, L.markSent));
+      if (r.kind === "invoice" && r.outstanding_cents > 0) actions.append(h("button", { class: "btn", onclick: async () => {
+        const amount = prompt(L.payPrompt, (r.outstanding_cents / 100).toFixed(2).replace(".", ","));
+        if (amount === null) return;
+        const paidOn = prompt(L.payDate, S.ctx.today);
+        if (!paidOn) return;
+        if (await act(() => api("record_invoice_payment", { invoice_id: r.id, amount_cents: parseKr(amount), paid_on: paidOn }), L.saved)) after(r.id);
+      } }, L.pay));
+      if (r.kind === "invoice" && r.state !== "credited" && !r.credit_notes.some((c) => c.status === "draft")) actions.append(h("button", { class: "btn danger", onclick: async () => {
+        const reason = prompt(L.creditPrompt, "");
+        if (reason === null) return;
+        const c = await act(() => api("create_credit_note", { invoice_id: r.id, reason }), L.saved);
+        if (c) after(c.id);
+      } }, L.creditAll));
+    }
+    const req = r.send_request;
+    const link = (x, text) => h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); openInvoice(x.id); } }, text);
+    drawer(
+      h("h2", null, invTitle(r) + " · " + r.customer.name),
+      h("div", { class: "row" }, chip(L.st[r.state] || r.state, STATE_CLS[r.state]), r.waiting_to_send ? chip(L.waitingSend, "draft") : null,
+        r.sent_at ? h("span", { class: "muted small" }, L.sentOn + " " + r.sent_at.slice(0, 10)) : null),
+      h("dl", { class: "facts" },
+        h("dt", null, L.invDate), h("dd", null, r.invoice_date),
+        r.due_date ? [h("dt", null, L.dueDate), h("dd", null, r.due_date)] : null,
+        r.ocr ? [h("dt", null, L.ocr), h("dd", { class: "code" }, r.ocr)] : null,
+        r.your_reference ? [h("dt", null, L.yourRef), h("dd", null, r.your_reference)] : null,
+        r.our_reference ? [h("dt", null, L.ourRef), h("dd", null, r.our_reference)] : null,
+        r.vat_treatment !== "domestic" ? [h("dt", null, L.treatment), h("dd", null, L.treat[r.vat_treatment] || r.vat_treatment)] : null,
+        r.verification ? [h("dt", null, L.voucher), h("dd", null, h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); openEntry(r.verification.id); } }, r.verification.voucher))] : null,
+        r.credits ? [h("dt", null, L.creditsInv), h("dd", null, link(r.credits, String(r.credits.number)))] : null,
+        r.credit_notes.length ? [h("dt", null, L.creditNotes), h("dd", null, r.credit_notes.map((c, i) => [i ? ", " : "", link(c, c.number ? String(c.number) : L.draft)]))] : null,
+        r.kind === "invoice" && r.status === "issued" ? [h("dt", null, L.left), h("dd", null, money(r.outstanding_cents) + " kr")] : null),
+      req ? h("div", { class: "note warn section-gap" }, h("strong", null, L.prepared), " · " + L.preparedBy + " " + who(req.prepared_by),
+        h("div", { class: "small" }, L.to + ": " + req.to.join(", ") + (req.cc && req.cc.length ? " · " + L.cc + ": " + req.cc.join(", ") : "")),
+        h("div", { class: "small" }, L.subject + ": " + req.subject), req.message ? h("p", { class: "pre small" }, req.message) : null,
+        h("div", { class: "row" }, h("button", { class: "btn small primary", disabled: !mailOn(), onclick: async () => {
+          if (await act(() => api("manage_invoice", { action: "send", invoice_id: r.id }), L.sentOk)) after(r.id);
+        } }, L.sendNow), h("button", { class: "btn small", onclick: async () => {
+          if (await act(() => api("manage_invoice", { action: "cancel_send", invoice_id: r.id }))) after(r.id);
+        } }, L.cancelSend)), mailOn() ? null : h("p", { class: "small" }, L.noMail)) : null,
+      h("h3", null, L.lines),
+      h("div", { class: "table-wrap" }, h("table", null,
+        h("thead", null, h("tr", null, h("th", null, L.text), h("th", { class: "num" }, L.qty), h("th", { class: "num hide-sm" }, L.price),
+          h("th", { class: "num hide-sm" }, L.vatRate), h("th", { class: "num" }, L.amount))),
+        h("tbody", null, lines, tot))),
+      r.note ? h("p", { class: "small muted" }, r.note) : null,
+      actions, compose,
+      r.payments.length ? [h("h3", null, L.payments), h("ul", { class: "small" }, r.payments.map((p) => h("li", null,
+        p.paid_on + " · " + money(p.amount_cents) + " kr · " + p.account_code + (p.voucher ? " · " + p.voucher : "") + " · " + who(p.by))))] : null,
+      r.sends.length ? [h("h3", null, L.sends), h("ul", { class: "small muted" }, r.sends.map((x) => h("li", null,
+        x.at.replace("T", " ").slice(0, 16) + " · " + (x.kind === "reminder" ? L.reminder + " · " : "") + (x.channel === "email" ? x.recipients + " × e-post" : (x.note || L.markSent.toLowerCase())) +
+        " · " + who(x.sent_by) + (x.prepared_by && x.prepared_by !== x.sent_by ? " (" + L.preparedBy + " " + who(x.prepared_by) + ")" : ""))))] : null);
+  }
+
+  function composeMail(r, box, after) {
+    const req = r.send_request || {};
+    const to = h("input", { type: "text", value: (req.to || []).join(", ") || r.customer.email || "" });
+    const cc = h("input", { type: "text", value: (req.cc || []).join(", ") || r.customer.cc || "" });
+    const subject = h("input", { type: "text", value: req.subject || "", placeholder: invTitle(r) + " · " + (S.ctx.company || "") });
+    const msg = h("textarea", { rows: 5 }, req.message || "");
+    fill(box, h("form", { class: "settings section-gap", onsubmit: async (e) => {
+      e.preventDefault();
+      if (await act(() => api("manage_invoice", { action: "send", invoice_id: r.id, to: to.value, cc: cc.value, subject: subject.value || null, message: msg.value }), L.sentOk)) after(r.id);
+    } }, h("label", null, h("span", null, L.to), to), h("label", null, h("span", null, L.cc), cc), h("label", null, h("span", null, L.subject), subject),
+    h("label", null, h("span", null, L.message), msg), mailOn() ? null : h("p", { class: "note warn small" }, L.noMail),
+    h("button", { class: "btn primary", type: "submit", disabled: !mailOn() }, L.sendNow)));
+  }
+
+  async function editInvoice(r) {
+    const cs = (await api("manage_customer", { action: "list" })).customers;
+    if (!cs.length) { toast(L.newCustomer + "…"); editCustomer(null); return; }
+    const sel = h("select", null, cs.map((c) => h("option", { value: c.id, selected: r && r.customer_id === c.id }, c.name)));
+    const v = (x) => (r && r[x]) || "";
+    const date = h("input", { type: "date", value: v("invoice_date") || S.ctx.today });
+    const due = h("input", { type: "date", value: v("due_date") });
+    const deliv = h("input", { type: "date", value: v("delivery_date") });
+    const yref = h("input", { type: "text", value: v("your_reference") }), oref = h("input", { type: "text", value: v("our_reference") });
+    const treat = h("select", null, Object.entries(L.treat).map(([k, t]) => h("option", { value: k, selected: (v("vat_treatment") || "domestic") === k }, t)));
+    const note = h("textarea", { rows: 2 }, v("note"));
+    const body = h("tbody");
+    const row = (l) => {
+      const tr = h("tr", null,
+        h("td", null, h("input", { type: "text", class: "w-desc", value: (l && l.description) || "" })),
+        h("td", null, h("input", { type: "text", class: "w-num", value: l ? String(l.quantity).replace(".", ",") : "1" })),
+        h("td", null, h("input", { type: "text", class: "w-unit", value: (l && l.unit) || "" })),
+        h("td", null, h("input", { type: "text", class: "w-num", value: l ? (l.unit_price_cents / 100).toFixed(2).replace(".", ",") : "" })),
+        h("td", null, h("select", null, [25, 12, 6, 0].map((x) => h("option", { value: x, selected: (l ? l.vat_rate : 25) === x }, x + " %")))),
+        h("td", null, h("button", { class: "btn small", type: "button", onclick: () => tr.remove() }, "×")));
+      body.append(tr);
+    };
+    (r && r.lines && r.lines.length ? r.lines : [null]).forEach(row);
+    const form = h("form", { class: "settings", onsubmit: async (e) => {
+      e.preventDefault();
+      const lines = [...body.querySelectorAll("tr")].map((tr) => {
+        const [d, q, u, p] = [...tr.querySelectorAll("input")].map((x) => x.value);
+        return { description: d, quantity: parseFloat(q.replace(",", ".")), unit: u || null, unit_price_cents: parseKr(p), vat_rate: parseInt(tr.querySelector("select").value, 10) };
+      }).filter((l) => l.description);
+      const args = { action: r && r.id ? "update" : "create", invoice_id: r && r.id, customer_id: parseInt(sel.value, 10), invoice_date: date.value,
+        due_date: due.value || null, delivery_date: deliv.value || null, your_reference: yref.value, our_reference: oref.value,
+        vat_treatment: treat.value, note: note.value, lines };
+      const saved = await act(() => api("manage_invoice", args), L.saved);
+      if (saved) { await refreshCtx(); show(); openInvoice(saved.id); }
+    } },
+    h("label", null, h("span", null, L.customer), sel),
+    h("div", { class: "grid three" }, h("label", null, h("span", null, L.invDate), date), h("label", null, h("span", null, L.dueDate), due), h("label", null, h("span", null, L.delivery), deliv)),
+    h("div", { class: "grid two" }, h("label", null, h("span", null, L.yourRef), yref), h("label", null, h("span", null, L.ourRef), oref)),
+    h("label", null, h("span", null, L.treatment), treat),
+    h("div", { class: "table-wrap" }, h("table", { class: "edit" }, h("thead", null, h("tr", null, h("th", null, L.text), h("th", null, L.qty), h("th", null, L.unit), h("th", null, L.price), h("th", null, L.vatRate), h("th"))), body)),
+    h("div", null, h("button", { class: "btn small", type: "button", onclick: () => row(null) }, L.addLine)),
+    h("label", null, h("span", null, L.note), note),
+    h("button", { class: "btn primary", type: "submit" }, L.save));
+    drawer(h("h2", null, r && r.id ? invTitle(r) : L.newInvoice), form);
+  }
+
+  function editCustomer(c) {
+    const f = (k, label, type) => h("label", null, h("span", null, label), h("input", { type: type || "text", name: k, value: (c && c[k] !== null && c[k] !== undefined) ? c[k] : "" }));
+    const form = h("form", { class: "settings", onsubmit: async (e) => {
+      e.preventDefault();
+      const data = { action: c ? "update" : "create", customer_id: c && c.id };
+      new FormData(form).forEach((v, k) => { data[k] = v === "" ? null : v; });
+      if (await act(() => api("manage_customer", data), L.saved)) { closeDrawer(); show(); }
+    } },
+    f("name", L.name), h("div", { class: "grid two" }, f("org_number", L.orgnr), f("vat_number", L.vatNo)),
+    f("contact", L.contact), f("address", L.address), h("div", { class: "grid three" }, f("postal_code", L.postal), f("city", L.city), f("country", L.country)),
+    f("email", L.email), f("cc", L.cc), h("div", { class: "grid two" }, f("payment_terms_days", L.terms),
+      h("label", null, h("span", null, L.language), h("select", { name: "language" }, [["sv", "svenska"], ["en", "English"]].map(([k, t]) => h("option", { value: k, selected: ((c && c.language) || "sv") === k }, t))))),
+    h("button", { class: "btn primary", type: "submit" }, L.save));
+    drawer(h("h2", null, c ? c.name : L.newCustomer), form);
+  }
+
+  VIEWS.invoices = async () => {
+    const st = S.sub.invoices || "all";
+    const seg = h("div", { class: "seg" }, [["all", L.all], ["draft", L.onlyDrafts], ["unpaid", L.unpaid], ["overdue", L.overdueTab], ["to_send", L.toSend], ["customers", L.customers]].map(([k, label]) =>
+      h("button", { "aria-pressed": st === k ? "true" : "false", onclick: () => { location.hash = "invoices/" + k; } }, label)));
+    if (st === "customers") {
+      const cs = await api("manage_customer", { action: "list" });
+      fill(main, h("div", { class: "toolbar" }, seg, h("span", { class: "grow" }), h("button", { class: "btn primary", onclick: () => editCustomer(null) }, L.newCustomer)),
+        card(L.customers, null, cs.customers.length ? h("div", { class: "table-wrap" }, h("table", null,
+          h("thead", null, h("tr", null, h("th", null, L.name), h("th", { class: "hide-sm" }, L.orgnr), h("th", { class: "hide-sm" }, L.email), h("th", { class: "hide-sm" }, L.city), h("th", { class: "num" }, L.openAmt))),
+          h("tbody", null, cs.customers.map((c) => h("tr", { class: "click", onclick: () => editCustomer(c) }, h("td", null, c.name),
+            h("td", { class: "code hide-sm" }, c.org_number || ""), h("td", { class: "hide-sm muted" }, c.email || ""), h("td", { class: "hide-sm" }, c.city || ""),
+            h("td", { class: "num" }, c.open_cents ? money(c.open_cents) : "")))))) : h("p", { class: "empty" }, L.none)));
+      return;
+    }
+    const [r, aging] = await Promise.all([api("manage_invoice", { action: "list", status: st === "all" ? null : st, limit: 200 }), api("ar_aging_report")]);
+    const t = aging.totals;
+    fill(main, h("div", { class: "toolbar" }, seg, h("span", { class: "grow" }), h("button", { class: "btn primary", onclick: () => editInvoice(null) }, L.newInvoice)),
+      h("div", { class: "grid kpis gap-below" },
+        h("div", { class: "card kpi" }, h("div", { class: "label" }, L.receivables), h("div", { class: "value" }, short(t.total) + " kr"), h("div", { class: "kpi-note" }, aging.customers.length + " " + L.customers.toLowerCase())),
+        h("div", { class: "card kpi" }, h("div", { class: "label" }, L.overdueTab), h("div", { class: "value" + (t.total - t.current ? " neg" : "") }, short(t.total - t.current) + " kr"),
+          h("div", { class: "kpi-note" }, "1–30: " + short(t["1_30"]) + " · 31+: " + short(t["31_60"] + t["61_90"] + t.over_90))),
+        h("div", { class: "card kpi" }, h("div", { class: "label" }, L.toSend), h("div", { class: "value" }, String(S.toSend)), h("div", { class: "kpi-note" }, L.waitingSend)),
+        h("div", { class: "card kpi" }, h("div", { class: "label" }, "E-post"), h("div", { class: "value small-value" }, mailOn() ? "✓" : "—"),
+          h("div", { class: "kpi-note" }, mailOn() ? S.ctx.invoicing.mail.from : L.mailOff))),
+      card(L.invoices, r.total + "", invoiceTable(r.invoices)));
   };
 
   VIEWS.entries = async () => {
@@ -597,8 +855,29 @@
       } }, L.importNow)));
     });
 
+    const inv = h("form", { class: "settings", onsubmit: async (e) => {
+      e.preventDefault();
+      const data = { action: "set" };
+      new FormData(inv).forEach((v, k) => { data[k] = v; });
+      if (await act(() => api("manage_book_settings", data), L.saved)) { await refreshCtx(); show(); }
+    } },
+    field("address", L.address, inp("address")),
+    h("div", { class: "grid two" }, field("postal_code", L.postal, inp("postal_code")), field("city", L.city, inp("city"))),
+    h("div", { class: "grid two" }, field("vat_number", L.vatNo, inp("vat_number")), field("f_skatt", L.fskatt, sel("f_skatt", [["yes", "Ja / yes"], ["no", "Nej / no"]]))),
+    field("registered_office", L.seat, inp("registered_office")),
+    h("div", { class: "grid two" }, field("bankgiro", L.bankgiro, inp("bankgiro")), field("plusgiro", L.plusgiro, inp("plusgiro"))),
+    h("div", { class: "grid two" }, field("iban", L.iban, inp("iban")), field("bic", L.bic, inp("bic"))),
+    field("invoice_email", L.invEmail, inp("invoice_email")),
+    h("div", { class: "grid two" }, field("phone", L.phone, inp("phone")), field("website", L.web, inp("website"))),
+    h("div", { class: "grid two" }, field("payment_terms_days", L.termsDays, inp("payment_terms_days")), field("invoice_start_number", L.startNo, inp("invoice_start_number"))),
+    field("late_interest", L.lateInt, inp("late_interest")),
+    field("reminder_days", L.remDays, inp("reminder_days")),
+    field("invoice_sending", L.sending, sel("invoice_sending", [["person", L.sendPerson], ["agent", L.sendAgent]])),
+    h("p", { class: "small muted" }, mailOn() ? L.mailOn + " " + S.ctx.invoicing.mail.host + " · " + S.ctx.invoicing.mail.from : L.mailOff),
+    h("button", { class: "btn primary", type: "submit" }, L.save));
+
     fill(main, h("div", { class: "grid two" },
-      card(L.settings, null, form),
+      h("div", { class: "grid" }, card(L.settings, null, form), card(L.invoicing, L.invoicingHint, inv)),
       h("div", { class: "grid" },
         card(L.sieImport, null, h("p", { class: "small muted" }, L.sieImportHint), file, plan),
         card(L.sieExport, null, h("p", { class: "small muted" }, L.sieExportHint),

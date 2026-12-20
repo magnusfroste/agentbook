@@ -296,6 +296,27 @@ def check_books(book, as_of=None):
                                                           "lines": [{"account_code": "8999", "debit_cents" if pl > 0 else "credit_cents": abs(pl)},
                                                                     {"account_code": "2099", "credit_cents" if pl > 0 else "debit_cents": abs(pl)}]}},
             fiscal_year=fy - 1, result_cents=pl)
+    # invoices
+    import invoicing
+    od = invoicing.overdue(book, today)
+    if od["count"]:
+        add("medium", "INVOICES_OVERDUE", f"{od['count']} invoice(s) are past their due date and unpaid "
+            f"({od['outstanding_cents']} öre). Check the bank for payments first (record_invoice_payment), then remind.",
+            {"tool": "invoice_overdue_check", "args": {}}, count=od["count"], amount_cents=od["outstanding_cents"])
+    waiting = book.q1("SELECT COUNT(*) FROM invoices WHERE send_request IS NOT NULL")[0]
+    if waiting:
+        add("medium", "INVOICES_TO_SEND", f"{waiting} email(s) with an invoice or a reminder are prepared and wait for the "
+            "person to send them on the book page.", {"tool": "manage_invoice", "args": {"action": "list", "status": "to_send"}},
+            count=waiting)
+    unsent = book.q1("SELECT COUNT(*) FROM invoices WHERE status='issued' AND kind='invoice' AND sent_at IS NULL "
+                     "AND send_request IS NULL AND substr(issued_at,1,10) < ?", ((date.fromisoformat(today) - timedelta(days=2)).isoformat(),))[0]
+    if unsent:
+        add("low", "INVOICES_NOT_SENT", f"{unsent} issued invoice(s) have not been sent (or not recorded as sent) after two days.",
+            {"tool": "manage_invoice", "args": {"action": "list", "status": "to_send"}}, count=unsent)
+    _, due = invoicing.reminders_due(book, today)
+    if due:
+        add("low", "REMINDERS_DUE", f"{len(due)} payment reminder(s) are due by the book's plan (reminder_days).",
+            {"tool": "send_dunning_reminders", "args": {"dry_run": True}}, count=len(due))
     order = {"high": 0, "medium": 1, "low": 2}
     findings.sort(key=lambda f: order[f["severity"]])
     return {"as_of": today, "ok": not findings, "findings": findings,

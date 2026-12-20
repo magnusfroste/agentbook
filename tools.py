@@ -2,10 +2,12 @@
 accounting skills, so what an agent learned there works here."""
 import json
 
+import invoicing
+import mailer
 import reports
 import sie
 import vat_se
-from ledger import SETTINGS, TEMPLATE_CATEGORIES, TYPES, Refused, day, month_of
+from ledger import PERSON_SETTINGS, SETTINGS, TEMPLATE_CATEGORIES, TYPES, Refused, day, month_of
 
 PERSON = "person"
 
@@ -14,7 +16,9 @@ RULES = ("Double-entry bookkeeping, amounts as integer öre/cents (125,50 kr = 1
          "Attach the underlag to every verification (the receipt, invoice or statement you booked from): a link, or "
          "a reference like scan:412 when it lies in AgentScan. Months close in order; a closed month is corrected in the "
          "current one. Prefer a template (manage_accounting_template action=list search=...) over inventing accounts. "
-         "Opening balances are set once, for the first year the book carries; every later year's is derived (UB becomes IB).")
+         "Opening balances are set once, for the first year the book carries; every later year's is derived (UB becomes IB). "
+         "Invoices: fill in manage_invoice and let AgentBook calculate, number, book and render them; never write an "
+         "invoice yourself. An issued invoice is final: correct it with create_credit_note.")
 
 
 def need(args, *keys):
@@ -50,6 +54,30 @@ def posting_policy(book, caller):
     return caller != PERSON and book.setting("agent_posting") == "draft"
 
 
+def sending_held(book, caller):
+    return caller != PERSON and book.setting("invoice_sending") == "person"
+
+
+def invoicing_context(book):
+    s = invoicing.seller_of(book)
+    miss = [k for k in ("company_name", "org_number", "address", "postal_code", "city", "vat_number") if not s[k]]
+    if not (s["bankgiro"] or s["plusgiro"] or s["iban"]):
+        miss.append("bankgiro|plusgiro|iban")
+    if s["legal_form"] == "AB" and not s["registered_office"]:
+        miss.append("registered_office")
+    _, unpaid = invoicing.invoice_rows(book, status="unpaid", limit=1000)
+    return {
+        "sending": book.setting("invoice_sending") + (" (you prepare the email with manage_invoice action=send; the person "
+                                                      "sends it on the book page)" if book.setting("invoice_sending") == "person"
+                                                      else " (agents send invoices by email)"),
+        "mail": mailer.status(book.slug),
+        "unpaid": len(unpaid), "unpaid_cents": sum(r["outstanding_cents"] for r in unpaid),
+        "overdue": sum(1 for r in unpaid if r.get("overdue_days")),
+        "waiting_to_send": book.q1("SELECT COUNT(*) FROM invoices WHERE send_request IS NOT NULL")[0],
+        **({"missing_for_invoices": miss} if miss else {}),
+    }
+
+
 # --- tools ------------------------------------------------------------------------------------------
 
 def t_context(book, a, caller):
@@ -71,6 +99,7 @@ def t_context(book, a, caller):
         "drafts_waiting": book.q1("SELECT COUNT(*) FROM entries WHERE status='draft'")[0],
         "counts": book.counts(),
         "next_deadlines": [d for d in cal["deadlines"] if d["status"] != "filed"][:4],
+        "invoicing": invoicing_context(book),
         "rules": RULES, "you_are": caller,
     }
     if not book.books_start():
@@ -88,8 +117,10 @@ def t_settings(book, a, caller):
         changes = {k: a[k] for k in SETTINGS if k in a}
         if not changes:
             raise Refused("MISSING", "Give one or more settings to change: " + ", ".join(SETTINGS) + ".")
-        if "agent_posting" in changes and caller != PERSON and changes["agent_posting"] != book.setting("agent_posting"):
-            raise Refused("PERSON_ONLY", "Whether agents post directly is the person's decision, on the book page.")
+        for k in PERSON_SETTINGS:
+            if k in changes and caller != PERSON and str(changes[k]) != book.setting(k):
+                raise Refused("PERSON_ONLY", f"{k} decides what agents may do without the person: it is the person's to "
+                              "change, on the book page.")
         return {"changed": book.set_settings(changes, caller), "settings": book.settings()}
     raise Refused("BAD_ACTION", "action is get or set.")
 
@@ -350,6 +381,95 @@ def t_history(book, a, caller):
     return {"history": book.history(a.get("limit") or 50, a.get("entry_id"))}
 
 
+# --- invoicing -----------------------------------------------------------------------------------------
+
+def held_issue(book, caller, what):
+    if posting_policy(book, caller):
+        raise Refused("HELD_FOR_PERSON", f"This book holds what agents book for a person, and {what} books a verification: "
+                      "the person does it on the book page. The draft is there for them.")
+
+
+def t_customer(book, a, caller):
+    action = a.get("action") or "list"
+    fields = {k: a[k] for k in invoicing.CUSTOMER_FIELDS if k in a}
+    if action == "list":
+        rows = invoicing.customers(book, a.get("search"), bool(a.get("include_inactive")), a.get("limit") or 200)
+        return {"total": len(rows), "customers": rows}
+    if action == "get":
+        need(a, "customer_id")
+        return invoicing.customer(book, int(a["customer_id"]))
+    if action == "create":
+        return invoicing.save_customer(book, caller, None, **fields)
+    if action == "update":
+        need(a, "customer_id")
+        return invoicing.save_customer(book, caller, int(a["customer_id"]), **fields)
+    if action in ("activate", "deactivate"):
+        need(a, "customer_id")
+        return invoicing.set_customer_active(book, caller, int(a["customer_id"]), action == "activate")
+    raise Refused("BAD_ACTION", "action is list, get, create, update, activate or deactivate.")
+
+
+def t_invoice(book, a, caller):
+    action = a.get("action") or "list"
+    if action == "create":
+        out = invoicing.save_draft(book, caller, a)
+        if a.get("issue") in (True, "true", 1):
+            held_issue(book, caller, "issuing")
+            out = invoicing.issue(book, caller, out["id"])
+        return out
+    if action == "list":
+        total, rows = invoicing.invoice_rows(book, a.get("status"), a.get("customer_id"), a.get("search"), a.get("date_from"),
+                                             a.get("date_to"), a.get("limit") or 50, a.get("offset") or 0)
+        return {"total": total, "invoices": rows}
+    inv = invoicing.find(book, a)
+    if action == "get":
+        return invoicing.out(book, inv["id"])
+    if action == "update":
+        return invoicing.save_draft(book, caller, a, iid=inv["id"])
+    if action == "delete":
+        return invoicing.delete_draft(book, caller, inv["id"])
+    if action == "issue":
+        held_issue(book, caller, "issuing")
+        return invoicing.issue(book, caller, inv["id"])
+    if action == "send":
+        return invoicing.send(book, caller, inv["id"], a.get("to"), a.get("cc"), a.get("subject"), a.get("message"),
+                              a.get("kind") or "invoice", held=sending_held(book, caller))
+    if action == "mark_sent":
+        return invoicing.mark_sent(book, caller, inv["id"], a.get("note"), a.get("kind") or "invoice")
+    if action == "cancel_send":
+        return invoicing.cancel_request(book, caller, inv["id"])
+    raise Refused("BAD_ACTION", "action is create, update, list, get, delete, issue, send, mark_sent or cancel_send.")
+
+
+def t_credit(book, a, caller):
+    inv = invoicing.find(book, a)
+    out = invoicing.credit_note(book, caller, inv["id"], a.get("lines"), a.get("reason"))
+    if a.get("issue", True) not in (False, "false", 0) and not posting_policy(book, caller):
+        out = invoicing.issue(book, caller, out["id"])
+    elif posting_policy(book, caller):
+        out["waiting_for"] = "the person to issue it on the book page (this book holds agents' bookings)"
+    return out
+
+
+def t_payment(book, a, caller):
+    inv = invoicing.find(book, a)
+    held_issue(book, caller, "a payment")
+    return invoicing.record_payment(book, caller, inv["id"], a.get("amount_cents"), a.get("paid_on"),
+                                    a.get("account_code"), a.get("reference"))
+
+
+def t_overdue(book, a, caller):
+    return invoicing.overdue(book, a.get("as_of"))
+
+
+def t_aging(book, a, caller):
+    return invoicing.aging(book, a.get("as_of"))
+
+
+def t_dunning(book, a, caller):
+    return invoicing.dunning(book, caller, a.get("dry_run", True) not in (False, "false", 0), held=sending_held(book, caller))
+
+
 # export_accounting is defined in server.py: it hands out a signed link.
 
 S = {"type": "string"}
@@ -385,8 +505,10 @@ TOOLS = [
     ("manage_book_settings", t_settings, False,
      "Read or change the company's settings: company_name, org_number, legal_form (AB, EF, HB, KB, EK, IF), vat_period "
      "(monthly, quarterly, yearly, none), fiscal_start_month (1-12; fixed once there are verifications), currency, "
-     "time_zone. agent_posting (direct | draft) is the person's to change. Ask the person for facts you do not know; "
-     "never guess a legal form or a VAT period.",
+     "time_zone; for invoices: address, postal_code, city, vat_number, f_skatt, registered_office, bankgiro, plusgiro, "
+     "iban, bic, invoice_email, phone, website, payment_terms_days, late_interest, invoice_start_number, reminder_days. "
+     "agent_posting (direct | draft) and invoice_sending (person | agent) are the person's to change. Ask the person for "
+     "facts you do not know; never guess a legal form, a VAT period, a VAT number or a bank account.",
      schema({"action": {"type": "string", "enum": ["get", "set"]}, **{k: S for k in SETTINGS}})),
     ("manage_chart_of_accounts", t_chart, False,
      "List, search, add, rename, activate or deactivate accounts. The book holds the whole BAS 2024 chart (1262 accounts); "
@@ -524,6 +646,71 @@ TOOLS = [
      schema({"content_base64": S, "file_name": S, "dry_run": B,
              "sections": {"type": "array", "items": {"type": "string", "enum": ["accounts", "opening_balances", "verifications"]}}},
             ["content_base64"])),
+    ("manage_customer", t_customer, False,
+     "The customers invoices go to: list (search by name, org number or email; open_cents is what each owes), get, create, "
+     "update, activate, deactivate. An invoice needs the customer's name, address, postal_code and city; email to send it; "
+     "vat_number for EU and reverse-charge sales. language (sv | en) is the language of its invoices and emails; "
+     "payment_terms_days overrides the book's terms. Look the customer up before creating one: the same company twice "
+     "splits its history.",
+     schema({"action": {"type": "string", "enum": ["list", "get", "create", "update", "activate", "deactivate"]},
+             "customer_id": I, "search": S, "include_inactive": B, "limit": I, "name": S, "org_number": S, "vat_number": S,
+             "email": {"type": "string", "description": "One or more addresses, comma separated"}, "cc": S, "address": S,
+             "postal_code": S, "city": S, "country": {"type": "string", "description": "Two letters, default SE"},
+             "contact": {"type": "string", "description": "The person at the customer (printed on the invoice)"},
+             "payment_terms_days": I, "language": {"type": "string", "enum": ["sv", "en"]}, "notes": S}, ["action"])),
+    ("manage_invoice", t_invoice, False,
+     "Customer invoices. You fill in the fields; AgentBook calculates, numbers, books and renders them. create: customer_id, "
+     "lines [{description, quantity, unit, unit_price_cents (NET, excl. VAT), vat_rate 25|12|6|0}], invoice_date (default "
+     "today), delivery_date, due_date (default by the payment terms), your_reference, our_reference, note, vat_treatment "
+     "(domestic; eu_services, eu_goods, export_goods, export_services, construction_reverse_charge: no Swedish VAT, the "
+     "invoice carries the sentence the law wants). A draft can be updated or deleted; preview_link shows its PDF. issue "
+     "gives the next number in an unbroken series, an OCR reference, the final PDF and the verification (B series: 1510 "
+     "against revenue and output VAT): from then on it is final and corrected only by create_credit_note. send emails "
+     "the PDF to the customer (to, cc, subject, message: your words above the invoice's facts); when the book's "
+     "invoice_sending is person, send prepares the email and the person sends it on the page. mark_sent records an "
+     "invoice sent another way. list filters by status (draft, unpaid, overdue, paid, credit, to_send), customer_id, "
+     "search, dates. invoice_id, or number for an issued invoice.",
+     schema({"action": {"type": "string", "enum": ["create", "update", "list", "get", "delete", "issue", "send", "mark_sent", "cancel_send"]},
+             "invoice_id": I, "number": {"type": "integer", "description": "An issued invoice's number"}, "customer_id": I,
+             "lines": {"type": "array", "items": {"type": "object", "properties": {
+                 "description": S, "quantity": {"type": "number", "description": "Default 1, up to three decimals"},
+                 "unit": {"type": "string", "description": "st, tim, mån ..."},
+                 "unit_price_cents": {"type": "integer", "description": "NET price per unit in öre (1 250 kr = 125000)"},
+                 "vat_rate": {"type": "integer", "enum": [25, 12, 6, 0]},
+                 "account_code": {"type": "string", "description": "Revenue account; default by VAT rate and treatment (3001, 3002, 3003 ...)"}},
+                 "required": ["description", "unit_price_cents"]}},
+             "invoice_date": DATE, "delivery_date": DATE, "due_date": DATE, "your_reference": S, "our_reference": S,
+             "note": {"type": "string", "description": "Printed on the invoice"},
+             "vat_note": {"type": "string", "description": "Why 0 % lines carry no VAT (a domestic exemption)"},
+             "vat_treatment": {"type": "string", "enum": list(invoicing.TREATMENTS)},
+             "issue": {"type": "boolean", "description": "create: issue at once (default false: a draft)"},
+             "to": {"type": "string", "description": "send: recipients, default the customer's email"}, "cc": S, "subject": S,
+             "message": {"type": "string", "description": "send: a few lines of your own, above the invoice's facts"},
+             "kind": {"type": "string", "enum": ["invoice", "reminder"]},
+             "status": {"type": "string", "enum": ["draft", "unpaid", "overdue", "paid", "credit", "to_send"]},
+             "search": S, "date_from": DATE, "date_to": DATE, "limit": I, "offset": I}, ["action"])),
+    ("create_credit_note", t_credit, False,
+     "Credit an issued invoice: in full (no lines), or part of it (lines to credit, as on an invoice). The credit note gets "
+     "the next number, refers to the invoice, and reverses its booking (1510 credited). issue defaults to true; with "
+     "issue=false it stays a draft. A credit note goes to the customer like an invoice (manage_invoice action=send).",
+     schema({"invoice_id": I, "number": I, "reason": {"type": "string", "description": "Printed on the credit note"},
+             "lines": {"type": "array", "items": {"type": "object"}}, "issue": B})),
+    ("record_invoice_payment", t_payment, False,
+     "Record a payment of an issued invoice: amount_cents (default what is left to pay), paid_on (default today), "
+     "account_code (default 1930), reference (the bank's). Books a C-series verification (bank against 1510) and marks the "
+     "invoice paid when nothing is left. More than what is left is refused. A negative amount undoes a payment recorded "
+     "by mistake, or pays back a credit.",
+     schema({"invoice_id": I, "number": I, "amount_cents": I, "paid_on": DATE, "account_code": S, "reference": S})),
+    ("invoice_overdue_check", t_overdue, True,
+     "Invoices past their due date with something left to pay: days overdue, what is left, reminders sent. Check the bank "
+     "before reminding: a payment may be there and not yet recorded.", schema({"as_of": DATE})),
+    ("ar_aging_report", t_aging, True,
+     "Accounts receivable by customer: not yet due, 1-30, 31-60, 61-90 and over 90 days overdue, with totals, and 1510 in "
+     "the ledger to compare.", schema({"as_of": DATE})),
+    ("send_dunning_reminders", t_dunning, False,
+     "Payment reminders by the book's plan (reminder_days, default 7 and 14 days after the due date): dry_run (default true) "
+     "lists what is due; dry_run=false sends them, or prepares them for the person when invoice_sending is person. No fee "
+     "or interest is added.", schema({"dry_run": B})),
     ("book_history", t_history, True,
      "What was done in the book, newest first: who created, posted, voided, closed, imported or changed what.",
      schema({"limit": I, "entry_id": I})),
