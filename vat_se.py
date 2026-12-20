@@ -1,0 +1,211 @@
+"""Sweden: the VAT return (momsdeklaration, SKV 4700) and the filing calendar.
+
+The box map is the same as FlowWink's (supabase/functions/_shared/locale/se-vat-boxes.ts). A new book
+gets it as data in its tax_boxes table, so a company whose chart books VAT to other accounts can point
+them at their box. Verify the map with an accountant before filing.
+"""
+from datetime import date, timedelta
+
+from ledger import Refused, add_months, day, last_day, month_end
+
+BOXES = [
+    {"code": "05", "label": "Momspliktig försäljning ex moms", "kind": "base_from_vat",
+     "derive_from": [("10", 0.25), ("11", 0.12), ("12", 0.06)]},
+    {"code": "20", "label": "Inköp av varor från annat EU-land", "kind": "base_debit", "accounts": ["4515", "4516", "4517", "4518"]},
+    {"code": "21", "label": "Inköp av tjänster från annat EU-land enligt huvudregeln", "kind": "base_debit",
+     "accounts": ["4535", "4536", "4537", "4538"]},
+    {"code": "22", "label": "Inköp av tjänster från land utanför EU", "kind": "base_debit", "accounts": ["4531", "4532", "4533", "4534"]},
+    {"code": "50", "label": "Beskattningsunderlag vid import", "kind": "base_debit", "accounts": ["4545", "4546", "4547"]},
+    {"code": "35", "label": "Försäljning av varor till annat EU-land", "kind": "base_credit", "accounts": ["3105", "3106", "3108"]},
+    {"code": "39", "label": "Försäljning av tjänster till annat EU-land", "kind": "base_credit", "accounts": ["3308"]},
+    {"code": "41", "label": "Försäljning utanför EU (export)", "kind": "base_credit", "accounts": ["3305", "3306"]},
+    {"code": "10", "label": "Utgående moms 25%", "kind": "output_vat",
+     "accounts": ["2610", "2611", "2612", "2613", "2616", "2617", "2618", "2619"]},
+    {"code": "11", "label": "Utgående moms 12%", "kind": "output_vat",
+     "accounts": ["2620", "2621", "2622", "2623", "2626", "2627", "2628", "2629"]},
+    {"code": "12", "label": "Utgående moms 6%", "kind": "output_vat",
+     "accounts": ["2630", "2631", "2632", "2633", "2636", "2637", "2638", "2639"]},
+    {"code": "30", "label": "Utgående moms 25% på EU-förvärv / omvänd skattskyldighet", "kind": "output_vat", "accounts": ["2614", "2615"]},
+    {"code": "31", "label": "Utgående moms 12% på EU-förvärv / omvänd skattskyldighet", "kind": "output_vat", "accounts": ["2624", "2625"]},
+    {"code": "32", "label": "Utgående moms 6% på EU-förvärv / omvänd skattskyldighet", "kind": "output_vat", "accounts": ["2634", "2635"]},
+    {"code": "48", "label": "Ingående moms att dra av", "kind": "input_vat",
+     "accounts": ["2640", "2641", "2642", "2643", "2644", "2645", "2646", "2647", "2648", "2649"]},
+    {"code": "49", "label": "Moms att betala (+) / få tillbaka (−)", "kind": "computed",
+     "formula": {"10": 1, "11": 1, "12": 1, "30": 1, "31": 1, "32": 1, "48": -1}},
+]
+BOX_CODES = [b["code"] for b in BOXES]
+MAPPABLE = [b["code"] for b in BOXES if "accounts" in b]
+SETTLEMENT = "2650"  # Redovisningskonto för moms: where the return is settled, never a box
+
+
+def period(args, book=None):
+    """(from, to) from {from,to} | {year,quarter} | {year,month} | {year} | {period:'YYYY-MM'}."""
+    a = {k: args.get(k, args.get("p_" + k)) for k in ("from", "to", "year", "month", "quarter", "period")}
+    if a["from"] and a["to"]:
+        frm, to = day(a["from"], "from"), day(a["to"], "to")
+        if to < frm:
+            raise Refused("BAD_PERIOD", "to is before from.")
+        return frm, to
+    if a["period"]:
+        m = str(a["period"])
+        return f"{m}-01", month_end(m)
+    try:
+        y = int(a["year"]) if a["year"] not in (None, "") else None
+    except (TypeError, ValueError):
+        y = None
+    if not y:
+        today = book.today() if book else date.today().isoformat()
+        cy, cm = int(today[:4]), int(today[5:7])
+        pm = add_months(today[:7], -1)
+        pq_end = add_months(f"{cy}-{(cm - 1) // 3 * 3 + 1:02d}", -1)
+        raise Refused("PERIOD_REQUIRED", "A VAT period is required: {from,to}, {year,month} or {year,quarter}. "
+                      f"Last complete month = {{year:{pm[:4]}, month:{int(pm[5:])}}}; last complete quarter = "
+                      f"{{year:{pq_end[:4]}, quarter:{(int(pq_end[5:]) + 2) // 3}}}. The book declares VAT "
+                      f"{book.setting('vat_period') if book else 'quarterly'}.")
+    if a["month"]:
+        m = int(a["month"])
+        return f"{y}-{m:02d}-01", f"{y}-{m:02d}-{last_day(y, m):02d}"
+    if a["quarter"]:
+        q = int(a["quarter"])
+        if not 1 <= q <= 4:
+            raise Refused("BAD_PERIOD", "quarter is 1-4.")
+        return f"{y}-{(q - 1) * 3 + 1:02d}-01", month_end(f"{y}-{q * 3:02d}")
+    return f"{y}-01-01", f"{y}-12-31"
+
+
+def box_map(book):
+    m = {}
+    for box, acc in book.q("SELECT box, account_code FROM tax_boxes"):
+        m.setdefault(box, set()).add(acc)
+    return m
+
+
+def vat_return(book, frm, to):
+    mapping = box_map(book)
+    # A verification with a line on 2650 settles VAT (or pays it): it is not part of any box. Booked on the
+    # period's last day, as is common, it would otherwise zero the VAT accounts the return reads.
+    settled = "NOT EXISTS (SELECT 1 FROM lines s WHERE s.entry_id=e.id AND s.account_code=?)"
+    per = {r[0]: (r[1], r[2]) for r in book.q(
+        "SELECT l.account_code, SUM(l.debit_cents), SUM(l.credit_cents) FROM lines l JOIN entries e ON e.id=l.entry_id "
+        f"WHERE e.status='posted' AND e.entry_date BETWEEN ? AND ? AND {settled} GROUP BY l.account_code", (frm, to, SETTLEMENT))}
+    settlements = [f"{r[0]}{r[1]}" for r in book.q(
+        "SELECT DISTINCT e.series, e.number FROM entries e JOIN lines l ON l.entry_id=e.id WHERE e.status='posted' "
+        "AND e.entry_date BETWEEN ? AND ? AND l.account_code=? ORDER BY e.series, e.number", (frm, to, SETTLEMENT))]
+    amounts = {}
+    for b in BOXES:
+        if b["kind"] in ("output_vat", "base_credit", "input_vat", "base_debit"):
+            s = 0
+            for acc in mapping.get(b["code"], ()):
+                d, c = per.get(acc, (0, 0))
+                s += (c - d) if b["kind"] in ("output_vat", "base_credit") else (d - c)
+            amounts[b["code"]] = s
+    for b in BOXES:
+        if b["kind"] == "base_from_vat":
+            amounts[b["code"]] = sum(round(amounts.get(src, 0) / rate) for src, rate in b["derive_from"])
+        elif b["kind"] == "computed":
+            amounts[b["code"]] = sum(sign * amounts.get(src, 0) for src, sign in b["formula"].items())
+    out_vat = sum(amounts[c] for c in ("10", "11", "12", "30", "31", "32"))
+    net = amounts["49"]
+    mapped = set().union(*mapping.values()) if mapping else set()
+    names = {r[0]: r[1] for r in book.q("SELECT code, name FROM accounts")}
+    unmapped = [{"account_code": acc, "account_name": names.get(acc, ""), "debit_cents": d, "credit_cents": c}
+                for acc, (d, c) in sorted(per.items())
+                if acc.startswith("26") and acc != SETTLEMENT and acc not in mapped and (d or c)]
+    drafts = book.q1("SELECT COUNT(*) FROM entries WHERE status='draft' AND entry_date BETWEEN ? AND ?", (frm, to))[0]
+    return {
+        "form": "SKV 4700", "version": "2026", "period": {"from": frm, "to": to},
+        "boxes": [{"code": b["code"], "label": b["label"], "amount_cents": amounts.get(b["code"], 0)} for b in BOXES],
+        "net_to_pay_cents": net,
+        "direction": "pay_to_skatteverket" if net >= 0 else "refund_from_skatteverket",
+        "verification": {"output_vat_cents": out_vat, "input_vat_cents": amounts["48"],
+                         "matches_box_49": out_vat - amounts["48"] == net},
+        "coverage": {"unmapped_vat_accounts": unmapped,
+                     "note": "VAT accounts (26xx) that moved in the period but belong to no box: their amounts are NOT in "
+                             "this return. Point each at its box with manage_account_tax_boxes." if unmapped else "Every VAT account that moved is in a box."},
+        **({"settlements_excluded": settlements, "settlements_note": "Verifications against 2650 (the VAT settlement or "
+            "its payment) are left out of the boxes."} if settlements else {}),
+        **({"drafts_in_period": drafts, "drafts_note": "Drafts are not in the return until posted."} if drafts else {}),
+        "settle_with": "When filed, book the settlement: debit each output VAT account and credit each input VAT account "
+                       "by its box amount, against 2650 (template 'Momsredovisning' if the book has one), then record the "
+                       "filing with manage_statutory_filing.",
+    }
+
+
+# --- the filing calendar ----------------------------------------------------------------------------
+
+def weekday(d):
+    while d.weekday() >= 5:
+        d += timedelta(days=1)
+    return d
+
+
+def vat_due(period_end, yearly=False):
+    """Skatteverket: the 12th of the second month after the period, the 17th when that is January or
+    August; a yearly filer the 26th of the second month after the year."""
+    y, m = int(period_end[:4]), int(period_end[5:7])
+    t = add_months(f"{y}-{m:02d}", 2)
+    ty, tm = int(t[:4]), int(t[5:])
+    return weekday(date(ty, tm, 26 if yearly else 17 if tm in (1, 8) else 12)).isoformat()
+
+
+def ink2_due(year_end):
+    """Aktiebolag, paper dates by the month the fiscal year ends in (e-filing usually gives a month more)."""
+    y, m = int(year_end[:4]), int(year_end[5:7])
+    d = date(y, 11, 1) if m <= 4 else date(y, 12, 15) if m <= 6 else date(y + 1, 3, 1) if m <= 8 else date(y + 1, 7, 1)
+    return weekday(d).isoformat()
+
+
+def deadlines(book, frm=None, days=90, today=None):
+    today = day(today, "today") if today else book.today()
+    frm = day(frm, "from") if frm else today
+    end = (date.fromisoformat(frm) + timedelta(days=max(1, min(int(days or 90), 800)))).isoformat()
+    start_m = book.books_start()
+    cand = []
+    vp, form = book.setting("vat_period"), book.setting("legal_form")
+    first = add_months(frm[:7], -16)
+    m = first
+    while m <= end[:7]:
+        y, mo = int(m[:4]), int(m[5:])
+        if vp == "monthly":
+            cand.append(("vat_return", f"Momsdeklaration {m}", f"{m}-01", month_end(m), vat_due(month_end(m))))
+        elif vp == "quarterly" and mo % 3 == 0:
+            q = mo // 3
+            cand.append(("vat_return", f"Momsdeklaration {y} kv{q}", f"{y}-{mo - 2:02d}-01", month_end(m), vat_due(month_end(m))))
+        m = add_months(m, 1)
+    for fy in range(int(first[:4]), int(end[:4]) + 2):
+        try:
+            fy_from, fy_to = book.fy_range(fy)
+        except Refused:
+            continue
+        if vp == "yearly":
+            cand.append(("vat_return", f"Momsdeklaration helår {fy}", fy_from, fy_to, vat_due(fy_to, yearly=True)))
+        if form == "AB":
+            cand.append(("income_tax_return", f"Inkomstdeklaration 2 (INK2) {fy}", fy_from, fy_to, ink2_due(fy_to)))
+            t = add_months(fy_to[:7], 7)
+            cand.append(("annual_report", f"Årsredovisning {fy} till Bolagsverket", fy_from, fy_to, month_end(t)))
+        elif form == "EF":
+            y2 = int(fy_to[:4]) + 1
+            cand.append(("income_tax_return", f"Inkomstdeklaration 1 med NE-bilaga {fy}", fy_from, fy_to,
+                         weekday(date(y2, 5, 2)).isoformat()))
+    filed = {(f["kind"], f["period_to"]): f for f in book.filings()}
+    out = []
+    for kind, label, pf, pt, due in cand:
+        if not (frm <= due <= end):
+            continue
+        if start_m and pt[:7] < start_m:
+            continue  # before the books begin
+        f = filed.get((kind, pt))
+        left = (date.fromisoformat(due) - date.fromisoformat(today)).days
+        status = "filed" if f else "overdue" if left < 0 else "due_soon" if left <= 14 else "upcoming"
+        out.append({"kind": kind, "label": label, "period_from": pf, "period_to": pt, "due_date": due, "days_left": left,
+                    "status": status, **({"filing": {"id": f["id"], "filed_at": f["filed_at"], "reference": f["reference"]}} if f else {})})
+    out.sort(key=lambda x: x["due_date"])
+    notes = []
+    if vp == "none":
+        notes.append("vat_period is 'none': no VAT returns are listed.")
+    if not form:
+        notes.append("legal_form is not set, so the income tax return and the annual report are left out: set it with "
+                     "manage_book_settings (AB, EF, ...). Ask the person rather than guessing.")
+    notes.append("Weekend dates move to the next weekday; public holidays are not modelled. Employer declarations (AGI) "
+                 "are not in this calendar: payroll is outside AgentBook.")
+    return {"from": frm, "to": end, "today": today, "deadlines": out, "note": " ".join(notes)}

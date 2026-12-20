@@ -1,0 +1,1117 @@
+"""One company's books in one SQLite file.
+
+The rules a bookkeeper relies on are kept by the database itself, not only by this code: a posted
+verification is final (its lines, date and text cannot change and it cannot be deleted), a closed
+month takes no new verifications, and a verification is only posted when debit equals credit.
+A correction is a mirror entry, dated in an open month. Voucher numbers are given at posting, per
+series and fiscal year, so a series has no holes of its own making.
+
+Money is integer öre (cents) everywhere. A fiscal year is named by the calendar year it ends in
+("2025/26" is 2026). A month is 'YYYY-MM'.
+"""
+import calendar
+import json
+import os
+import re
+import sqlite3
+import threading
+from contextlib import contextmanager
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DATA = os.environ.get("DATA_DIR", "/data")
+SLUG = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?")
+DEFAULT = "main"
+BOOKS = {}
+_books_lock = threading.Lock()
+
+TYPES = ("asset", "liability", "equity", "revenue", "expense")
+BALANCE_TYPES = ("asset", "liability", "equity")
+TEMPLATE_CATEGORIES = ("revenue", "expense", "payment", "tax", "payroll", "asset", "adjustment", "general")
+SETTINGS = {
+    # key: (default, check, what it is)
+    "company_name": ("", None, "The company's name, as on the annual report"),
+    "org_number": ("", r"(\d{6}-?\d{4})?", "Organisationsnummer, NNNNNN-NNNN"),
+    "currency": ("SEK", r"[A-Z]{3}", "Reporting currency"),
+    "fiscal_start_month": ("1", r"([1-9]|1[0-2])", "Month 1-12 the fiscal year starts in"),
+    "vat_period": ("quarterly", r"monthly|quarterly|yearly|none", "How often VAT is declared (none: not VAT-registered)"),
+    "legal_form": ("", r"(AB|EF|HB|KB|EK|IF)?", "AB aktiebolag, EF enskild firma, HB/KB bolag, EK förening, IF ideell förening"),
+    "agent_posting": ("direct", r"direct|draft", "direct: agents post; draft: what an agent books waits for a person to post it"),
+    "time_zone": ("Europe/Stockholm", None, "The business's time zone: decides what 'today' is"),
+}
+
+
+class Refused(ValueError):
+    """A refusal an agent can act on: a code and a sentence that says what to do instead."""
+
+    def __init__(self, code, message):
+        super().__init__(f"{code}: {message}")
+        self.code = code
+
+
+# --- small helpers ----------------------------------------------------------------------------------
+
+def day(value, what="date"):
+    """A real day as 'YYYY-MM-DD', or Refused."""
+    text = str(value or "").strip()
+    try:
+        return date.fromisoformat(text).isoformat() if re.fullmatch(r"\d{4}-\d\d-\d\d", text) else _bad(what, text)
+    except ValueError:
+        return _bad(what, text)
+
+
+def _bad(what, text):
+    raise Refused("BAD_DATE", f"{what} must be a real day as YYYY-MM-DD, got {text[:20]!r}.")
+
+
+def month_of(value):
+    """'YYYY-MM' from 'YYYY-MM' or a date."""
+    text = str(value or "").strip()
+    if re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", text):
+        return text
+    return day(text, "month")[:7]
+
+
+def last_day(y, m):
+    return calendar.monthrange(y, m)[1]
+
+
+def month_end(month):
+    y, m = int(month[:4]), int(month[5:7])
+    return f"{month}-{last_day(y, m):02d}"
+
+
+def add_months(month, n):
+    y, m = int(month[:4]), int(month[5:7]) - 1 + n
+    return f"{y + m // 12:04d}-{m % 12 + 1:02d}"
+
+
+def cents(value, what="amount"):
+    """An integer amount in öre. 12500 and 12500.0 are fine; 125.5 is not (that is kronor)."""
+    if isinstance(value, bool) or value is None or value == "":
+        raise Refused("BAD_AMOUNT", f"{what} is required, as an integer in öre/cents (125 kr = 12500).")
+    try:
+        f = float(value)
+    except (TypeError, ValueError):
+        raise Refused("BAD_AMOUNT", f"{what} must be an integer in öre/cents, got {str(value)[:20]!r}.") from None
+    if f != int(f) or abs(f) > 10 ** 13:
+        raise Refused("BAD_AMOUNT", f"{what} must be an integer in öre/cents (125,50 kr = 12550), got {value}.")
+    return int(f)
+
+
+def kr(c):
+    """A display string, for messages only."""
+    s = f"{abs(c) / 100:,.2f}".replace(",", " ").replace(".", ",")
+    return ("−" if c < 0 else "") + s + " kr"
+
+
+def now_utc():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def voucher(r):
+    return f"{r['series']}{r['number']}" if r["number"] is not None else None
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS accounts(
+  code TEXT PRIMARY KEY CHECK (code GLOB '[0-9][0-9][0-9][0-9]*'),
+  name TEXT NOT NULL,
+  type TEXT NOT NULL CHECK (type IN ('asset','liability','equity','revenue','expense')),
+  category TEXT NOT NULL DEFAULT '',
+  normal_balance TEXT NOT NULL CHECK (normal_balance IN ('debit','credit')),
+  active INTEGER NOT NULL DEFAULT 1,
+  origin TEXT NOT NULL DEFAULT 'bas');
+CREATE TABLE IF NOT EXISTS tax_boxes(
+  box TEXT NOT NULL, account_code TEXT NOT NULL REFERENCES accounts(code), PRIMARY KEY (box, account_code));
+CREATE TABLE IF NOT EXISTS fiscal_years(
+  key INTEGER PRIMARY KEY, date_from TEXT NOT NULL, date_to TEXT NOT NULL, label TEXT, notes TEXT);
+CREATE TABLE IF NOT EXISTS entries(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  series TEXT NOT NULL DEFAULT 'A' CHECK (series GLOB '[A-Z]*' AND length(series) <= 4),
+  number INTEGER,
+  fiscal_year INTEGER NOT NULL,
+  entry_date TEXT NOT NULL,
+  description TEXT NOT NULL,
+  reference TEXT,
+  status TEXT NOT NULL CHECK (status IN ('draft','posted')),
+  origin TEXT NOT NULL DEFAULT 'agent',
+  template_id INTEGER,
+  reverses_id INTEGER REFERENCES entries(id),
+  reversed_by_id INTEGER REFERENCES entries(id),
+  created_by TEXT NOT NULL, created_at TEXT NOT NULL,
+  posted_by TEXT, posted_at TEXT,
+  UNIQUE (series, fiscal_year, number));
+CREATE INDEX IF NOT EXISTS entries_date ON entries(entry_date);
+CREATE TABLE IF NOT EXISTS lines(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  entry_id INTEGER NOT NULL REFERENCES entries(id),
+  account_code TEXT NOT NULL REFERENCES accounts(code),
+  debit_cents INTEGER NOT NULL DEFAULT 0 CHECK (debit_cents >= 0),
+  credit_cents INTEGER NOT NULL DEFAULT 0 CHECK (credit_cents >= 0),
+  description TEXT,
+  CHECK ((debit_cents > 0 AND credit_cents = 0) OR (credit_cents > 0 AND debit_cents = 0)));
+CREATE INDEX IF NOT EXISTS lines_entry ON lines(entry_id);
+CREATE INDEX IF NOT EXISTS lines_account ON lines(account_code);
+CREATE TABLE IF NOT EXISTS attachments(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  entry_id INTEGER NOT NULL REFERENCES entries(id),
+  label TEXT NOT NULL, url TEXT, ref TEXT, sha256 TEXT,
+  added_by TEXT NOT NULL, added_at TEXT NOT NULL,
+  removed_by TEXT, removed_at TEXT, removed_reason TEXT);
+CREATE TABLE IF NOT EXISTS templates(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', category TEXT NOT NULL DEFAULT 'general',
+  keywords TEXT NOT NULL DEFAULT '[]', lines TEXT NOT NULL,
+  usage_count INTEGER NOT NULL DEFAULT 0, origin TEXT NOT NULL DEFAULT 'bas', active INTEGER NOT NULL DEFAULT 1,
+  created_by TEXT, created_at TEXT);
+CREATE TABLE IF NOT EXISTS opening_balances(
+  account_code TEXT PRIMARY KEY REFERENCES accounts(code), amount_cents INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS periods(
+  month TEXT PRIMARY KEY, fiscal_year INTEGER NOT NULL, closed_by TEXT NOT NULL, closed_at TEXT NOT NULL,
+  notes TEXT, debit_cents INTEGER, entry_count INTEGER);
+CREATE TABLE IF NOT EXISTS filings(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL, period_from TEXT, period_to TEXT NOT NULL, due_date TEXT, filed_at TEXT NOT NULL,
+  reference TEXT, amount_cents INTEGER, notes TEXT, recorded_by TEXT NOT NULL, recorded_at TEXT NOT NULL,
+  UNIQUE (kind, period_to));
+CREATE TABLE IF NOT EXISTS history(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, by TEXT NOT NULL, action TEXT NOT NULL,
+  entry_id INTEGER, detail TEXT);
+
+-- A posted verification is final.
+CREATE TRIGGER IF NOT EXISTS posted_is_final_update
+BEFORE UPDATE OF series, number, fiscal_year, entry_date, description, reference, status, origin ON entries
+WHEN OLD.status = 'posted'
+BEGIN SELECT RAISE(ABORT, 'POSTED_IS_FINAL: a posted verification cannot change; book a correction'); END;
+CREATE TRIGGER IF NOT EXISTS posted_is_final_delete BEFORE DELETE ON entries WHEN OLD.status = 'posted'
+BEGIN SELECT RAISE(ABORT, 'POSTED_IS_FINAL: a posted verification cannot be deleted; book a correction'); END;
+CREATE TRIGGER IF NOT EXISTS posted_lines_insert BEFORE INSERT ON lines
+WHEN (SELECT status FROM entries WHERE id = NEW.entry_id) = 'posted'
+BEGIN SELECT RAISE(ABORT, 'POSTED_IS_FINAL: lines of a posted verification cannot change'); END;
+CREATE TRIGGER IF NOT EXISTS posted_lines_update BEFORE UPDATE ON lines
+WHEN (SELECT status FROM entries WHERE id = OLD.entry_id) = 'posted'
+BEGIN SELECT RAISE(ABORT, 'POSTED_IS_FINAL: lines of a posted verification cannot change'); END;
+CREATE TRIGGER IF NOT EXISTS posted_lines_delete BEFORE DELETE ON lines
+WHEN (SELECT status FROM entries WHERE id = OLD.entry_id) = 'posted'
+BEGIN SELECT RAISE(ABORT, 'POSTED_IS_FINAL: lines of a posted verification cannot change'); END;
+
+-- Debit equals credit, at least two lines, before anything is posted.
+CREATE TRIGGER IF NOT EXISTS balanced_to_post BEFORE UPDATE OF status ON entries
+WHEN NEW.status = 'posted' AND (
+  (SELECT COALESCE(SUM(debit_cents), 0) - COALESCE(SUM(credit_cents), 0) FROM lines WHERE entry_id = NEW.id) <> 0
+  OR (SELECT COUNT(*) FROM lines WHERE entry_id = NEW.id) < 2)
+BEGIN SELECT RAISE(ABORT, 'UNBALANCED: debit must equal credit, over at least two lines'); END;
+
+-- A closed month takes nothing new.
+CREATE TRIGGER IF NOT EXISTS closed_month_insert BEFORE INSERT ON entries
+WHEN EXISTS (SELECT 1 FROM periods WHERE month = substr(NEW.entry_date, 1, 7))
+BEGIN SELECT RAISE(ABORT, 'PERIOD_CLOSED: the month is closed; date the verification in an open month'); END;
+CREATE TRIGGER IF NOT EXISTS closed_month_post BEFORE UPDATE OF status ON entries
+WHEN NEW.status = 'posted' AND EXISTS (SELECT 1 FROM periods WHERE month = substr(NEW.entry_date, 1, 7))
+BEGIN SELECT RAISE(ABORT, 'PERIOD_CLOSED: the month is closed; date the verification in an open month'); END;
+CREATE TRIGGER IF NOT EXISTS closed_month_delete BEFORE DELETE ON entries
+WHEN EXISTS (SELECT 1 FROM periods WHERE month = substr(OLD.entry_date, 1, 7))
+BEGIN SELECT RAISE(ABORT, 'PERIOD_CLOSED: the month is closed'); END;
+
+-- History is written once.
+CREATE TRIGGER IF NOT EXISTS history_kept_update BEFORE UPDATE ON history
+BEGIN SELECT RAISE(ABORT, 'HISTORY_IS_KEPT'); END;
+CREATE TRIGGER IF NOT EXISTS history_kept_delete BEFORE DELETE ON history
+BEGIN SELECT RAISE(ABORT, 'HISTORY_IS_KEPT'); END;
+"""
+
+
+def _load(name):
+    with open(os.path.join(HERE, "data", name), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def book(slug):
+    """The book named slug, opened once per process."""
+    with _books_lock:
+        if slug not in BOOKS:
+            BOOKS[slug] = Book(slug)
+        return BOOKS[slug]
+
+
+class Book:
+    def __init__(self, slug, path=None):
+        if not SLUG.fullmatch(slug):
+            raise ValueError("a book's name is a-z, 0-9 and -")
+        self.slug = slug
+        self.dir = os.path.dirname(path) if path else os.path.join(DATA, "books", slug)
+        os.makedirs(self.dir, exist_ok=True)
+        self.path = path or os.path.join(self.dir, "book.sqlite")
+        self.lock = threading.RLock()
+        self.db = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None, timeout=30)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute("PRAGMA foreign_keys = ON")
+        self.db.execute("PRAGMA journal_mode = WAL")
+        self.db.execute("PRAGMA synchronous = FULL")
+        self.db.executescript(SCHEMA)
+        if not self.q1("SELECT 1 FROM accounts LIMIT 1"):
+            self.seed()
+
+    # --- plumbing ---------------------------------------------------------------------------------
+    def q(self, sql, args=()):
+        with self.lock:
+            return self.db.execute(sql, args).fetchall()
+
+    def q1(self, sql, args=()):
+        with self.lock:
+            return self.db.execute(sql, args).fetchone()
+
+    @contextmanager
+    def tx(self):
+        with self.lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                yield self.db
+            except sqlite3.IntegrityError as e:
+                self.db.execute("ROLLBACK")
+                code, _, text = str(e).partition(": ")
+                if code.isupper() and text:
+                    raise Refused(code, text + ".") from None
+                raise Refused("REFUSED", str(e)) from None
+            except BaseException:
+                self.db.execute("ROLLBACK")
+                raise
+            else:
+                self.db.execute("COMMIT")
+
+    def note(self, db, by, action, entry_id=None, **detail):
+        db.execute("INSERT INTO history(at, by, action, entry_id, detail) VALUES (?,?,?,?,?)",
+                   (now_utc(), by, action, entry_id, json.dumps(detail, ensure_ascii=False) if detail else None))
+
+    def seed(self):
+        """A new book: the whole BAS 2024 chart (the common accounts active), its posting templates,
+        and the VAT return's account map."""
+        import vat_se
+        accounts = _load("bas2024_accounts.json")
+        templates = _load("bas2024_templates.json")
+        with self.tx() as db:
+            db.executemany("INSERT OR IGNORE INTO accounts(code, name, type, category, normal_balance, active, origin) "
+                           "VALUES (?,?,?,?,?,?, 'bas')", accounts)
+            for t in templates:
+                db.execute("INSERT INTO templates(name, description, category, keywords, lines, origin, created_at) "
+                           "VALUES (?,?,?,?,?, 'bas', ?)",
+                           (t["name"], t.get("description") or "", t.get("category") or "general",
+                            json.dumps(t.get("keywords") or [], ensure_ascii=False),
+                            json.dumps([{k: ln[k] for k in ("account_code", "account_name", "debit_pct", "credit_pct")}
+                                        for ln in t["lines"]], ensure_ascii=False), now_utc()))
+            known = {r[0] for r in db.execute("SELECT code FROM accounts")}
+            db.executemany("INSERT OR IGNORE INTO tax_boxes(box, account_code) VALUES (?,?)",
+                           [(b["code"], a) for b in vat_se.BOXES for a in b.get("accounts", ()) if a in known])
+            for k, (v, _, _) in SETTINGS.items():
+                db.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?,?)", (k, v))
+            self.note(db, "agentbook", "book_created", chart="BAS 2024", accounts=len(accounts), templates=len(templates))
+
+    # --- settings ---------------------------------------------------------------------------------
+    def setting(self, key):
+        r = self.q1("SELECT value FROM settings WHERE key=?", (key,))
+        return r[0] if r else SETTINGS.get(key, ("",))[0]
+
+    def settings(self):
+        return {k: self.setting(k) for k in SETTINGS} | {"bridge_year": self.bridge_year()}
+
+    def set_settings(self, changes, by):
+        changed = {}
+        for k, v in changes.items():
+            if k not in SETTINGS:
+                raise Refused("UNKNOWN_SETTING", f"{k!r} is not a setting. Settings: {', '.join(SETTINGS)}.")
+            v = str(v if v is not None else "").strip()
+            check = SETTINGS[k][1]
+            if check and not re.fullmatch(check, v):
+                raise Refused("BAD_SETTING", f"{k}: {SETTINGS[k][2]} (got {v[:40]!r}).")
+            if k == "time_zone":
+                try:
+                    ZoneInfo(v)
+                except Exception:
+                    raise Refused("BAD_SETTING", f"time_zone: an IANA zone like Europe/Stockholm, got {v[:40]!r}.") from None
+            if k == "fiscal_start_month" and v != self.setting(k) and self.q1("SELECT 1 FROM entries LIMIT 1"):
+                raise Refused("HAS_ENTRIES", "The start month cannot change once the book has verifications: the "
+                              "years already booked would move. Define the change-over year with manage_fiscal_year.")
+            if v != self.setting(k):
+                changed[k] = v
+        with self.tx() as db:
+            for k, v in changed.items():
+                db.execute("INSERT INTO settings(key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (k, v))
+            if changed:
+                self.note(db, by, "settings", **changed)
+        return changed
+
+    def today(self):
+        try:
+            tz = ZoneInfo(self.setting("time_zone"))
+        except Exception:
+            tz = ZoneInfo("Europe/Stockholm")
+        return datetime.now(tz).date().isoformat()
+
+    # --- fiscal years -----------------------------------------------------------------------------
+    def start_month(self):
+        return int(self.setting("fiscal_start_month") or 1)
+
+    def fy_range(self, key):
+        r = self.q1("SELECT date_from, date_to FROM fiscal_years WHERE key=?", (key,))
+        if r:
+            return r[0], r[1]
+        sm = self.start_month()
+        if sm == 1:
+            return f"{key}-01-01", f"{key}-12-31"
+        return f"{key - 1}-{sm:02d}-01", f"{key}-{sm - 1:02d}-{last_day(key, sm - 1):02d}"
+
+    def fy_of(self, d):
+        r = self.q1("SELECT key FROM fiscal_years WHERE date_from<=? AND date_to>=?", (d, d))
+        if r:
+            return r[0]
+        y, m = int(d[:4]), int(d[5:7])
+        sm = self.start_month()
+        key = y if sm == 1 or m < sm else y + 1
+        if self.q1("SELECT 1 FROM fiscal_years WHERE key=?", (key,)):
+            raise Refused("NO_FISCAL_YEAR", f"{d} falls in no fiscal year: the year {key} is defined with other dates. "
+                          "Define the year it belongs to with manage_fiscal_year.")
+        return key
+
+    def fiscal_years(self):
+        """The years the book has: from the bridge and the verifications, plus the current one."""
+        keys = {self.fy_of(self.today())}
+        if self.bridge_year():
+            keys.add(self.bridge_year())
+        keys |= {r[0] for r in self.q("SELECT DISTINCT fiscal_year FROM entries")}
+        keys |= {r[0] for r in self.q("SELECT key FROM fiscal_years")}
+        today, out = self.today(), []
+        for k in sorted(keys):
+            frm, to = self.fy_range(k)
+            r = self.q1("SELECT COUNT(*), SUM(status='draft') FROM entries WHERE fiscal_year=?", (k,))
+            months = self.months(frm, to)
+            closed = self.q1("SELECT COUNT(*) FROM periods WHERE month BETWEEN ? AND ?", (months[0], months[-1]))[0]
+            status = "upcoming" if frm > today and not r[0] else ("closed" if closed == len(months) else "open")
+            explicit = self.q1("SELECT label, notes FROM fiscal_years WHERE key=?", (k,))
+            label = (explicit and explicit[0]) or (str(k) if frm[:4] == to[:4] else f"{frm[:4]}/{to[2:4]}")
+            out.append({"fiscal_year": k, "label": label, "date_from": frm, "date_to": to, "entries": r[0],
+                        "drafts": r[1] or 0, "months": len(months), "months_closed": closed, "status": status,
+                        "explicit": bool(explicit), "is_bridge_year": k == self.bridge_year()})
+        return out
+
+    @staticmethod
+    def months(frm, to):
+        out, m = [], frm[:7]
+        while m <= to[:7]:
+            out.append(m)
+            m = add_months(m, 1)
+        return out
+
+    def set_fiscal_year(self, date_from, date_to, label, notes, by):
+        frm, to = day(date_from, "date_from"), day(date_to, "date_to")
+        if to <= frm or frm[8:] != "01" or to != month_end(to[:7]):
+            raise Refused("BAD_YEAR", "A fiscal year starts on the first of a month and ends on the last day of a month, after it starts.")
+        n = len(self.months(frm, to))
+        if n > 18:
+            raise Refused("BAD_YEAR", f"{n} months: a fiscal year is at most 18 months (BFL 3 kap).")
+        key = int(to[:4])
+        clash = self.q1("SELECT key FROM fiscal_years WHERE key<>? AND date_from<=? AND date_to>=?", (key, to, frm))
+        if clash:
+            raise Refused("OVERLAP", f"Overlaps the fiscal year {clash[0]}.")
+        moved = self.q1("SELECT COUNT(*) FROM entries WHERE fiscal_year<>? AND entry_date BETWEEN ? AND ?", (key, frm, to))[0]
+        if moved:
+            raise Refused("HAS_ENTRIES", f"{moved} verification(s) in these dates already belong to another fiscal year.")
+        with self.tx() as db:
+            db.execute("INSERT INTO fiscal_years(key, date_from, date_to, label, notes) VALUES (?,?,?,?,?) "
+                       "ON CONFLICT(key) DO UPDATE SET date_from=excluded.date_from, date_to=excluded.date_to, "
+                       "label=excluded.label, notes=excluded.notes", (key, frm, to, label or None, notes or None))
+            self.note(db, by, "fiscal_year_set", fiscal_year=key, date_from=frm, date_to=to)
+        return {"fiscal_year": key, "date_from": frm, "date_to": to, "months": n}
+
+    def delete_fiscal_year(self, key, by):
+        frm, to = self.fy_range(key)
+        if not self.q1("SELECT 1 FROM fiscal_years WHERE key=?", (key,)):
+            raise Refused("NOT_FOUND", f"The year {key} follows the start month; there is nothing to delete.")
+        if self.q1("SELECT 1 FROM entries WHERE fiscal_year=?", (key,)):
+            raise Refused("HAS_ENTRIES", f"The year {key} holds verifications; its dates cannot move.")
+        with self.tx() as db:
+            db.execute("DELETE FROM fiscal_years WHERE key=?", (key,))
+            self.note(db, by, "fiscal_year_deleted", fiscal_year=key)
+        return {"deleted": key}
+
+    # --- chart of accounts ------------------------------------------------------------------------
+    def account(self, code):
+        return self.q1("SELECT * FROM accounts WHERE code=?", (str(code or "").strip(),))
+
+    def need_account(self, code):
+        code = str(code or "").strip()
+        a = self.account(code)
+        if a:
+            return a
+        near = self.q("SELECT code, name FROM accounts WHERE active=1 AND code LIKE ? ORDER BY code LIMIT 6",
+                      (code[:2] + "%",)) if len(code) >= 2 else []
+        hint = "; nearby: " + ", ".join(f"{r[0]} {r[1]}" for r in near) if near else ""
+        raise Refused("NO_SUCH_ACCOUNT", f"Account {code!r} is not in the chart{hint}. "
+                      "Search with manage_chart_of_accounts action=list search=..., or add it with action=add.")
+
+    def accounts(self, search=None, type_=None, include_inactive=False, limit=300, offset=0):
+        where, args = [], []
+        if not include_inactive:
+            where.append("active=1")
+        if type_:
+            where.append("type=?")
+            args.append(type_)
+        if search:
+            s = str(search).strip()
+            if s.isdigit():
+                where.append("code LIKE ?")
+                args.append(s + "%")
+            else:
+                where.append("(name LIKE ? OR category LIKE ?)")
+                args += [f"%{s}%", f"%{s}%"]
+        sql = "FROM accounts" + (" WHERE " + " AND ".join(where) if where else "")
+        total = self.q1("SELECT COUNT(*) " + sql, args)[0]
+        rows = self.q("SELECT code, name, type, category, normal_balance, active, origin " + sql +
+                      " ORDER BY code LIMIT ? OFFSET ?", args + [limit, offset])
+        return total, [dict(r) for r in rows]
+
+    def add_account(self, code, name, type_, category, normal_balance, by):
+        code, name = str(code or "").strip(), str(name or "").strip()
+        if not re.fullmatch(r"\d{4,6}", code):
+            raise Refused("BAD_ACCOUNT", "account_code is 4-6 digits (BAS uses 4).")
+        if not name:
+            raise Refused("BAD_ACCOUNT", "account_name is required.")
+        if type_ not in TYPES:
+            raise Refused("BAD_ACCOUNT", f"account_type is one of {', '.join(TYPES)}.")
+        nb = normal_balance or ("debit" if type_ in ("asset", "expense") else "credit")
+        if nb not in ("debit", "credit"):
+            raise Refused("BAD_ACCOUNT", "normal_balance is debit or credit.")
+        taken = self.account(code)
+        if taken:
+            raise Refused("CODE_TAKEN", f"{code} is already {taken['name']!r} ({'active' if taken['active'] else 'inactive'}). "
+                          "Rename it with action=update, activate it with action=update active=true, or pick a free code.")
+        with self.tx() as db:
+            db.execute("INSERT INTO accounts(code, name, type, category, normal_balance, active, origin) VALUES (?,?,?,?,?,1,'custom')",
+                       (code, name, type_, category or "", nb))
+            self.note(db, by, "account_added", code=code, name=name)
+        return dict(self.account(code))
+
+    def update_account(self, code, by, name=None, active=None, category=None):
+        a = self.need_account(code)
+        changes = {}
+        if name is not None and str(name).strip() and str(name).strip() != a["name"]:
+            changes["name"] = str(name).strip()
+        if category is not None and category != a["category"]:
+            changes["category"] = str(category)
+        if active is not None and int(bool(active)) != a["active"]:
+            changes["active"] = int(bool(active))
+        if changes:
+            with self.tx() as db:
+                db.execute("UPDATE accounts SET " + ", ".join(f"{k}=?" for k in changes) + " WHERE code=?",
+                           [*changes.values(), a["code"]])
+                self.note(db, by, "account_updated", code=a["code"], **changes)
+        return dict(self.account(a["code"])) | {"changed": sorted(changes)}
+
+    def is_balance(self, code):
+        a = self.account(code)
+        return (a["type"] if a else ("asset" if str(code)[:1] == "1" else "liability" if str(code)[:1] == "2" else "expense")) in BALANCE_TYPES
+
+    # --- verifications ----------------------------------------------------------------------------
+    def entry(self, entry_id):
+        r = self.q1("SELECT * FROM entries WHERE id=?", (entry_id,))
+        if not r:
+            raise Refused("NOT_FOUND", f"No verification with id {entry_id}. List them with manage_journal_entry action=list.")
+        return r
+
+    def find_voucher(self, text, fiscal_year=None):
+        m = re.fullmatch(r"\s*([A-Za-z]{1,4})\s*(\d+)\s*", str(text or ""))
+        if not m:
+            raise Refused("BAD_VOUCHER", "A voucher is a series and a number, like A12.")
+        fy = fiscal_year or self.fy_of(self.today())
+        r = self.q1("SELECT id FROM entries WHERE series=? AND number=? AND fiscal_year=?", (m[1].upper(), int(m[2]), fy))
+        if not r:
+            raise Refused("NOT_FOUND", f"No voucher {m[1].upper()}{m[2]} in the fiscal year {fy}.")
+        return r[0]
+
+    def entry_out(self, entry_id, with_history=False):
+        e = self.entry(entry_id)
+        lines = self.q("SELECT l.account_code, a.name, l.debit_cents, l.credit_cents, l.description FROM lines l "
+                       "JOIN accounts a ON a.code=l.account_code WHERE l.entry_id=? ORDER BY l.id", (entry_id,))
+        docs = self.q("SELECT id, label, url, ref, sha256, added_by, added_at, removed_by, removed_at, removed_reason "
+                      "FROM attachments WHERE entry_id=? ORDER BY id", (entry_id,))
+        out = {"id": e["id"], "voucher": voucher(e), "fiscal_year": e["fiscal_year"], "date": e["entry_date"],
+               "description": e["description"], "reference": e["reference"], "status": e["status"], "origin": e["origin"],
+               "created_by": e["created_by"], "created_at": e["created_at"], "posted_by": e["posted_by"], "posted_at": e["posted_at"],
+               "lines": [{"account_code": r[0], "account_name": r[1], "debit_cents": r[2], "credit_cents": r[3],
+                          **({"description": r[4]} if r[4] else {})} for r in lines],
+               "total_cents": sum(r[2] for r in lines),
+               "documents": [{k: d[k] for k in d.keys() if d[k] is not None} for d in docs if not d["removed_at"]]}
+        removed = [{k: d[k] for k in d.keys() if d[k] is not None} for d in docs if d["removed_at"]]
+        if removed:
+            out["documents_removed"] = removed
+        if e["template_id"]:
+            out["template_id"] = e["template_id"]
+        for k, col in (("reverses", "reverses_id"), ("reversed_by", "reversed_by_id")):
+            if e[col]:
+                o = self.entry(e[col])
+                out[k] = {"id": o["id"], "voucher": voucher(o), "date": o["entry_date"], "status": o["status"]}
+        if with_history:
+            out["history"] = [dict(r) | {"detail": json.loads(r["detail"]) if r["detail"] else None}
+                              for r in self.q("SELECT at, by, action, detail FROM history WHERE entry_id=? ORDER BY id", (entry_id,))]
+        return out
+
+    def expand_template(self, template_id, amount_cents):
+        t = self.q1("SELECT * FROM templates WHERE id=?", (template_id,))
+        if not t:
+            raise Refused("NOT_FOUND", f"No template {template_id}. List them with manage_accounting_template action=list.")
+        if not t["active"]:
+            raise Refused("INACTIVE", f"Template {template_id} ({t['name']}) is deactivated.")
+        base = cents(amount_cents, "amount_cents")
+        if base <= 0:
+            raise Refused("BAD_AMOUNT", "amount_cents is the NET amount, above zero. For a refund, book the template's "
+                          "opposite or give the lines yourself.")
+        out = []
+        for ln in json.loads(t["lines"]):
+            d = round(base * float(ln.get("debit_pct") or 0) / 100)
+            c = round(base * float(ln.get("credit_pct") or 0) / 100)
+            if d or c:
+                out.append({"account_code": ln["account_code"], "debit_cents": d, "credit_cents": c})
+        # Rounding: the largest line of the lighter side takes the öre that is off.
+        diff = sum(x["debit_cents"] for x in out) - sum(x["credit_cents"] for x in out)
+        if diff:
+            side = "credit_cents" if diff > 0 else "debit_cents"
+            big = max((x for x in out if x[side]), key=lambda x: x[side])
+            big[side] += abs(diff)
+        return t, out
+
+    def clean_lines(self, lines):
+        if not isinstance(lines, list) or len(lines) < 2:
+            raise Refused("BAD_LINES", "lines is a list of at least two {account_code, debit_cents, credit_cents}.")
+        out = []
+        for i, ln in enumerate(lines, 1):
+            if not isinstance(ln, dict):
+                raise Refused("BAD_LINES", f"line {i} is not an object.")
+            a = self.need_account(ln.get("account_code"))
+            d = cents(ln.get("debit_cents") or 0, f"line {i} debit_cents")
+            c = cents(ln.get("credit_cents") or 0, f"line {i} credit_cents")
+            if d < 0:  # a negative amount belongs on the other side
+                d, c = 0, c - d
+            if c < 0:
+                d, c = d - c, 0
+            if d and c:
+                raise Refused("BAD_LINES", f"line {i} ({a['code']}) has both debit and credit; split it in two lines.")
+            if not d and not c:
+                continue
+            out.append({"account_code": a["code"], "debit_cents": d, "credit_cents": c,
+                        "description": str(ln.get("description") or "").strip()[:200] or None})
+        debit, credit = sum(x["debit_cents"] for x in out), sum(x["credit_cents"] for x in out)
+        if len(out) < 2 or debit != credit:
+            raise Refused("UNBALANCED", f"debit {kr(debit)} and credit {kr(credit)} must be equal, over at least two "
+                          f"lines with an amount (off by {kr(debit - credit)}).")
+        return out
+
+    def check_open(self, d):
+        if self.q1("SELECT 1 FROM periods WHERE month=?", (d[:7],)):
+            nxt = self.q1("SELECT month FROM periods ORDER BY month DESC LIMIT 1")[0]
+            raise Refused("PERIOD_CLOSED", f"{d[:7]} is closed. Date the verification in an open month "
+                          f"(after {nxt}); a closed month is corrected in the current one, never by reopening it.")
+
+    def create_entry(self, by, description, entry_date=None, lines=None, template_id=None, amount_cents=None,
+                     reference=None, series=None, documents=None, post=True, origin="agent", reverses_id=None):
+        description = str(description or "").strip()
+        if not description:
+            raise Refused("BAD_ENTRY", "description is required: what happened, as a reader of the books needs it.")
+        d = day(entry_date, "entry_date") if entry_date else self.today()
+        series = str(series or "A").strip().upper()
+        if not re.fullmatch(r"[A-Z]{1,4}", series):
+            raise Refused("BAD_SERIES", "series is 1-4 letters, like A.")
+        template = None
+        if template_id not in (None, ""):
+            if lines:
+                raise Refused("BAD_ENTRY", "Give either template_id with amount_cents, or lines, not both.")
+            template, lines = self.expand_template(template_id, amount_cents)
+        clean = self.clean_lines(lines)
+        self.check_open(d)
+        fy = self.fy_of(d)
+        docs = self._clean_docs(documents)
+        with self.tx() as db:
+            cur = db.execute("INSERT INTO entries(series, fiscal_year, entry_date, description, reference, status, origin, "
+                             "template_id, reverses_id, created_by, created_at) VALUES (?,?,?,?,?, 'draft', ?,?,?,?,?)",
+                             (series, fy, d, description[:500], (str(reference).strip()[:200] or None) if reference else None,
+                              origin, template["id"] if template else None, reverses_id, by, now_utc()))
+            eid = cur.lastrowid
+            for ln in clean:
+                db.execute("INSERT INTO lines(entry_id, account_code, debit_cents, credit_cents, description) VALUES (?,?,?,?,?)",
+                           (eid, ln["account_code"], ln["debit_cents"], ln["credit_cents"], ln["description"]))
+            activated = [r[0] for r in db.execute(
+                "SELECT DISTINCT a.code FROM lines l JOIN accounts a ON a.code=l.account_code WHERE l.entry_id=? AND a.active=0", (eid,))]
+            if activated:
+                db.execute(f"UPDATE accounts SET active=1 WHERE code IN ({','.join('?' * len(activated))})", activated)
+            for doc in docs:
+                db.execute("INSERT INTO attachments(entry_id, label, url, ref, sha256, added_by, added_at) VALUES (?,?,?,?,?,?,?)",
+                           (eid, doc["label"], doc["url"], doc["ref"], doc["sha256"], by, now_utc()))
+            if template:
+                db.execute("UPDATE templates SET usage_count=usage_count+1 WHERE id=?", (template["id"],))
+            self.note(db, by, "created", eid, total_cents=sum(x["debit_cents"] for x in clean),
+                      **({"template": template["name"]} if template else {}), **({"activated": activated} if activated else {}))
+            if post:
+                self._post(db, eid, by)
+        return self.entry_out(eid)
+
+    def _post(self, db, eid, by):
+        e = db.execute("SELECT * FROM entries WHERE id=?", (eid,)).fetchone()
+        n = db.execute("SELECT COALESCE(MAX(number), 0) + 1 FROM entries WHERE series=? AND fiscal_year=?",
+                       (e["series"], e["fiscal_year"])).fetchone()[0]
+        db.execute("UPDATE entries SET status='posted', number=?, posted_by=?, posted_at=? WHERE id=? AND status='draft'",
+                   (n, by, now_utc(), eid))
+        if e["reverses_id"]:
+            db.execute("UPDATE entries SET reversed_by_id=? WHERE id=?", (eid, e["reverses_id"]))
+        self.note(db, by, "posted", eid, voucher=f"{e['series']}{n}")
+        return n
+
+    def post_entry(self, entry_id, by):
+        e = self.entry(entry_id)
+        if e["status"] == "posted":
+            raise Refused("ALREADY_POSTED", f"Verification {entry_id} is already posted as {voucher(e)}.")
+        self.check_open(e["entry_date"])
+        with self.tx() as db:
+            self._post(db, entry_id, by)
+        return self.entry_out(entry_id)
+
+    def delete_draft(self, entry_id, by, reason=None):
+        e = self.entry(entry_id)
+        if e["status"] == "posted":
+            raise Refused("POSTED_IS_FINAL", f"{voucher(e)} is posted and stays in the books. Correct it with action=void "
+                          "(a mirror entry), then book it right.")
+        with self.tx() as db:
+            db.execute("DELETE FROM attachments WHERE entry_id=?", (entry_id,))
+            db.execute("DELETE FROM lines WHERE entry_id=?", (entry_id,))
+            db.execute("DELETE FROM entries WHERE id=?", (entry_id,))
+            self.note(db, by, "draft_deleted", entry_id, description=e["description"], **({"reason": reason} if reason else {}))
+        return {"deleted": entry_id}
+
+    def void_entry(self, entry_id, by, entry_date=None, reason=None, post=True):
+        e = self.entry(entry_id)
+        if e["status"] != "posted":
+            raise Refused("NOT_POSTED", "A draft is not in the books: delete it (action=delete) instead of voiding it.")
+        if e["reversed_by_id"]:
+            o = self.entry(e["reversed_by_id"])
+            raise Refused("ALREADY_REVERSED", f"{voucher(e)} is already reversed by {voucher(o) or 'draft ' + str(o['id'])}. "
+                          "A second reversal would put the books off the other way: book a new entry instead.")
+        if e["reverses_id"]:
+            raise Refused("IS_A_REVERSAL", f"{voucher(e)} is itself a reversal. Book the original again as a new entry instead.")
+        if self.q1("SELECT 1 FROM entries WHERE reverses_id=?", (entry_id,)):
+            raise Refused("REVERSAL_WAITING", "A draft reversal of this verification already exists: post or delete it.")
+        lines = self.q("SELECT account_code, debit_cents, credit_cents, description FROM lines WHERE entry_id=? ORDER BY id", (entry_id,))
+        mirror = [{"account_code": r[0], "debit_cents": r[2], "credit_cents": r[1], "description": r[3]} for r in lines]
+        text = f"Rättelse av {voucher(e)}: {e['description']}" + (f" ({reason})" if reason else "")
+        return self.create_entry(by, text[:500], entry_date or self.today(), mirror, reference=voucher(e),
+                                 series=e["series"], post=post, origin=e["origin"] if e["origin"] != "sie" else "agent",
+                                 reverses_id=entry_id)
+
+    def entries(self, date_from=None, date_to=None, fiscal_year=None, status=None, account_code=None, search=None,
+                origin=None, without_documents=False, limit=50, offset=0, newest_first=False):
+        where, args = [], []
+        if fiscal_year:
+            where.append("e.fiscal_year=?")
+            args.append(int(fiscal_year))
+        if date_from:
+            where.append("e.entry_date>=?")
+            args.append(day(date_from, "date_from"))
+        if date_to:
+            where.append("e.entry_date<=?")
+            args.append(day(date_to, "date_to"))
+        if status:
+            where.append("e.status=?")
+            args.append(status)
+        if origin:
+            where.append("e.origin=?")
+            args.append(origin)
+        if account_code:
+            where.append("EXISTS (SELECT 1 FROM lines x WHERE x.entry_id=e.id AND x.account_code=?)")
+            args.append(str(account_code))
+        if search:
+            where.append("(e.description LIKE ? OR e.reference LIKE ?)")
+            args += [f"%{search}%", f"%{search}%"]
+        if without_documents:
+            where.append("e.status='posted' AND NOT EXISTS (SELECT 1 FROM attachments t WHERE t.entry_id=e.id AND t.removed_at IS NULL)")
+        sql = " FROM entries e" + (" WHERE " + " AND ".join(where) if where else "")
+        total = self.q1("SELECT COUNT(*)" + sql, args)[0]
+        rows = self.q("SELECT e.*, (SELECT SUM(debit_cents) FROM lines WHERE entry_id=e.id) total, "
+                      "(SELECT COUNT(*) FROM attachments t WHERE t.entry_id=e.id AND t.removed_at IS NULL) docs" + sql +
+                      (" ORDER BY e.entry_date DESC, e.series DESC, COALESCE(e.number, 1e9) DESC, e.id DESC" if newest_first else
+                       " ORDER BY e.entry_date, e.series, COALESCE(e.number, 1e9), e.id") + " LIMIT ? OFFSET ?",
+                      args + [max(1, min(int(limit or 50), 500)), max(0, int(offset or 0))])
+        out = []
+        for r in rows:
+            lines = self.q("SELECT account_code, debit_cents, credit_cents FROM lines WHERE entry_id=? ORDER BY id", (r["id"],))
+            out.append({"id": r["id"], "voucher": voucher(r), "date": r["entry_date"], "description": r["description"],
+                        "status": r["status"], "total_cents": r["total"] or 0, "documents": r["docs"], "origin": r["origin"],
+                        "created_by": r["created_by"],
+                        "lines": [[x[0], x[1], x[2]] for x in lines],
+                        **({"reference": r["reference"]} if r["reference"] else {}),
+                        **({"reversed_by": r["reversed_by_id"]} if r["reversed_by_id"] else {}),
+                        **({"reverses": r["reverses_id"]} if r["reverses_id"] else {})})
+        return total, out
+
+    # --- documents --------------------------------------------------------------------------------
+    @staticmethod
+    def _clean_docs(documents):
+        out = []
+        for i, d in enumerate(documents or [], 1):
+            if not isinstance(d, dict):
+                raise Refused("BAD_DOCUMENT", f"document {i} is not an object.")
+            label = str(d.get("label") or "").strip()
+            url, ref = str(d.get("url") or "").strip() or None, str(d.get("ref") or "").strip() or None
+            sha = str(d.get("sha256") or "").strip().lower() or None
+            if not label or not (url or ref):
+                raise Refused("BAD_DOCUMENT", f"document {i}: a label and a url or a ref (like scan:412) are required.")
+            if url and not re.match(r"https?://", url):
+                raise Refused("BAD_DOCUMENT", f"document {i}: url must start with http(s)://.")
+            if sha and not re.fullmatch(r"[0-9a-f]{64}", sha):
+                raise Refused("BAD_DOCUMENT", f"document {i}: sha256 is 64 hex characters.")
+            out.append({"label": label[:200], "url": url and url[:1000], "ref": ref and ref[:200], "sha256": sha})
+        return out
+
+    def attach(self, entry_id, documents, by):
+        self.entry(entry_id)
+        docs = self._clean_docs(documents)
+        if not docs:
+            raise Refused("BAD_DOCUMENT", "Give documents: [{label, url or ref, sha256?}].")
+        with self.tx() as db:
+            for doc in docs:
+                db.execute("INSERT INTO attachments(entry_id, label, url, ref, sha256, added_by, added_at) VALUES (?,?,?,?,?,?,?)",
+                           (entry_id, doc["label"], doc["url"], doc["ref"], doc["sha256"], by, now_utc()))
+            self.note(db, by, "documents_attached", entry_id, count=len(docs))
+        return self.entry_out(entry_id)
+
+    def detach(self, attachment_id, reason, by):
+        a = self.q1("SELECT * FROM attachments WHERE id=?", (attachment_id,))
+        if not a or a["removed_at"]:
+            raise Refused("NOT_FOUND", f"No attached document {attachment_id}.")
+        e = self.entry(a["entry_id"])
+        if e["status"] == "posted" and not str(reason or "").strip():
+            raise Refused("REASON_REQUIRED", "The verification is posted: say why the document does not belong (reason). "
+                          "It is kept in the record as removed, not erased.")
+        with self.tx() as db:
+            if e["status"] == "draft":
+                db.execute("DELETE FROM attachments WHERE id=?", (attachment_id,))
+            else:
+                db.execute("UPDATE attachments SET removed_by=?, removed_at=?, removed_reason=? WHERE id=?",
+                           (by, now_utc(), str(reason).strip()[:300], attachment_id))
+            self.note(db, by, "document_removed", e["id"], attachment=attachment_id, reason=reason)
+        return self.entry_out(e["id"])
+
+    # --- templates --------------------------------------------------------------------------------
+    @staticmethod
+    def _words(text):
+        return [w for w in re.split(r"[^\wåäöÅÄÖé%]+", str(text or "").lower()) if len(w) > 1]
+
+    def templates(self, search=None, category=None, include_inactive=False, limit=50):
+        rows = self.q("SELECT * FROM templates" + ("" if include_inactive else " WHERE active=1") + " ORDER BY usage_count DESC, id")
+        words = self._words(search)
+        out = []
+        for r in rows:
+            if category and r["category"] != category:
+                continue
+            t = {"id": r["id"], "name": r["name"], "description": r["description"], "category": r["category"],
+                 "keywords": json.loads(r["keywords"]), "lines": json.loads(r["lines"]), "usage_count": r["usage_count"],
+                 "origin": r["origin"], **({} if r["active"] else {"active": False})}
+            if words:
+                vocab = set(self._words(" ".join(t["keywords"]) + " " + t["name"] + " " + t["description"]))
+                hits = sum(1 for w in words if any(v == w or (len(w) > 3 and (v.startswith(w) or w.startswith(v) and len(v) > 3)) for v in vocab))
+                if not hits:
+                    continue
+                t["score"] = round(hits / len(words), 2)
+            out.append(t)
+        if words:
+            out.sort(key=lambda t: (-t["score"], -t["usage_count"]))
+        return out[:max(1, min(int(limit or 50), 200))]
+
+    def _clean_template_lines(self, lines):
+        if not isinstance(lines, list) or len(lines) < 2:
+            raise Refused("BAD_TEMPLATE", "template_lines is a list of at least two {account_code, debit_pct, credit_pct}.")
+        out = []
+        for i, ln in enumerate(lines, 1):
+            a = self.need_account((ln or {}).get("account_code"))
+            try:
+                d, c = float(ln.get("debit_pct") or 0), float(ln.get("credit_pct") or 0)
+            except (TypeError, ValueError):
+                raise Refused("BAD_TEMPLATE", f"line {i}: debit_pct and credit_pct are numbers.") from None
+            if (d and c) or d < 0 or c < 0 or not (d or c):
+                raise Refused("BAD_TEMPLATE", f"line {i} ({a['code']}): one of debit_pct or credit_pct above zero, the other 0.")
+            out.append({"account_code": a["code"], "account_name": a["name"], "debit_pct": d, "credit_pct": c})
+        sd, sc = sum(x["debit_pct"] for x in out), sum(x["credit_pct"] for x in out)
+        if abs(sd - sc) > 1e-9:
+            raise Refused("UNBALANCED", f"Σ debit_pct {sd:g} must equal Σ credit_pct {sc:g}.")
+        return out
+
+    def save_template(self, by, template_id=None, name=None, lines=None, description=None, category=None, keywords=None, active=None):
+        if category is not None and category not in TEMPLATE_CATEGORIES:
+            raise Refused("BAD_TEMPLATE", f"category is one of {', '.join(TEMPLATE_CATEGORIES)}.")
+        if keywords is not None and not (isinstance(keywords, list) and all(isinstance(k, str) for k in keywords)):
+            raise Refused("BAD_TEMPLATE", "keywords is a list of words.")
+        clean = self._clean_template_lines(lines) if lines is not None else None
+        with self.tx() as db:
+            if template_id in (None, ""):
+                if not str(name or "").strip() or clean is None:
+                    raise Refused("BAD_TEMPLATE", "create needs template_name and template_lines.")
+                cur = db.execute("INSERT INTO templates(name, description, category, keywords, lines, origin, created_by, created_at) "
+                                 "VALUES (?,?,?,?,?,?,?,?)", (str(name).strip()[:200], description or "", category or "general",
+                                                             json.dumps(keywords or [], ensure_ascii=False),
+                                                             json.dumps(clean, ensure_ascii=False), "custom", by, now_utc()))
+                tid = cur.lastrowid
+                self.note(db, by, "template_created", template=tid, name=name)
+            else:
+                tid = int(template_id)
+                if not db.execute("SELECT 1 FROM templates WHERE id=?", (tid,)).fetchone():
+                    raise Refused("NOT_FOUND", f"No template {tid}.")
+                sets = {k: v for k, v in (("name", name and str(name).strip()[:200]), ("description", description),
+                                          ("category", category),
+                                          ("keywords", keywords is not None and json.dumps(keywords, ensure_ascii=False) or None),
+                                          ("lines", clean is not None and json.dumps(clean, ensure_ascii=False) or None),
+                                          ("active", None if active is None else int(bool(active)))) if v is not None}
+                if sets:
+                    db.execute("UPDATE templates SET " + ", ".join(f"{k}=?" for k in sets) + " WHERE id=?", [*sets.values(), tid])
+                    self.note(db, by, "template_updated", template=tid, fields=sorted(sets))
+        return next(t for t in self.templates(include_inactive=True, limit=200) if t["id"] == tid) if tid else None
+
+    def suggest_templates(self, min_occurrences=3, since=None):
+        """Recurring account combinations in what was booked by hand, that no template covers yet."""
+        rows = self.q("SELECT e.id, e.description, group_concat(l.account_code || (CASE WHEN l.debit_cents>0 THEN 'D' ELSE 'C' END), ' ') sig "
+                      "FROM entries e JOIN lines l ON l.entry_id=e.id WHERE e.status='posted' AND e.template_id IS NULL "
+                      "AND e.reverses_id IS NULL AND e.entry_date>=? GROUP BY e.id", (since or "0000",))
+        groups = {}
+        for r in rows:
+            sig = " ".join(sorted(set(r["sig"].split())))
+            groups.setdefault(sig, []).append(r)
+        covered = set()
+        for t in self.templates(limit=200):
+            covered.add(" ".join(sorted({ln["account_code"] + ("D" if ln["debit_pct"] else "C") for ln in t["lines"]})))
+        out = []
+        for sig, rs in sorted(groups.items(), key=lambda kv: -len(kv[1])):
+            if len(rs) < max(2, int(min_occurrences or 3)) or sig in covered:
+                continue
+            words = {}
+            for r in rs:
+                for w in set(self._words(r["description"])):
+                    words[w] = words.get(w, 0) + 1
+            first = self.entry_out(rs[-1]["id"])
+            out.append({"occurrences": len(rs), "accounts": sig.split(), "example_entry_id": rs[-1]["id"],
+                        "example_lines": first["lines"], "common_words": sorted(words, key=lambda w: -words[w])[:8],
+                        "how": "Turn the example into percentages of the net amount and create it with "
+                               "manage_accounting_template action=create."})
+        return out[:20]
+
+    # --- opening balances (the bridge) ------------------------------------------------------------
+    def bridge_year(self):
+        r = self.q1("SELECT value FROM settings WHERE key='bridge_year'")
+        return int(r[0]) if r and r[0] else None
+
+    def set_opening(self, fiscal_year, balances, by):
+        key = int(fiscal_year)
+        bridge = self.bridge_year()
+        if bridge and bridge != key:
+            raise Refused("IB_IS_DERIVED", f"The books start in {bridge}; every later year's opening balance is derived from "
+                          "it plus what was posted since (UB becomes IB). Correct the year the difference comes from, or the "
+                          f"bridge itself (fiscal_year {bridge}).")
+        start, _ = self.fy_range(key)
+        before = self.q1("SELECT COUNT(*) FROM entries WHERE status='posted' AND entry_date<?", (start,))[0]
+        if before:
+            raise Refused("IB_IS_DERIVED", f"{before} verification(s) are posted before {start}: this year's opening balance "
+                          "is derived from them. Read it with action=list fiscal_year=" + str(key) + ".")
+        rows = []
+        for i, b in enumerate(balances, 1):
+            a = self.need_account(b.get("account_code"))
+            if a["type"] not in BALANCE_TYPES:
+                raise Refused("NOT_A_BALANCE_ACCOUNT", f"{a['code']} {a['name']} is a result account: it opens every year at zero.")
+            amt = cents(b.get("amount_cents"), f"balance {i} amount_cents")
+            side = b.get("balance_type") or ("debit" if amt >= 0 else "credit")
+            if side not in ("debit", "credit"):
+                raise Refused("BAD_AMOUNT", "balance_type is debit or credit.")
+            rows.append((a["code"], abs(amt) if side == "debit" else -abs(amt)))
+        with self.tx() as db:
+            db.execute("INSERT INTO settings(key, value) VALUES ('bridge_year', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (str(key),))
+            for code, amt in rows:
+                db.execute("INSERT INTO opening_balances(account_code, amount_cents) VALUES (?,?) "
+                           "ON CONFLICT(account_code) DO UPDATE SET amount_cents=excluded.amount_cents", (code, amt))
+                db.execute("UPDATE accounts SET active=1 WHERE code=?", (code,))
+            self.note(db, by, "opening_balances_set", fiscal_year=key, accounts=len(rows))
+        return self.opening_report(key)
+
+    def delete_opening(self, account_code, by):
+        code = str(account_code or "").strip()
+        with self.tx() as db:
+            n = db.execute("DELETE FROM opening_balances WHERE account_code=?", (code,)).rowcount
+            if not n:
+                raise Refused("NOT_FOUND", f"No opening balance on {code}.")
+            if not db.execute("SELECT 1 FROM opening_balances LIMIT 1").fetchone():
+                db.execute("DELETE FROM settings WHERE key='bridge_year'")
+            self.note(db, by, "opening_balance_deleted", account=code)
+        return {"deleted": code}
+
+    def opening(self, key):
+        """(balance-sheet account → opening balance, debit positive; result of earlier years not yet closed
+        to equity, profit positive) for the fiscal year key. UB becomes IB: the bridge plus everything
+        posted between the start of the books and the start of this year."""
+        start, _ = self.fy_range(key)
+        bridge, out, lower = self.bridge_year(), {}, "0000-00-00"
+        if bridge:
+            bstart, _ = self.fy_range(bridge)
+            if start < bstart:
+                return {}, 0
+            out = {r[0]: r[1] for r in self.q("SELECT account_code, amount_cents FROM opening_balances")}
+            lower = bstart
+        result = 0
+        for code, net in self.q("SELECT l.account_code, SUM(l.debit_cents) - SUM(l.credit_cents) FROM lines l "
+                                "JOIN entries e ON e.id=l.entry_id WHERE e.status='posted' AND e.entry_date>=? AND e.entry_date<? "
+                                "GROUP BY l.account_code", (lower, start)):
+            if self.is_balance(code):
+                out[code] = out.get(code, 0) + net
+            else:
+                result -= net
+        return {k: v for k, v in out.items() if v}, result
+
+    def opening_report(self, key):
+        bridge = self.bridge_year()
+        stored = self.q("SELECT o.account_code, a.name, o.amount_cents FROM opening_balances o JOIN accounts a ON a.code=o.account_code ORDER BY 1")
+        total = sum(r[2] for r in stored)
+        out = {"bridge_year": bridge,
+               "bridge": [{"account_code": r[0], "account_name": r[1], "amount_cents": abs(r[2]),
+                           "balance_type": "debit" if r[2] >= 0 else "credit"} for r in stored],
+               "bridge_balanced": total == 0, **({"bridge_difference_cents": total} if total else {})}
+        if key:
+            ob, unclosed = self.opening(int(key))
+            names = {r[0]: r[1] for r in self.q("SELECT code, name FROM accounts")}
+            out["fiscal_year"] = int(key)
+            out["derived_opening_balances"] = [{"account_code": k, "account_name": names.get(k, ""), "net_cents": v}
+                                               for k, v in sorted(ob.items())]
+            if unclosed:
+                out["earlier_result_not_closed_cents"] = unclosed
+                out["note"] = ("Earlier years' result has not been moved to equity (no closing entry): the balance sheet "
+                               "shows it as its own line until the year-end entry (8999 / 2099) is booked.")
+        return out
+
+    # --- periods ----------------------------------------------------------------------------------
+    def books_start(self):
+        firsts = []
+        if self.bridge_year():
+            firsts.append(self.fy_range(self.bridge_year())[0][:7])
+        r = self.q1("SELECT MIN(entry_date) FROM entries")
+        if r[0]:
+            firsts.append(r[0][:7])
+        return min(firsts) if firsts else None
+
+    def periods(self, fiscal_year=None):
+        key = int(fiscal_year) if fiscal_year else self.fy_of(self.today())
+        frm, to = self.fy_range(key)
+        closed = {r["month"]: r for r in self.q("SELECT * FROM periods WHERE month BETWEEN ? AND ?", (frm[:7], to[:7]))}
+        out = []
+        for m in self.months(frm, to):
+            r = self.q1("SELECT COUNT(*), SUM(e.status='draft') FROM entries e WHERE substr(e.entry_date,1,7)=?", (m,))
+            p = closed.get(m)
+            out.append({"month": m, "status": "closed" if p else "open", "entries": r[0], "drafts": r[1] or 0,
+                        **({"closed_by": p["closed_by"], "closed_at": p["closed_at"]} if p else {}),
+                        **({"notes": p["notes"]} if p and p["notes"] else {})})
+        return {"fiscal_year": key, "date_from": frm, "date_to": to, "months": out}
+
+    def close_month(self, month, by, notes=None):
+        m = month_of(month)
+        if self.q1("SELECT 1 FROM periods WHERE month=?", (m,)):
+            raise Refused("ALREADY_CLOSED", f"{m} is already closed.")
+        if month_end(m) >= self.today():
+            raise Refused("NOT_ENDED", f"{m} has not ended: a month is closed after its last day.")
+        start = self.books_start()
+        prev = add_months(m, -1)
+        if start and prev >= start and not self.q1("SELECT 1 FROM periods WHERE month=?", (prev,)):
+            raise Refused("PREVIOUS_OPEN", f"Months close in order: close {prev} first (month_close_checklist month={prev}).")
+        drafts = self.q1("SELECT COUNT(*) FROM entries WHERE status='draft' AND substr(entry_date,1,7)=?", (m,))[0]
+        if drafts:
+            raise Refused("DRAFTS_LEFT", f"{drafts} draft(s) dated in {m}: post or delete them first "
+                          f"(manage_journal_entry action=list status=draft date_from={m}-01).")
+        tot = self.q1("SELECT COUNT(DISTINCT e.id), COALESCE(SUM(l.debit_cents),0) FROM entries e JOIN lines l ON l.entry_id=e.id "
+                      "WHERE e.status='posted' AND substr(e.entry_date,1,7)=?", (m,))
+        with self.tx() as db:
+            db.execute("INSERT INTO periods(month, fiscal_year, closed_by, closed_at, notes, debit_cents, entry_count) VALUES (?,?,?,?,?,?,?)",
+                       (m, self.fy_of(month_end(m)), by, now_utc(), (notes or None), tot[1], tot[0]))
+            self.note(db, by, "month_closed", month=m, entries=tot[0])
+        return {"closed": m, "entries": tot[0], "debit_cents": tot[1]}
+
+    def reopen_month(self, month, by, reason):
+        m = month_of(month)
+        if not str(reason or "").strip():
+            raise Refused("REASON_REQUIRED", "Say why the month is reopened; it is kept in the history.")
+        if not self.q1("SELECT 1 FROM periods WHERE month=?", (m,)):
+            raise Refused("NOT_CLOSED", f"{m} is not closed.")
+        later = self.q1("SELECT month FROM periods WHERE month>? ORDER BY month DESC LIMIT 1", (m,))
+        if later:
+            raise Refused("LATER_CLOSED", f"{later[0]} is closed after it: months reopen from the latest.")
+        with self.tx() as db:
+            db.execute("DELETE FROM periods WHERE month=?", (m,))
+            self.note(db, by, "month_reopened", month=m, reason=str(reason).strip()[:300])
+        return {"reopened": m}
+
+    # --- voucher series ---------------------------------------------------------------------------
+    def voucher_gaps(self, fiscal_year=None, series=None):
+        where, args = ["status='posted'"], []
+        if fiscal_year:
+            where.append("fiscal_year=?")
+            args.append(int(fiscal_year))
+        if series:
+            where.append("series=?")
+            args.append(str(series).upper())
+        out = []
+        for fy, s in self.q(f"SELECT DISTINCT fiscal_year, series FROM entries WHERE {' AND '.join(where)} ORDER BY 1, 2", args):
+            nums = [r[0] for r in self.q("SELECT number FROM entries WHERE fiscal_year=? AND series=? AND number IS NOT NULL ORDER BY number", (fy, s))]
+            expected = 1
+            for n in nums:
+                if n > expected:
+                    after = self.q1("SELECT entry_date FROM entries WHERE fiscal_year=? AND series=? AND number=?", (fy, s, expected - 1)) if expected > 1 else None
+                    out.append({"fiscal_year": fy, "series": s, "missing_from": expected, "missing_to": n - 1,
+                                "gap_size": n - expected, **({"after_date": after[0]} if after else {})})
+                expected = n + 1
+        return out
+
+    # --- filings ----------------------------------------------------------------------------------
+    def record_filing(self, by, kind, period_to, period_from=None, due_date=None, filed_at=None, reference=None,
+                      amount_cents=None, notes=None):
+        kinds = ("vat_return", "employer_declaration", "income_tax_return", "annual_report", "periodic_summary", "other")
+        if kind not in kinds:
+            raise Refused("BAD_KIND", f"kind is one of {', '.join(kinds)}.")
+        pt = day(period_to, "period_to")
+        filed = day(filed_at, "filed_at") if filed_at else self.today()
+        if filed > self.today():
+            raise Refused("IN_THE_FUTURE", "filed_at cannot be in the future: record a filing once it is made.")
+        amt = cents(amount_cents, "amount_cents") if amount_cents not in (None, "") else None
+        with self.tx() as db:
+            db.execute("INSERT INTO filings(kind, period_from, period_to, due_date, filed_at, reference, amount_cents, notes, recorded_by, recorded_at) "
+                       "VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(kind, period_to) DO UPDATE SET period_from=COALESCE(excluded.period_from, period_from), "
+                       "due_date=COALESCE(excluded.due_date, due_date), filed_at=excluded.filed_at, reference=COALESCE(excluded.reference, reference), "
+                       "amount_cents=COALESCE(excluded.amount_cents, amount_cents), notes=COALESCE(excluded.notes, notes), "
+                       "recorded_by=excluded.recorded_by, recorded_at=excluded.recorded_at",
+                       (kind, day(period_from, "period_from") if period_from else None, pt, day(due_date, "due_date") if due_date else None,
+                        filed, (reference or None), amt, (notes or None), by, now_utc()))
+            self.note(db, by, "filing_recorded", kind=kind, period_to=pt, filed_at=filed)
+        return dict(self.q1("SELECT * FROM filings WHERE kind=? AND period_to=?", (kind, pt)))
+
+    def filings(self, date_from=None, date_to=None):
+        return [dict(r) for r in self.q("SELECT * FROM filings WHERE period_to>=? AND period_to<=? ORDER BY period_to",
+                                        (date_from or "0000", date_to or "9999"))]
+
+    def delete_filing(self, filing_id, by):
+        with self.tx() as db:
+            r = db.execute("SELECT kind, period_to FROM filings WHERE id=?", (filing_id,)).fetchone()
+            if not r:
+                raise Refused("NOT_FOUND", f"No filing {filing_id}.")
+            db.execute("DELETE FROM filings WHERE id=?", (filing_id,))
+            self.note(db, by, "filing_deleted", kind=r[0], period_to=r[1])
+        return {"deleted": filing_id}
+
+    # --- counts -----------------------------------------------------------------------------------
+    def counts(self):
+        r = self.q1("SELECT COUNT(*), SUM(status='posted'), SUM(status='draft'), MIN(entry_date), MAX(entry_date) FROM entries")
+        return {"entries": r[0], "posted": r[1] or 0, "drafts": r[2] or 0, "first_date": r[3], "last_date": r[4],
+                "accounts_active": self.q1("SELECT COUNT(*) FROM accounts WHERE active=1")[0],
+                "templates": self.q1("SELECT COUNT(*) FROM templates WHERE active=1")[0]}
+
+    def history(self, limit=50, entry_id=None):
+        rows = self.q("SELECT * FROM history" + (" WHERE entry_id=?" if entry_id else "") + " ORDER BY id DESC LIMIT ?",
+                      ((entry_id,) if entry_id else ()) + (max(1, min(int(limit or 50), 500)),))
+        return [dict(r) | {"detail": json.loads(r["detail"]) if r["detail"] else None} for r in rows]

@@ -1,0 +1,351 @@
+"""Reports read from the posted ledger: trial balance, balance sheet, income statement, general ledger,
+and the two checklists (the books' health, a month's close). Nothing here writes."""
+from datetime import date, timedelta
+
+import vat_se
+from ledger import BALANCE_TYPES, Refused, add_months, day, month_end
+
+# BAS structure, by account number. Amounts in a section are credit minus debit on the income
+# statement (income positive, costs negative) and the natural side on the balance sheet.
+IS_SECTIONS = [
+    ("net_sales", "Nettoomsättning", "3000", "3799"),
+    ("other_operating_income", "Övriga rörelseintäkter", "3800", "3999"),
+    ("goods", "Råvaror, material och varor", "4000", "4999"),
+    ("external", "Övriga externa kostnader", "5000", "6999"),
+    ("personnel", "Personalkostnader", "7000", "7699"),
+    ("depreciation", "Av- och nedskrivningar", "7700", "7899"),
+    ("other_operating_costs", "Övriga rörelsekostnader", "7900", "7999"),
+    ("financial", "Finansiella poster", "8000", "8799"),
+    ("appropriations", "Bokslutsdispositioner", "8800", "8899"),
+    ("tax", "Skatt på årets resultat", "8900", "8989"),
+]
+RESULT_CARRIER = ("8990", "8999")  # Årets resultat: the closing entry's P&L side, not a cost
+BS_SECTIONS = [
+    ("intangible", "Immateriella anläggningstillgångar", "1000", "1099", "assets"),
+    ("tangible", "Materiella anläggningstillgångar", "1100", "1299", "assets"),
+    ("financial_fixed", "Finansiella anläggningstillgångar", "1300", "1399", "assets"),
+    ("inventory", "Varulager m.m.", "1400", "1499", "assets"),
+    ("receivables", "Kortfristiga fordringar", "1500", "1799", "assets"),
+    ("short_investments", "Kortfristiga placeringar", "1800", "1899", "assets"),
+    ("cash", "Kassa och bank", "1900", "1999", "assets"),
+    ("equity", "Eget kapital", "2000", "2099", "equity_liabilities"),
+    ("untaxed_reserves", "Obeskattade reserver", "2100", "2199", "equity_liabilities"),
+    ("provisions", "Avsättningar", "2200", "2299", "equity_liabilities"),
+    ("long_term_liabilities", "Långfristiga skulder", "2300", "2399", "equity_liabilities"),
+    ("current_liabilities", "Kortfristiga skulder", "2400", "2999", "equity_liabilities"),
+]
+
+
+def window(book, from_date=None, to_date=None, fiscal_year=None):
+    """(fiscal year, from, to): a window inside one fiscal year, by default the whole current one."""
+    if fiscal_year:
+        fy = int(fiscal_year)
+        frm, to = book.fy_range(fy)
+        return fy, day(from_date, "from_date") if from_date else frm, day(to_date, "to_date") if to_date else to
+    to = day(to_date, "to_date") if to_date else None
+    frm = day(from_date, "from_date") if from_date else None
+    fy = book.fy_of(to or frm or book.today())
+    fy_from, fy_to = book.fy_range(fy)
+    frm, to = frm or fy_from, to or fy_to
+    if frm < fy_from or to > fy_to:
+        raise Refused("ACROSS_YEARS", f"The window {frm} – {to} crosses a fiscal year boundary ({fy_from} – {fy_to}); "
+                      "report one fiscal year at a time.")
+    if to < frm:
+        raise Refused("BAD_PERIOD", "to_date is before from_date.")
+    return fy, frm, to
+
+
+def movements(book, frm, to):
+    return {r[0]: (r[1], r[2]) for r in book.q(
+        "SELECT l.account_code, SUM(l.debit_cents), SUM(l.credit_cents) FROM lines l JOIN entries e ON e.id=l.entry_id "
+        "WHERE e.status='posted' AND e.entry_date BETWEEN ? AND ? GROUP BY l.account_code", (frm, to))}
+
+
+def chart(book):
+    return {r[0]: (r[1], r[2]) for r in book.q("SELECT code, name, type FROM accounts")}
+
+
+def opening_at(book, fy, frm):
+    """Opening balances (debit positive) at frm: the year's opening plus the year so far."""
+    ob, unclosed = book.opening(fy)
+    fy_from, _ = book.fy_range(fy)
+    pl_before = 0
+    if frm > fy_from:
+        prior = movements(book, fy_from, (date.fromisoformat(frm) - timedelta(days=1)).isoformat())
+        types = chart(book)
+        ob = dict(ob)
+        for code, (d, c) in prior.items():
+            if types.get(code, ("", "", "expense"))[1] in BALANCE_TYPES:
+                ob[code] = ob.get(code, 0) + d - c
+            else:
+                pl_before += d - c
+    return ob, unclosed, pl_before
+
+
+def trial_balance(book, from_date=None, to_date=None, fiscal_year=None):
+    fy, frm, to = window(book, from_date, to_date, fiscal_year)
+    ob, unclosed, pl_before = opening_at(book, fy, frm)
+    mv = movements(book, frm, to)
+    names = chart(book)
+    rows, tot = [], {"opening": 0, "debit": 0, "credit": 0, "closing": 0}
+    for code in sorted(set(ob) | set(mv)):
+        o = ob.get(code, 0)
+        d, c = mv.get(code, (0, 0))
+        rows.append({"account_code": code, "account_name": names.get(code, ("?",))[0], "opening_cents": o,
+                     "debit_cents": d, "credit_cents": c, "closing_cents": o + d - c})
+        for k, v in (("opening", o), ("debit", d), ("credit", c), ("closing", o + d - c)):
+            tot[k] += v
+    return {"fiscal_year": fy, "from_date": frm, "to_date": to, "sign": "debit positive", "accounts": rows,
+            "totals_cents": tot, "balanced": tot["debit"] == tot["credit"],
+            **({"earlier_result_not_closed_cents": unclosed} if unclosed else {}),
+            **({"result_before_window_cents": -pl_before} if pl_before else {})}
+
+
+def income_statement(book, from_date=None, to_date=None, fiscal_year=None):
+    fy, frm, to = window(book, from_date, to_date, fiscal_year)
+    mv = movements(book, frm, to)
+    names = chart(book)
+    sections, result, carrier = [], 0, 0
+    for key, label, lo, hi in IS_SECTIONS:
+        accs = [(code, c - d) for code, (d, c) in sorted(mv.items()) if lo <= code[:4] <= hi and (c - d)]
+        amt = sum(a for _, a in accs)
+        result += amt
+        sections.append({"key": key, "label": label, "amount_cents": amt,
+                         "accounts": [{"account_code": code, "account_name": names.get(code, ("?",))[0], "amount_cents": a} for code, a in accs]})
+    carrier = sum(c - d for code, (d, c) in mv.items() if RESULT_CARRIER[0] <= code[:4] <= RESULT_CARRIER[1])
+    odd = sum(c - d for code, (d, c) in mv.items() if code[:1] not in "12" and not ("3000" <= code[:4] <= "8999"))
+    by = {s["key"]: s["amount_cents"] for s in sections}
+    operating = sum(by[k] for k in ("net_sales", "other_operating_income", "goods", "external", "personnel",
+                                    "depreciation", "other_operating_costs"))
+    out = {"fiscal_year": fy, "from_date": frm, "to_date": to, "sign": "income positive, costs negative",
+           "sections": sections,
+           "operating_result_cents": operating,
+           "result_after_financial_cents": operating + by["financial"],
+           "result_before_tax_cents": operating + by["financial"] + by["appropriations"],
+           "tax_cents": by["tax"],
+           "net_result_cents": result}
+    if carrier:
+        out["closing_entry"] = {"account": "8999", "amount_cents": carrier,
+                                "agrees_with_net_result": -carrier == result,
+                                "note": "A closing entry moved the year's result to equity (8999 against 2099); the figures above "
+                                        "are the year before that move."}
+    if odd:
+        out["outside_structure_cents"] = odd
+    return out
+
+
+def balance_sheet(book, to_date=None, fiscal_year=None):
+    fy, frm, to = window(book, None, to_date, fiscal_year)
+    fy_from, _ = book.fy_range(fy)
+    ob, unclosed = book.opening(fy)
+    mv = movements(book, fy_from, to)
+    names = chart(book)
+    balances, year_result = {}, 0
+    for code in set(ob) | set(mv):
+        d, c = mv.get(code, (0, 0))
+        if names.get(code, ("", "expense"))[1] in BALANCE_TYPES:
+            balances[code] = (ob.get(code, 0), d - c)
+        else:
+            year_result += c - d
+    sections, totals = [], {"assets": 0, "equity_liabilities": 0}
+    for key, label, lo, hi, side in BS_SECTIONS:
+        sign = 1 if side == "assets" else -1
+        accs = []
+        for code in sorted(balances):
+            if lo <= code[:4] <= hi:
+                o, m = balances[code]
+                if o or m:
+                    accs.append({"account_code": code, "account_name": names[code][0], "opening_cents": sign * o,
+                                 "movement_cents": sign * m, "balance_cents": sign * (o + m)})
+        amt = sum(a["balance_cents"] for a in accs)
+        if key == "equity":
+            if unclosed:
+                accs.append({"account_code": None, "account_name": "Tidigare års resultat, ej överfört (inget bokslut bokat)",
+                             "balance_cents": unclosed})
+                amt += unclosed
+            accs.append({"account_code": None, "account_name": "Årets resultat (ej bokslutat)", "balance_cents": year_result})
+            amt += year_result
+        totals[side] += amt
+        sections.append({"key": key, "label": label, "side": side, "amount_cents": amt, "accounts": accs})
+    diff = totals["assets"] - totals["equity_liabilities"]
+    return {"fiscal_year": fy, "as_of": to, "opening_date": fy_from, "sections": sections,
+            "total_assets_cents": totals["assets"], "total_equity_liabilities_cents": totals["equity_liabilities"],
+            "balanced": diff == 0, **({"difference_cents": diff, "difference_note":
+                                        "Assets and equity + liabilities differ: the opening balances (the bridge) do not "
+                                        "balance. Check manage_opening_balances action=list."} if diff else {}),
+            "current_year_result_cents": year_result,
+            **({"earlier_result_not_closed_cents": unclosed} if unclosed else {})}
+
+
+def general_ledger(book, account_code=None, from_date=None, to_date=None, fiscal_year=None, limit=500):
+    fy, frm, to = window(book, from_date, to_date, fiscal_year)
+    names = chart(book)
+    codes = [book.need_account(account_code)["code"]] if account_code else [
+        r[0] for r in book.q("SELECT DISTINCT l.account_code FROM lines l JOIN entries e ON e.id=l.entry_id "
+                             "WHERE e.status='posted' AND e.entry_date BETWEEN ? AND ? ORDER BY 1", (frm, to))]
+    ob, _, _ = opening_at(book, fy, frm)
+    out, shown, cap = [], 0, max(1, min(int(limit or 500), 5000))
+    for code in codes:
+        bal = ob.get(code, 0) if names.get(code, ("", "expense"))[1] in BALANCE_TYPES else 0
+        opening = bal
+        rows = book.q("SELECT e.id, e.series, e.number, e.entry_date, e.description, l.debit_cents, l.credit_cents, l.description "
+                      "FROM lines l JOIN entries e ON e.id=l.entry_id WHERE e.status='posted' AND l.account_code=? "
+                      "AND e.entry_date BETWEEN ? AND ? ORDER BY e.entry_date, e.series, e.number, l.id", (code, frm, to))
+        tx = []
+        for r in rows:
+            bal += r[5] - r[6]
+            if shown < cap:
+                tx.append({"entry_id": r[0], "voucher": f"{r[1]}{r[2]}", "date": r[3], "description": r[7] or r[4],
+                           "debit_cents": r[5], "credit_cents": r[6], "balance_cents": bal})
+                shown += 1
+        out.append({"account_code": code, "account_name": names.get(code, ("?",))[0], "opening_cents": opening,
+                    "debit_cents": sum(r[5] for r in rows), "credit_cents": sum(r[6] for r in rows),
+                    "closing_cents": bal, "transactions": tx, **({"truncated": True} if len(tx) < len(rows) else {})})
+    return {"fiscal_year": fy, "from_date": frm, "to_date": to, "sign": "debit positive", "accounts": out}
+
+
+# --- checklists -------------------------------------------------------------------------------------
+
+def check_books(book, as_of=None):
+    """What needs attention, most urgent first; each finding names the tool that fixes it."""
+    today = day(as_of, "as_of") if as_of else book.today()
+    findings = []
+
+    def add(sev, code, text, fix=None, **more):
+        findings.append({"severity": sev, "code": code, "finding": text, **({"fix": fix} if fix else {}), **more})
+
+    start = book.books_start()
+    if start is None:
+        add("low", "EMPTY_BOOK", "The book is empty. Set the company (manage_book_settings), then the opening balances of the "
+            "first year (manage_opening_balances) or import last year's SIE file (import_sie_file).",
+            {"tool": "manage_book_settings", "args": {"action": "get"}})
+    s = book.settings()
+    if not s["company_name"]:
+        add("medium", "NO_COMPANY", "The company's name is not set.", {"tool": "manage_book_settings",
+                                                                       "args": {"action": "set", "company_name": "<name>"}})
+    rep = book.opening_report(None)
+    if rep["bridge_year"] and not rep["bridge_balanced"]:
+        add("high", "BRIDGE_UNBALANCED", f"The opening balances of {rep['bridge_year']} do not balance (off by "
+            f"{rep['bridge_difference_cents']} öre): every balance sheet after it is off by as much.",
+            {"tool": "manage_opening_balances", "args": {"action": "list", "fiscal_year": rep["bridge_year"]}})
+    # filings
+    cal = vat_se.deadlines(book, frm=(date.fromisoformat(today) - timedelta(days=365)).isoformat(), days=380, today=today)
+    for d in cal["deadlines"]:
+        if d["status"] == "overdue":
+            add("high", "FILING_OVERDUE", f"{d['label']} was due {d['due_date']} and is not recorded as filed. It may have "
+                "been filed and never recorded: ask before concluding it is late.",
+                {"tool": "manage_statutory_filing", "args": {"action": "record", "kind": d["kind"], "period_from": d["period_from"],
+                                                             "period_to": d["period_to"], "reference": "<agency reference>"}},
+                due_date=d["due_date"], label=d["label"], kind=d["kind"], period_from=d["period_from"], period_to=d["period_to"])
+        elif d["status"] == "due_soon":
+            fix = ({"tool": "prepare_vat_return", "args": {"from": d["period_from"], "to": d["period_to"]}}
+                   if d["kind"] == "vat_return" else None)
+            add("medium", "FILING_DUE_SOON", f"{d['label']} is due {d['due_date']} ({d['days_left']} days).", fix,
+                due_date=d["due_date"], label=d["label"], days_left=d["days_left"])
+    # drafts
+    old = (date.fromisoformat(today) - timedelta(days=7)).isoformat()
+    n_drafts, n_old = book.q1("SELECT COUNT(*), SUM(substr(created_at,1,10) < ?) FROM entries WHERE status='draft'", (old,))
+    if n_drafts:
+        policy = s["agent_posting"] == "draft"
+        add("medium" if n_old else "low", "DRAFTS", f"{n_drafts} draft(s) are not in the books" +
+            (f", {n_old} older than a week" if n_old else "") +
+            (". Agents' bookings wait for a person to post them on the book page." if policy else "."),
+            {"tool": "manage_journal_entry", "args": {"action": "list", "status": "draft"}}, count=n_drafts)
+    # months left open
+    if start:
+        m, late = start, []
+        limit_month = (date.fromisoformat(today) - timedelta(days=45)).isoformat()[:7]
+        closed = {r[0] for r in book.q("SELECT month FROM periods")}
+        while m < limit_month:
+            if m not in closed:
+                late.append(m)
+            m = add_months(m, 1)
+        if late:
+            add("medium", "MONTHS_OPEN", f"{len(late)} month(s) ended more than 45 days ago and are still open, "
+                f"the first {late[0]}.", {"tool": "month_close_checklist", "args": {"month": late[0]}}, months=late[:24])
+    # underlag
+    n_bare = book.q1("SELECT COUNT(*) FROM entries e WHERE e.status='posted' AND e.origin<>'sie' AND e.reverses_id IS NULL "
+                     "AND NOT EXISTS (SELECT 1 FROM attachments t WHERE t.entry_id=e.id AND t.removed_at IS NULL)")[0]
+    if n_bare:
+        add("medium", "NO_DOCUMENT", f"{n_bare} posted verification(s) have no document attached. Bokföringslagen (5 kap. 7 §) "
+            "wants the underlag on each: the receipt, invoice or statement it was booked from.",
+            {"tool": "manage_journal_entry", "args": {"action": "list", "without_documents": True}}, count=n_bare)
+    # VAT accounts outside the return
+    fy = book.fy_of(today)
+    fy_from, fy_to = book.fy_range(fy)
+    cov = vat_se.vat_return(book, add_months(fy_from[:7], -12) + "-01", fy_to)["coverage"]["unmapped_vat_accounts"]
+    if cov:
+        add("high", "VAT_ACCOUNT_UNMAPPED", "VAT account(s) " + ", ".join(c["account_code"] for c in cov) +
+            " carry amounts but belong to no box on the VAT return: those amounts are missing from it.",
+            {"tool": "manage_account_tax_boxes", "args": {"action": "list"}}, accounts=[c["account_code"] for c in cov])
+    # voucher series
+    gaps = book.voucher_gaps()
+    if gaps:
+        add("low", "VOUCHER_GAPS", f"{len(gaps)} gap(s) in voucher series (from imported history: AgentBook does not make gaps).",
+            {"tool": "list_voucher_gaps", "args": {}}, gaps=gaps[:10])
+    # year-end entry
+    prev_from, prev_to = book.fy_range(fy - 1)
+    if start and prev_to[:7] >= start and prev_to < today:
+        mv = movements(book, prev_from, prev_to)
+        pl = sum(c - d for code, (d, c) in mv.items() if code[:1] in "345678")
+        if pl:
+            add("low", "YEAR_NOT_CLOSED", f"The result of {fy - 1} ({pl} öre) has not been moved to equity: no closing entry "
+                "(8999 Årets resultat against 2099) is booked for that year.",
+                {"tool": "manage_journal_entry", "args": {"action": "create", "entry_date": prev_to,
+                                                          "description": f"Årets resultat {fy - 1}",
+                                                          "lines": [{"account_code": "8999", "debit_cents" if pl > 0 else "credit_cents": abs(pl)},
+                                                                    {"account_code": "2099", "credit_cents" if pl > 0 else "debit_cents": abs(pl)}]}},
+            fiscal_year=fy - 1, result_cents=pl)
+    order = {"high": 0, "medium": 1, "low": 2}
+    findings.sort(key=lambda f: order[f["severity"]])
+    return {"as_of": today, "ok": not findings, "findings": findings,
+            "next_deadlines": [d for d in cal["deadlines"] if d["status"] in ("due_soon", "upcoming")][:5],
+            "calendar_note": cal["note"]}
+
+
+def month_close_checklist(book, month):
+    from ledger import month_of
+    m = month_of(month)
+    today = book.today()
+    first, last = f"{m}-01", month_end(m)
+    checks = []
+
+    def check(key, ok, text, blocking=True, fix=None):
+        checks.append({"check": key, "ok": bool(ok), "blocking": blocking, "detail": text, **({"fix": fix} if fix and not ok else {})})
+
+    closed = bool(book.q1("SELECT 1 FROM periods WHERE month=?", (m,)))
+    check("month_ended", last < today, f"{m} ends {last}." if last >= today else f"{m} has ended.")
+    start = book.books_start()
+    prev = add_months(m, -1)
+    prev_ok = not start or prev < start or bool(book.q1("SELECT 1 FROM periods WHERE month=?", (prev,)))
+    check("previous_month_closed", prev_ok, f"{prev} is {'closed' if prev_ok else 'open'}.",
+          fix={"tool": "month_close_checklist", "args": {"month": prev}})
+    drafts = book.q1("SELECT COUNT(*) FROM entries WHERE status='draft' AND entry_date BETWEEN ? AND ?", (first, last))[0]
+    check("no_drafts", not drafts, f"{drafts} draft(s) dated in the month." if drafts else "No drafts.",
+          fix={"tool": "manage_journal_entry", "args": {"action": "list", "status": "draft", "date_from": first, "date_to": last}})
+    d, c = book.q1("SELECT COALESCE(SUM(l.debit_cents),0), COALESCE(SUM(l.credit_cents),0) FROM lines l JOIN entries e ON e.id=l.entry_id "
+                   "WHERE e.status='posted' AND e.entry_date BETWEEN ? AND ?", (first, last))
+    check("balanced", d == c, f"Debit {d} = credit {c} öre." if d == c else f"Debit {d} ≠ credit {c} öre.")
+    gaps = [g for g in book.voucher_gaps(book.fy_of(last))]
+    check("voucher_series_unbroken", not gaps, "Voucher series unbroken." if not gaps else f"{len(gaps)} gap(s).",
+          blocking=False, fix={"tool": "list_voucher_gaps", "args": {"fiscal_year": book.fy_of(last)}})
+    bare = book.q1("SELECT COUNT(*) FROM entries e WHERE e.status='posted' AND e.entry_date BETWEEN ? AND ? AND e.origin<>'sie' "
+                   "AND e.reverses_id IS NULL AND NOT EXISTS (SELECT 1 FROM attachments t WHERE t.entry_id=e.id AND t.removed_at IS NULL)",
+                   (first, last))[0]
+    check("documents_attached", not bare, f"{bare} verification(s) without a document." if bare else "Every verification has its document.",
+          blocking=False, fix={"tool": "manage_journal_entry", "args": {"action": "list", "without_documents": True,
+                                                                         "date_from": first, "date_to": last}})
+    vp = book.setting("vat_period")
+    mo = int(m[5:])
+    vat_ends = vp == "monthly" or (vp == "quarterly" and mo % 3 == 0) or (vp == "yearly" and last == book.fy_range(book.fy_of(last))[1])
+    if vat_ends:
+        pf = first if vp == "monthly" else f"{m[:4]}-{mo - 2:02d}-01" if vp == "quarterly" else book.fy_range(book.fy_of(last))[0]
+        due = vat_se.vat_due(last, yearly=vp == "yearly")
+        check("vat_period_ends", True, f"A VAT period ends with the month ({pf} – {last}); its return is due {due}.",
+              blocking=False)
+        checks[-1]["fix"] = {"tool": "prepare_vat_return", "args": {"from": pf, "to": last}}
+    ready = all(x["ok"] for x in checks if x["blocking"]) and not closed
+    return {"month": m, "status": "closed" if closed else "open", "ready": ready, "checks": checks,
+            "blocking": [x["check"] for x in checks if x["blocking"] and not x["ok"]],
+            "next": ({"tool": "close_accounting_period", "args": {"month": m}} if ready else
+                     {"note": "Closed. A correction is a new entry in an open month; a person can reopen on the book page."} if closed else None)}

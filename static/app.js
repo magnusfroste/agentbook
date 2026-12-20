@@ -1,0 +1,628 @@
+"use strict";
+// AgentBook — the person's page. Everything shown is built with textContent: nothing from the books
+// is ever put on the page as HTML.
+(() => {
+  const root = document.getElementById("app");
+  const LANG = document.documentElement.lang === "sv" ? "sv" : "en";
+  const L = {
+    sv: {
+      overview: "Översikt", entries: "Verifikationer", ledger: "Huvudbok", reports: "Rapporter", vat: "Moms",
+      periods: "Perioder", accounts: "Kontoplan", settings: "Inställningar", fy: "Räkenskapsår",
+      result: "Årets resultat", cash: "Kassa och bank", vatPeriod: "Moms för perioden", drafts: "Utkast som väntar",
+      toPay: "att betala", toGet: "att få tillbaka", attention: "Behöver uppmärksamhet", allGood: "Inget behöver göras just nu.",
+      deadlines: "Kommande deadlines", waiting: "Väntar på dig", waitingHint: "agentens bokningar som utkast",
+      recent: "Senaste verifikationer", none: "Inget här ännu.", post: "Bokför", del: "Ta bort", show: "Visa",
+      voucher: "Ver", date: "Datum", text: "Text", amount: "Belopp", docs: "Underlag", status: "Status",
+      draft: "utkast", posted: "bokförd", search: "Sök text eller referens", all: "Alla", onlyDrafts: "Utkast",
+      onlyPosted: "Bokförda", withoutDocs: "Utan underlag", account: "Konto", debit: "Debet", credit: "Kredit",
+      balance: "Saldo", opening: "Ingående", closing: "Utgående", movement: "Period", sum: "Summa",
+      income: "Resultaträkning", balanceSheet: "Balansräkning", trial: "Råbalans", from: "Från", to: "Till",
+      asOf: "Per", assets: "Tillgångar", eqLiab: "Eget kapital och skulder", operating: "Rörelseresultat",
+      afterFin: "Resultat efter finansiella poster", beforeTax: "Resultat före skatt", net: "Årets resultat",
+      balanced: "Balansräkningen balanserar.", notBalanced: "Balansräkningen balanserar inte — skillnad",
+      box: "Ruta", showAll: "Visa alla rutor", net49: "Moms att betala / få tillbaka", filed: "inlämnad",
+      overdue: "försenad", dueSoon: "snart", upcoming: "kommande", markFiled: "Markera inlämnad",
+      refPrompt: "Skatteverkets referens / kvittensnummer (frivilligt):", datePrompt: "Inlämnad datum (ÅÅÅÅ-MM-DD):",
+      unmapped: "Momskonton som rört sig men inte hör till någon ruta — beloppen saknas i deklarationen:",
+      month: "Månad", open: "öppen", closed: "stängd", close: "Stäng…", reopen: "Öppna igen", closeMonth: "Stäng månaden",
+      reopenPrompt: "Varför öppnas månaden igen? (sparas i historiken)", checklist: "Checklista inför stängning",
+      ready: "Klar att stänga.", notReady: "Inte klar att stänga:", code: "Konto", name: "Namn", type: "Typ",
+      active: "Aktiv", inactive: "Inaktiv", includeInactive: "Visa hela BAS-kontoplanen", activate: "Aktivera",
+      deactivate: "Inaktivera", save: "Spara", saved: "Sparat.", company: "Företagsnamn", orgnr: "Organisationsnummer",
+      legal: "Bolagsform", vatp: "Momsperiod", startMonth: "Räkenskapsårets första månad", tz: "Tidszon",
+      agentPosting: "Agentens bokningar", direct: "Bokförs direkt", asDraft: "Blir utkast som du bokför",
+      sieImport: "Importera SIE-fil", sieImportHint: "Från Fortnox, Visma, Bokio m.fl. — kontoplan, ingående balanser och verifikationer. Du ser först vad som skulle hända.",
+      sieExport: "Exportera SIE 4", sieExportHint: "Hela året för revisorn eller nästa system.", download: "Ladda ner",
+      importNow: "Importera", history: "Historik", templates: "Konteringsmallar", uses: "användningar",
+      lines: "Rader", documents: "Underlag", createdBy: "Skapad av", postedBy: "Bokförd av", reference: "Referens",
+      reverses: "Rättar", reversedBy: "Rättad av", correct: "Rätta (spegelverifikation)…",
+      voidPrompt: "Varför rättas verifikationen? Den finns kvar; en spegelverifikation daterad i dag tar ut den.",
+      confirmDelete: "Ta bort utkastet?", confirmPost: "Bokför utkastet? Bokfört kan inte ändras, bara rättas.",
+      error: "Det gick inte", closeX: "Stäng", noDocs: "Inget underlag bifogat.", removed: "borttaget",
+      page: "Sida", prev: "Föregående", next: "Nästa", byAgent: "agent", byPerson: "du", bySie: "SIE-import",
+      setup: "Boken är ny. Fyll i företagsuppgifterna och importera förra årets SIE-fil, eller låt agenten lägga in ingående balanser.",
+      nobank: "inga bankkonton bokförda",
+      f: {
+        FILING_OVERDUE: "Deklaration inte registrerad som inlämnad", FILING_DUE_SOON: "Deklaration snart",
+        DRAFTS: "Utkast som inte är bokförda", MONTHS_OPEN: "Månader som borde vara stängda",
+        NO_DOCUMENT: "Verifikationer utan underlag", VAT_ACCOUNT_UNMAPPED: "Momskonto utanför deklarationen",
+        VOUCHER_GAPS: "Luckor i verifikationsnummer (importerad historik)", YEAR_NOT_CLOSED: "Året är inte bokslutat",
+        BRIDGE_UNBALANCED: "Ingående balanser balanserar inte", NO_COMPANY: "Företagsnamn saknas", EMPTY_BOOK: "Boken är tom",
+      },
+    },
+    en: {
+      overview: "Overview", entries: "Verifications", ledger: "Ledger", reports: "Reports", vat: "VAT",
+      periods: "Periods", accounts: "Chart", settings: "Settings", fy: "Fiscal year",
+      result: "Result this year", cash: "Cash and bank", vatPeriod: "VAT this period", drafts: "Drafts waiting",
+      toPay: "to pay", toGet: "to get back", attention: "Needs attention", allGood: "Nothing needs doing right now.",
+      deadlines: "Coming deadlines", waiting: "Waiting for you", waitingHint: "the agent's bookings as drafts",
+      recent: "Latest verifications", none: "Nothing here yet.", post: "Post", del: "Delete", show: "Show",
+      voucher: "No.", date: "Date", text: "Text", amount: "Amount", docs: "Docs", status: "Status",
+      draft: "draft", posted: "posted", search: "Search text or reference", all: "All", onlyDrafts: "Drafts",
+      onlyPosted: "Posted", withoutDocs: "Without document", account: "Account", debit: "Debit", credit: "Credit",
+      balance: "Balance", opening: "Opening", closing: "Closing", movement: "Period", sum: "Total",
+      income: "Income statement", balanceSheet: "Balance sheet", trial: "Trial balance", from: "From", to: "To",
+      asOf: "As of", assets: "Assets", eqLiab: "Equity and liabilities", operating: "Operating result",
+      afterFin: "Result after financial items", beforeTax: "Result before tax", net: "Net result",
+      balanced: "The balance sheet balances.", notBalanced: "The balance sheet does not balance — difference",
+      box: "Box", showAll: "Show every box", net49: "VAT to pay / to get back", filed: "filed",
+      overdue: "overdue", dueSoon: "soon", upcoming: "upcoming", markFiled: "Mark as filed",
+      refPrompt: "The agency's reference / receipt number (optional):", datePrompt: "Filed on (YYYY-MM-DD):",
+      unmapped: "VAT accounts that moved but belong to no box — their amounts are missing from the return:",
+      month: "Month", open: "open", closed: "closed", close: "Close…", reopen: "Reopen", closeMonth: "Close the month",
+      reopenPrompt: "Why is the month reopened? (kept in the history)", checklist: "Checklist before closing",
+      ready: "Ready to close.", notReady: "Not ready to close:", code: "Account", name: "Name", type: "Type",
+      active: "Active", inactive: "Inactive", includeInactive: "Show the whole BAS chart", activate: "Activate",
+      deactivate: "Deactivate", save: "Save", saved: "Saved.", company: "Company name", orgnr: "Organisation number",
+      legal: "Legal form", vatp: "VAT period", startMonth: "First month of the fiscal year", tz: "Time zone",
+      agentPosting: "The agent's bookings", direct: "Posted directly", asDraft: "Drafts that you post",
+      sieImport: "Import a SIE file", sieImportHint: "From Fortnox, Visma, Bokio and others — chart, opening balances and verifications. You see what would happen first.",
+      sieExport: "Export SIE 4", sieExportHint: "The whole year, for the accountant or the next system.", download: "Download",
+      importNow: "Import", history: "History", templates: "Posting templates", uses: "uses",
+      lines: "Lines", documents: "Documents", createdBy: "Created by", postedBy: "Posted by", reference: "Reference",
+      reverses: "Corrects", reversedBy: "Corrected by", correct: "Correct (mirror entry)…",
+      voidPrompt: "Why is the verification corrected? It stays; a mirror entry dated today cancels it.",
+      confirmDelete: "Delete the draft?", confirmPost: "Post the draft? What is posted cannot change, only be corrected.",
+      error: "That did not work", closeX: "Close", noDocs: "No document attached.", removed: "removed",
+      page: "Page", prev: "Previous", next: "Next", byAgent: "agent", byPerson: "you", bySie: "SIE import",
+      setup: "The book is new. Fill in the company, then import last year's SIE file or let the agent set the opening balances.",
+      nobank: "no bank accounts booked",
+      f: {
+        FILING_OVERDUE: "Return not recorded as filed", FILING_DUE_SOON: "Return due soon",
+        DRAFTS: "Drafts not posted", MONTHS_OPEN: "Months that should be closed",
+        NO_DOCUMENT: "Verifications without a document", VAT_ACCOUNT_UNMAPPED: "VAT account outside the return",
+        VOUCHER_GAPS: "Gaps in voucher numbers (imported history)", YEAR_NOT_CLOSED: "The year is not closed",
+        BRIDGE_UNBALANCED: "Opening balances do not balance", NO_COMPANY: "Company name missing", EMPTY_BOOK: "The book is empty",
+      },
+    },
+  }[LANG];
+  const TABS = ["overview", "entries", "ledger", "reports", "vat", "periods", "accounts", "settings"];
+  const S = { ctx: null, years: [], fy: null, tab: "overview", sub: {}, drafts: 0 };
+
+  // --- helpers ---------------------------------------------------------------------------------------
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+      else if (k === "class") el.className = v;
+      else el.setAttribute(k, v === true ? "" : v);
+    }
+    for (const kid of kids.flat(Infinity)) {
+      if (kid === null || kid === undefined || kid === false) continue;
+      el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+    }
+    return el;
+  }
+  function fill(el, ...kids) {
+    el.replaceChildren(...kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false));
+  }
+  const NF = new Intl.NumberFormat(LANG === "sv" ? "sv-SE" : "en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const money = (c) => (c < 0 ? "−" : "") + NF.format(Math.abs(c || 0) / 100);
+  const short = (c) => (c < 0 ? "−" : "") + new Intl.NumberFormat(LANG === "sv" ? "sv-SE" : "en-GB", { maximumFractionDigits: 0 }).format(Math.abs(c || 0) / 100);
+  const numTd = (c, cls) => h("td", { class: "num" + (c < 0 ? " neg" : "") + (cls ? " " + cls : "") }, c === null || c === undefined ? "" : money(c));
+  const MONTHS = LANG === "sv"
+    ? ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"]
+    : ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const monthName = (m) => MONTHS[parseInt(m.slice(5), 10) - 1] + " " + m.slice(0, 4);
+  const who = (by) => (by === "person" ? L.byPerson : by);
+
+  async function api(name, args) {
+    const r = await fetch("/api/" + name, {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "X-Book": "1" }, body: JSON.stringify(args || {}),
+    });
+    let data = null;
+    try { data = await r.json(); } catch (_) { /* empty */ }
+    if (r.status === 401) { location.reload(); throw new Error("session"); }
+    if (!r.ok) throw new Error((data && data.error) || r.statusText);
+    return data;
+  }
+  function toast(text, bad) {
+    const t = h("div", { class: "toast" + (bad ? " bad" : "") }, text);
+    document.body.append(t);
+    setTimeout(() => t.remove(), bad ? 7000 : 2500);
+  }
+  async function act(fn, okText) {
+    try { const r = await fn(); if (okText) toast(okText); return r; }
+    catch (e) { toast(L.error + ": " + e.message, true); return null; }
+  }
+  const fyRange = () => { const y = S.years.find((x) => x.fiscal_year === S.fy); return y ? [y.date_from, y.date_to] : [null, null]; };
+  const card = (title, hint, ...body) => h("section", { class: "card" }, h("h2", null, title, hint ? h("span", { class: "hint" }, hint) : null), body);
+  const chip = (text, cls) => h("span", { class: "chip " + (cls || "") }, text);
+
+  // --- frame -------------------------------------------------------------------------------------------
+  let main, nav;
+  function frame() {
+    const fySel = h("select", { "aria-label": L.fy, onchange: (e) => { S.fy = parseInt(e.target.value, 10); show(); } },
+      S.years.map((y) => h("option", { value: y.fiscal_year, selected: y.fiscal_year === S.fy }, y.label)));
+    nav = h("nav", { class: "tabs" });
+    main = h("main", { class: "view" });
+    fill(root, 
+      h("header", { class: "top" }, h("div", { class: "top-in" },
+        h("div", { class: "brand" }, h("div", { class: "mark" }, "AB"),
+          h("div", null, h("h1", null, S.ctx.company || root.dataset.company), h("div", { class: "sub" },
+            [S.ctx.org_number, S.ctx.legal_form].filter(Boolean).join(" · ") || "AgentBook")),
+          h("div", { class: "spacer" }), h("label", { class: "row small muted" }, L.fy, fySel)),
+        nav)),
+      main);
+    drawNav();
+  }
+  function drawNav() {
+    fill(nav, ...TABS.map((t) => h("button", {
+      "aria-current": S.tab === t ? "page" : null, onclick: () => { location.hash = t; },
+    }, L[t], t === "entries" && S.drafts ? h("span", { class: "count" }, S.drafts) : null)));
+  }
+  async function refreshCtx() {
+    S.ctx = await api("agent_context");
+    S.drafts = S.ctx.drafts_waiting || 0;
+    if (nav) drawNav();
+  }
+  async function show() {
+    const [tab, sub] = (location.hash.slice(1) || "overview").split("/");
+    S.tab = TABS.includes(tab) ? tab : "overview";
+    if (sub) S.sub[S.tab] = decodeURIComponent(sub);
+    drawNav();
+    fill(main, h("p", { class: "loading" }, "…"));
+    try { await VIEWS[S.tab](); }
+    catch (e) { fill(main, h("div", { class: "note bad" }, L.error + ": " + e.message)); }
+  }
+
+  // --- drawer --------------------------------------------------------------------------------------------
+  function drawer(...body) {
+    const scrim = h("div", { class: "scrim", onclick: () => closeDrawer() });
+    const d = h("aside", { class: "drawer", role: "dialog" }, h("button", { class: "btn small close", onclick: () => closeDrawer() }, L.closeX), body);
+    closeDrawer();
+    document.body.append(scrim, d);
+    document.addEventListener("keydown", escClose);
+    return d;
+  }
+  function closeDrawer() {
+    document.querySelectorAll(".scrim, .drawer").forEach((x) => x.remove());
+    document.removeEventListener("keydown", escClose);
+  }
+  function escClose(e) { if (e.key === "Escape") closeDrawer(); }
+
+  async function openEntry(id) {
+    const e = await api("manage_journal_entry", { action: "get", entry_id: id });
+    const sumD = e.lines.reduce((s, l) => s + l.debit_cents, 0), sumC = e.lines.reduce((s, l) => s + l.credit_cents, 0);
+    const after = async () => { closeDrawer(); await refreshCtx(); show(); };
+    const actions = h("div", { class: "row section-gap" });
+    if (e.status === "draft") {
+      actions.append(
+        h("button", { class: "btn primary", onclick: async () => { if (confirm(L.confirmPost) && await act(() => api("post_journal_entry", { entry_id: e.id }), L.posted)) after(); } }, L.post),
+        h("button", { class: "btn danger", onclick: async () => { if (confirm(L.confirmDelete) && await act(() => api("manage_journal_entry", { action: "delete", entry_id: e.id }))) after(); } }, L.del));
+    } else if (!e.reversed_by && !e.reverses) {
+      actions.append(h("button", { class: "btn", onclick: async () => {
+        const reason = prompt(L.voidPrompt);
+        if (reason === null) return;
+        const r = await act(() => api("manage_journal_entry", { action: "void", entry_id: e.id, reason }));
+        if (r) { await refreshCtx(); openEntry(r.id); show(); }
+      } }, L.correct));
+    }
+    const link = (x) => h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); openEntry(x.id); } }, x.voucher || ("#" + x.id));
+    drawer(
+      h("h2", null, (e.voucher || L.draft) + " · " + e.description),
+      h("div", { class: "row" }, chip(e.status === "draft" ? L.draft : L.posted, e.status === "draft" ? "draft" : "good"), h("span", { class: "muted" }, e.date)),
+      h("dl", { class: "facts" },
+        h("dt", null, L.createdBy), h("dd", null, who(e.created_by) + " · " + e.created_at.replace("T", " ").slice(0, 16)),
+        e.posted_by ? [h("dt", null, L.postedBy), h("dd", null, who(e.posted_by) + " · " + e.posted_at.replace("T", " ").slice(0, 16))] : null,
+        e.reference ? [h("dt", null, L.reference), h("dd", null, e.reference)] : null,
+        e.reverses ? [h("dt", null, L.reverses), h("dd", null, link(e.reverses))] : null,
+        e.reversed_by ? [h("dt", null, L.reversedBy), h("dd", null, link(e.reversed_by))] : null),
+      h("h3", null, L.lines),
+      h("div", { class: "table-wrap" }, h("table", null,
+        h("thead", null, h("tr", null, h("th", null, L.account), h("th", null, ""), h("th", { class: "num" }, L.debit), h("th", { class: "num" }, L.credit))),
+        h("tbody", null, e.lines.map((l) => h("tr", null, h("td", { class: "code" }, l.account_code),
+          h("td", null, l.account_name, l.description ? h("div", { class: "small muted" }, l.description) : null),
+          h("td", { class: "num" }, l.debit_cents ? money(l.debit_cents) : ""), h("td", { class: "num" }, l.credit_cents ? money(l.credit_cents) : ""))),
+          h("tr", { class: "sum" }, h("td", null, L.sum), h("td"), numTd(sumD), numTd(sumC))))),
+      h("h3", null, L.documents),
+      e.documents.length ? h("ul", null, e.documents.map((d) => h("li", null,
+        d.url ? h("a", { href: d.url, target: "_blank", rel: "noopener noreferrer" }, d.label) : d.label,
+        d.ref ? h("span", { class: "muted small" }, " · " + d.ref) : null,
+        h("span", { class: "muted small" }, " · " + who(d.added_by))))) : h("p", { class: "empty" }, L.noDocs),
+      (e.documents_removed || []).length ? h("ul", { class: "muted small" }, e.documents_removed.map((d) => h("li", null, h("s", null, d.label), " — " + L.removed + ": " + (d.removed_reason || "")))) : null,
+      actions,
+      h("h3", null, L.history),
+      h("ul", { class: "small muted" }, (e.history || []).map((x) => h("li", null, x.at.replace("T", " ").slice(0, 16) + " · " + who(x.by) + " · " + x.action))));
+  }
+
+  function entriesTable(rows, opts) {
+    opts = opts || {};
+    if (!rows.length) return h("p", { class: "empty" }, L.none);
+    return h("div", { class: "table-wrap" }, h("table", null,
+      h("thead", null, h("tr", null, h("th", null, L.voucher), h("th", null, L.date), h("th", null, L.text),
+        h("th", { class: "num" }, L.amount), h("th", { class: "hide-sm" }, L.docs), opts.actions ? h("th") : null)),
+      h("tbody", null, rows.map((r) => h("tr", { class: "click", onclick: () => openEntry(r.id) },
+        h("td", { class: "code" }, r.voucher || chip(L.draft, "draft")), h("td", { class: "code" }, r.date),
+        h("td", null, r.description, r.reversed_by ? h("span", { class: "muted small" }, " · " + L.reversedBy.toLowerCase()) : null),
+        numTd(r.total_cents), h("td", { class: "hide-sm muted" }, r.documents ? "📎 " + r.documents : (r.status === "posted" && r.origin !== "sie" && !r.reverses ? "—" : "")),
+        opts.actions ? h("td", { class: "num" }, opts.actions(r)) : null)))));
+  }
+
+  // --- views -----------------------------------------------------------------------------------------------
+  const VIEWS = {};
+
+  function vatPeriods() {
+    const [from, to] = fyRange();
+    const vp = S.ctx.vat_period, out = [];
+    if (vp === "none" || !from) return out;
+    if (vp === "yearly") return [{ label: String(S.fy), from, to }];
+    let m = from.slice(0, 7);
+    while (m <= to.slice(0, 7)) {
+      const y = +m.slice(0, 4), mo = +m.slice(5);
+      if (vp === "monthly") out.push({ label: monthName(m), from: m + "-01", to: m + "-" + String(new Date(y, mo, 0).getDate()).padStart(2, "0") });
+      else if (mo % 3 === 0) out.push({ label: y + " kv" + mo / 3, from: y + "-" + String(mo - 2).padStart(2, "0") + "-01", to: m + "-" + String(new Date(y, mo, 0).getDate()).padStart(2, "0") });
+      const n = new Date(y, mo, 1); m = n.getFullYear() + "-" + String(n.getMonth() + 1).padStart(2, "0");
+    }
+    return out;
+  }
+  function currentVatPeriod() {
+    const ps = vatPeriods(), today = S.ctx.today;
+    return ps.find((p) => p.from <= today && today <= p.to) || ps[ps.length - 1];
+  }
+
+  function findingText(f) {
+    const title = L.f[f.code] || f.code;
+    let detail = "";
+    if (f.label) detail = f.label + (f.due_date ? " · " + f.due_date : "");
+    else if (f.count !== undefined) detail = String(f.count);
+    else if (f.months) detail = f.months.map(monthName).slice(0, 4).join(", ") + (f.months.length > 4 ? " …" : "");
+    else if (f.accounts) detail = f.accounts.join(", ");
+    else if (f.result_cents !== undefined) detail = f.fiscal_year + ": " + money(f.result_cents);
+    return [title, detail];
+  }
+  const FINDING_TAB = { DRAFTS: "entries/draft", NO_DOCUMENT: "entries/nodocs", MONTHS_OPEN: "periods", FILING_OVERDUE: "vat",
+    FILING_DUE_SOON: "vat", VAT_ACCOUNT_UNMAPPED: "vat", BRIDGE_UNBALANCED: "reports/balance", NO_COMPANY: "settings",
+    EMPTY_BOOK: "settings", YEAR_NOT_CLOSED: "reports/income", VOUCHER_GAPS: "entries" };
+
+  async function markFiled(d, after) {
+    const ref = prompt(L.refPrompt, "");
+    if (ref === null) return;
+    const filed = prompt(L.datePrompt, S.ctx.today);
+    if (!filed) return;
+    if (await act(() => api("manage_statutory_filing", { action: "record", kind: d.kind, period_from: d.period_from, period_to: d.period_to,
+      due_date: d.due_date, filed_at: filed, reference: ref || null }), L.saved)) after();
+  }
+
+  VIEWS.overview = async () => {
+    const [from, to] = fyRange();
+    const vp = currentVatPeriod();
+    const [check, inc, tb, drafts, recent, cal, vat] = await Promise.all([
+      api("check_books"), api("accounting_reports", { type: "income_statement", fiscal_year: S.fy }),
+      api("accounting_reports", { type: "trial_balance", fiscal_year: S.fy }),
+      api("manage_journal_entry", { action: "list", status: "draft", limit: 20 }),
+      api("manage_journal_entry", { action: "list", fiscal_year: S.fy, status: "posted", newest_first: true, limit: 8 }),
+      api("statutory_deadlines", { days: 120 }),
+      vp ? api("prepare_vat_return", { from: vp.from, to: vp.to }) : Promise.resolve(null)]);
+    const bank = tb.accounts.filter((a) => a.account_code.startsWith("19"));
+    const cash = bank.reduce((s, a) => s + a.closing_cents, 0);
+    const kpi = (label, value, note, cls) => h("div", { class: "card kpi" }, h("div", { class: "label" }, label),
+      h("div", { class: "value" + (cls ? " " + cls : "") }, value), note ? h("div", { class: "kpi-note" }, note) : null);
+    const reload = () => { refreshCtx(); show(); };
+    fill(main, 
+      S.ctx.setup ? h("div", { class: "note warn" + " gap-below" }, L.setup) : null,
+      h("div", { class: "grid kpis" },
+        kpi(L.result, short(inc.net_result_cents) + " kr", from + " – " + (S.ctx.today < to ? S.ctx.today : to)),
+        kpi(L.cash, short(cash) + " kr", bank.length ? bank.map((a) => a.account_code).join(", ") : L.nobank),
+        kpi(L.vatPeriod, vat ? short(Math.abs(vat.net_to_pay_cents)) + " kr" : "—", vat ? vp.label + " · " + (vat.net_to_pay_cents >= 0 ? L.toPay : L.toGet) : S.ctx.vat_period),
+        kpi(L.drafts, String(drafts.total), drafts.total ? L.waitingHint : "")),
+      h("div", { class: "grid two section-gap" },
+        card(L.attention, null, check.findings.length ? check.findings.map((f) => {
+          const [title, detail] = findingText(f);
+          const tab = FINDING_TAB[f.code];
+          return h("div", { class: "finding" }, h("span", { class: "sev " + f.severity }), h("div", { class: "grow" },
+            h("div", null, title), detail ? h("div", { class: "small muted" }, detail) : null),
+          tab ? h("button", { class: "btn small", onclick: () => { location.hash = tab; } }, L.show) : null);
+        }) : h("p", { class: "note good" }, L.allGood)),
+        card(L.deadlines, null, cal.deadlines.filter((d) => d.status !== "filed" || d.days_left >= -30).length ?
+          h("div", { class: "table-wrap" }, h("table", null, h("tbody", null, cal.deadlines.slice(0, 8).map((d) => h("tr", null,
+            h("td", null, d.label, h("div", { class: "small muted" }, d.period_from + " – " + d.period_to)),
+            h("td", { class: "code" }, d.due_date),
+            h("td", null, chip(L[{ filed: "filed", overdue: "overdue", due_soon: "dueSoon", upcoming: "upcoming" }[d.status]],
+              { filed: "good", overdue: "bad", due_soon: "draft" }[d.status])),
+            h("td", { class: "num" }, d.status !== "filed" && d.days_left < 30 ? h("button", { class: "btn small", onclick: () => markFiled(d, reload) }, L.markFiled) : null))))))
+          : h("p", { class: "empty" }, L.none), cal.note && LANG === "en" ? h("p", { class: "small muted" }, cal.note) : null)),
+      drafts.total ? h("div", { class: "section-gap" }, card(L.waiting, L.waitingHint, entriesTable(drafts.entries, { actions: (r) => [
+        h("button", { class: "btn small primary", onclick: async (ev) => { ev.stopPropagation(); if (await act(() => api("post_journal_entry", { entry_id: r.id }), L.posted)) reload(); } }, L.post), " ",
+        h("button", { class: "btn small danger", onclick: async (ev) => { ev.stopPropagation(); if (confirm(L.confirmDelete) && await act(() => api("manage_journal_entry", { action: "delete", entry_id: r.id }))) reload(); } }, L.del)] }))) : null,
+      h("div", { class: "section-gap" }, card(L.recent, null, entriesTable(recent.entries))));
+  };
+
+  VIEWS.entries = async () => {
+    const st = S.sub.entries || "all";
+    let page = 0;
+    const search = h("input", { type: "search", placeholder: L.search, class: "grow" });
+    const list = h("div");
+    const seg = h("div", { class: "seg" }, [["all", L.all], ["posted", L.onlyPosted], ["draft", L.onlyDrafts], ["nodocs", L.withoutDocs]].map(([k, label]) =>
+      h("button", { "aria-pressed": st === k ? "true" : "false", onclick: () => { location.hash = "entries/" + k; } }, label)));
+    async function load() {
+      const args = { action: "list", limit: 100, offset: page * 100, newest_first: true, search: search.value || null };
+      if (st !== "draft") args.fiscal_year = S.fy;
+      if (st === "posted" || st === "draft") args.status = st;
+      if (st === "nodocs") args.without_documents = true;
+      const r = await api("manage_journal_entry", args);
+      const pages = Math.max(1, Math.ceil(r.total / 100));
+      fill(list, entriesTable(r.entries), pages > 1 ? h("div", { class: "row end section-gap" },
+        h("button", { class: "btn small", disabled: page === 0, onclick: () => { page--; load(); } }, L.prev),
+        h("span", { class: "muted small" }, L.page + " " + (page + 1) + " / " + pages),
+        h("button", { class: "btn small", disabled: page + 1 >= pages, onclick: () => { page++; load(); } }, L.next)) : null);
+    }
+    let timer;
+    search.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { page = 0; load(); }, 250); });
+    fill(main, h("div", { class: "toolbar" }, search, seg), card(L.entries, null, list));
+    await load();
+  };
+
+  VIEWS.ledger = async () => {
+    const tb = await api("accounting_reports", { type: "trial_balance", fiscal_year: S.fy });
+    if (!tb.accounts.length) { fill(main, card(L.ledger, null, h("p", { class: "empty" }, L.none))); return; }
+    const chosen = S.sub.ledger && tb.accounts.some((a) => a.account_code === S.sub.ledger) ? S.sub.ledger : (tb.accounts.find((a) => a.account_code.startsWith("19")) || tb.accounts[0]).account_code;
+    const sel = h("select", { onchange: (e) => { location.hash = "ledger/" + e.target.value; } },
+      tb.accounts.map((a) => h("option", { value: a.account_code, selected: a.account_code === chosen }, a.account_code + " " + a.account_name)));
+    const gl = await api("accounting_reports", { type: "general_ledger", fiscal_year: S.fy, account_code: chosen });
+    const a = gl.accounts[0];
+    fill(main, h("div", { class: "toolbar" }, sel),
+      card(a.account_code + " " + a.account_name, gl.from_date + " – " + gl.to_date, h("div", { class: "table-wrap" }, h("table", null,
+        h("thead", null, h("tr", null, h("th", null, L.voucher), h("th", null, L.date), h("th", null, L.text),
+          h("th", { class: "num" }, L.debit), h("th", { class: "num" }, L.credit), h("th", { class: "num" }, L.balance))),
+        h("tbody", null,
+          h("tr", { class: "sub" }, h("td"), h("td"), h("td", null, L.opening), h("td"), h("td"), numTd(a.opening_cents)),
+          a.transactions.map((t) => h("tr", { class: "click", onclick: () => openEntry(t.entry_id) },
+            h("td", { class: "code" }, t.voucher), h("td", { class: "code" }, t.date), h("td", null, t.description),
+            h("td", { class: "num" }, t.debit_cents ? money(t.debit_cents) : ""), h("td", { class: "num" }, t.credit_cents ? money(t.credit_cents) : ""),
+            numTd(t.balance_cents))),
+          h("tr", { class: "sum" }, h("td"), h("td"), h("td", null, L.closing), numTd(a.debit_cents), numTd(a.credit_cents), numTd(a.closing_cents)))))));
+  };
+
+  VIEWS.reports = async () => {
+    const kind = S.sub.reports || "income";
+    const [from, to] = fyRange();
+    const seg = h("div", { class: "seg" }, [["income", L.income], ["balance", L.balanceSheet], ["trial", L.trial]].map(([k, label]) =>
+      h("button", { "aria-pressed": kind === k ? "true" : "false", onclick: () => { location.hash = "reports/" + k; } }, label)));
+    const fromIn = h("input", { type: "date", value: from, min: from, max: to });
+    const toIn = h("input", { type: "date", value: S.ctx.today < to && S.ctx.today > from ? S.ctx.today : to, min: from, max: to });
+    const body = h("div");
+    const bar = h("div", { class: "toolbar" }, seg, h("span", { class: "grow" }),
+      kind !== "balance" ? h("label", { class: "row small muted" }, L.from, fromIn) : null,
+      h("label", { class: "row small muted" }, kind === "balance" ? L.asOf : L.to, toIn));
+    async function load() {
+      if (kind === "income") {
+        const r = await api("accounting_reports", { type: "income_statement", from_date: fromIn.value, to_date: toIn.value });
+        const rows = [];
+        const total = (label, c) => rows.push(h("tr", { class: "total" }, h("td", { colspan: 2 }, label), numTd(c)));
+        r.sections.forEach((s) => {
+          if (!s.accounts.length && !s.amount_cents) return;
+          rows.push(h("tr", { class: "head" }, h("td", { colspan: 2 }, s.label), numTd(s.amount_cents)));
+          s.accounts.forEach((a) => rows.push(h("tr", { class: "click", onclick: () => { location.hash = "ledger/" + a.account_code; } },
+            h("td", { class: "code" }, a.account_code), h("td", null, a.account_name), numTd(a.amount_cents))));
+          if (s.key === "other_operating_costs") total(L.operating, r.operating_result_cents);
+          if (s.key === "financial") total(L.afterFin, r.result_after_financial_cents);
+          if (s.key === "appropriations") total(L.beforeTax, r.result_before_tax_cents);
+        });
+        total(L.net, r.net_result_cents);
+        fill(body, card(L.income, r.from_date + " – " + r.to_date, h("table", null, h("tbody", null, rows))));
+      } else if (kind === "balance") {
+        const r = await api("accounting_reports", { type: "balance_sheet", to_date: toIn.value });
+        const side = (key, label, total) => {
+          const rows = [];
+          r.sections.filter((s) => s.side === key && (s.accounts.length || s.amount_cents)).forEach((s) => {
+            rows.push(h("tr", { class: "head" }, h("td", { colspan: 2 }, s.label), h("td"), h("td"), numTd(s.amount_cents)));
+            s.accounts.forEach((a) => rows.push(h("tr", a.account_code ? { class: "click", onclick: () => { location.hash = "ledger/" + a.account_code; } } : null,
+              h("td", { class: "code" }, a.account_code || ""), h("td", null, a.account_name),
+              a.opening_cents !== undefined ? numTd(a.opening_cents) : h("td"), a.movement_cents !== undefined ? numTd(a.movement_cents) : h("td"), numTd(a.balance_cents))));
+          });
+          rows.push(h("tr", { class: "total" }, h("td", { colspan: 4 }, L.sum + " " + label.toLowerCase()), numTd(total)));
+          return card(label, null, h("div", { class: "table-wrap" }, h("table", null,
+            h("thead", null, h("tr", null, h("th"), h("th"), h("th", { class: "num" }, L.opening), h("th", { class: "num" }, L.movement), h("th", { class: "num" }, L.closing))),
+            h("tbody", null, rows))));
+        };
+        fill(body, h("div", { class: "note " + (r.balanced ? "good" : "bad") + " gap-below" },
+          r.balanced ? L.balanced : L.notBalanced + " " + money(r.difference_cents)),
+        h("div", { class: "grid" }, side("assets", L.assets, r.total_assets_cents), side("equity_liabilities", L.eqLiab, r.total_equity_liabilities_cents)));
+      } else {
+        const r = await api("accounting_reports", { type: "trial_balance", from_date: fromIn.value, to_date: toIn.value });
+        fill(body, card(L.trial, r.from_date + " – " + r.to_date, h("div", { class: "table-wrap" }, h("table", null,
+          h("thead", null, h("tr", null, h("th", null, L.code), h("th", null, L.name), h("th", { class: "num" }, L.opening),
+            h("th", { class: "num" }, L.debit), h("th", { class: "num" }, L.credit), h("th", { class: "num" }, L.closing))),
+          h("tbody", null, r.accounts.map((a) => h("tr", { class: "click", onclick: () => { location.hash = "ledger/" + a.account_code; } },
+            h("td", { class: "code" }, a.account_code), h("td", null, a.account_name), numTd(a.opening_cents), numTd(a.debit_cents),
+            numTd(a.credit_cents), numTd(a.closing_cents))),
+          h("tr", { class: "total" }, h("td", { colspan: 2 }, L.sum), numTd(r.totals_cents.opening), numTd(r.totals_cents.debit),
+            numTd(r.totals_cents.credit), numTd(r.totals_cents.closing)))))));
+      }
+    }
+    fromIn.addEventListener("change", load);
+    toIn.addEventListener("change", load);
+    fill(main, bar, body);
+    await load();
+  };
+
+  VIEWS.vat = async () => {
+    const ps = vatPeriods();
+    if (!ps.length) { fill(main, card(L.vat, null, h("p", { class: "empty" }, "vat_period = none"))); return; }
+    const today = S.ctx.today;
+    const done = ps.filter((p) => p.to < today);
+    let cur = ps.find((p) => p.from + "/" + p.to === S.sub.vat) || done[done.length - 1] || ps[0];
+    let showAll = false;
+    const sel = h("select", { onchange: (e) => { location.hash = "vat/" + e.target.value; } },
+      ps.map((p) => h("option", { value: p.from + "/" + p.to, selected: p === cur }, p.label)));
+    const allBtn = h("label", { class: "row small muted" }, h("input", { type: "checkbox", onchange: (e) => { showAll = e.target.checked; load(); } }), L.showAll);
+    const body = h("div");
+    async function load() {
+      const [r, cal] = await Promise.all([api("prepare_vat_return", { from: cur.from, to: cur.to }),
+        api("statutory_deadlines", { from: cur.to, days: 120 })]);
+      const dl = cal.deadlines.find((d) => d.kind === "vat_return" && d.period_to === cur.to);
+      const boxes = r.boxes.filter((b) => showAll || b.amount_cents || b.code === "49");
+      fill(body, 
+        h("div", { class: "grid kpis" },
+          h("div", { class: "card kpi" }, h("div", { class: "label" }, L.net49), h("div", { class: "value" }, short(r.net_to_pay_cents) + " kr"),
+            h("div", { class: "kpi-note" }, r.net_to_pay_cents >= 0 ? L.toPay : L.toGet)),
+          dl ? h("div", { class: "card kpi" }, h("div", { class: "label" }, dl.label), h("div", { class: "value" }, dl.due_date),
+            h("div", { class: "row kpi-note" }, chip(L[{ filed: "filed", overdue: "overdue", due_soon: "dueSoon", upcoming: "upcoming" }[dl.status]],
+              { filed: "good", overdue: "bad", due_soon: "draft" }[dl.status]),
+            dl.filing && dl.filing.reference ? h("span", null, dl.filing.reference) : null,
+            dl.status !== "filed" ? h("button", { class: "btn small", onclick: () => markFiled(dl, load) }, L.markFiled) : null)) : null),
+        r.coverage.unmapped_vat_accounts.length ? h("div", { class: "note bad section-gap" }, L.unmapped + " " +
+          r.coverage.unmapped_vat_accounts.map((a) => a.account_code + " " + a.account_name).join(", ")) : null,
+        r.drafts_in_period ? h("div", { class: "note warn section-gap" }, r.drafts_in_period + " " + L.drafts.toLowerCase()) : null,
+        h("div", { class: "section-gap" }, card("SKV 4700 · " + cur.label, r.period.from + " – " + r.period.to, h("table", null,
+          h("thead", null, h("tr", null, h("th", null, L.box), h("th", null, ""), h("th", { class: "num" }, L.amount))),
+          h("tbody", null, boxes.map((b) => h("tr", { class: b.code === "49" ? "total" : "" }, h("td", { class: "code" }, b.code), h("td", null, b.label),
+            h("td", { class: "num" }, short(b.amount_cents)))))))));
+    }
+    fill(main, h("div", { class: "toolbar" }, sel, allBtn), body);
+    await load();
+  };
+
+  VIEWS.periods = async () => {
+    const r = await api("list_accounting_periods", { fiscal_year: S.fy });
+    const lastClosed = [...r.months].reverse().find((m) => m.status === "closed");
+    const reload = () => { refreshCtx(); show(); };
+    async function closeFlow(m) {
+      const c = await api("month_close_checklist", { month: m.month });
+      drawer(h("h2", null, L.checklist), h("p", { class: "muted" }, monthName(m.month)),
+        c.checks.map((x) => h("div", { class: "check " + (x.ok ? "ok" : x.blocking ? "no" : "info") },
+          h("span", { class: "mark2" }, x.ok ? "✓" : x.blocking ? "✕" : "!"), h("div", null, h("div", null, x.check.replace(/_/g, " ")), h("div", { class: "small muted" }, x.detail)))),
+        h("div", { class: "note section-gap " + (c.ready ? "good" : "warn") }, c.ready ? L.ready : L.notReady + " " + c.blocking.join(", ")),
+        h("div", { class: "row section-gap" }, h("button", { class: "btn primary", disabled: !c.ready, onclick: async () => {
+          if (await act(() => api("close_accounting_period", { month: m.month }), L.closed)) { closeDrawer(); reload(); }
+        } }, L.closeMonth)));
+    }
+    fill(main, card(L.periods, r.date_from + " – " + r.date_to, h("table", null,
+      h("thead", null, h("tr", null, h("th", null, L.month), h("th", { class: "num" }, L.entries), h("th", { class: "num" }, L.onlyDrafts), h("th", null, L.status), h("th"))),
+      h("tbody", null, r.months.map((m) => h("tr", null, h("td", null, monthName(m.month)), h("td", { class: "num" }, m.entries),
+        h("td", { class: "num" }, m.drafts || ""),
+        h("td", null, chip(m.status === "closed" ? L.closed : L.open, m.status === "closed" ? "closed" : ""),
+          m.closed_by ? h("span", { class: "small muted" }, " " + who(m.closed_by) + " " + m.closed_at.slice(0, 10)) : null),
+        h("td", { class: "num" },
+          m.status === "open" && m.month + "-28" < S.ctx.today ? h("button", { class: "btn small", onclick: () => closeFlow(m) }, L.close) : null,
+          lastClosed && m.month === lastClosed.month ? h("button", { class: "btn small", onclick: async () => {
+            const reason = prompt(L.reopenPrompt);
+            if (reason && await act(() => api("reopen_accounting_period", { month: m.month, reason }), L.open)) reload();
+          } }, L.reopen) : null)))))));
+  };
+
+  VIEWS.accounts = async () => {
+    let all = false;
+    const search = h("input", { type: "search", placeholder: L.search, class: "grow" });
+    const list = h("div");
+    async function load() {
+      const r = await api("manage_chart_of_accounts", { action: "list", search: search.value || null, include_inactive: all, limit: 2000 });
+      fill(list, h("p", { class: "small muted" }, r.total + " " + L.accounts.toLowerCase()), h("div", { class: "table-wrap" }, h("table", null,
+        h("thead", null, h("tr", null, h("th", null, L.code), h("th", null, L.name), h("th", { class: "hide-sm" }, L.type), h("th"))),
+        h("tbody", null, r.accounts.map((a) => h("tr", null, h("td", { class: "code" }, a.account_code || a.code),
+          h("td", null, a.name, h("div", { class: "small muted" }, a.category)), h("td", { class: "hide-sm muted" }, a.type),
+          h("td", { class: "num" }, h("button", { class: "btn small", onclick: async () => {
+            if (await act(() => api("manage_chart_of_accounts", { action: a.active ? "deactivate" : "activate", account_code: a.code }), L.saved)) load();
+          } }, a.active ? L.deactivate : L.activate))))))));
+    }
+    let timer;
+    search.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(load, 250); });
+    fill(main, h("div", { class: "toolbar" }, search,
+      h("label", { class: "row small muted" }, h("input", { type: "checkbox", onchange: (e) => { all = e.target.checked; load(); } }), L.includeInactive)),
+    card(L.accounts, null, list));
+    await load();
+  };
+
+  function b64(buf) {
+    const bytes = new Uint8Array(buf);
+    let s = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+
+  VIEWS.settings = async () => {
+    const [st, hist, tpl] = await Promise.all([api("manage_book_settings", { action: "get" }), api("book_history", { limit: 30 }),
+      api("manage_accounting_template", { action: "list", limit: 200 })]);
+    const s = st.settings;
+    const field = (key, label, input) => h("label", null, h("span", null, label), input);
+    const inp = (key) => h("input", { type: "text", name: key, value: s[key] || "" });
+    const sel = (key, opts) => h("select", { name: key }, opts.map(([v, t]) => h("option", { value: v, selected: s[key] === v }, t)));
+    const form = h("form", { class: "settings", onsubmit: async (e) => {
+      e.preventDefault();
+      const data = { action: "set" };
+      new FormData(form).forEach((v, k) => { data[k] = v; });
+      if (await act(() => api("manage_book_settings", data), L.saved)) { await refreshCtx(); frame(); show(); }
+    } },
+    field("company_name", L.company, inp("company_name")), field("org_number", L.orgnr, inp("org_number")),
+    field("legal_form", L.legal, sel("legal_form", [["", "—"], ["AB", "Aktiebolag (AB)"], ["EF", "Enskild firma (EF)"], ["HB", "Handelsbolag (HB)"], ["KB", "Kommanditbolag (KB)"], ["EK", "Ekonomisk förening"], ["IF", "Ideell förening"]])),
+    field("vat_period", L.vatp, sel("vat_period", [["monthly", "månad / monthly"], ["quarterly", "kvartal / quarterly"], ["yearly", "år / yearly"], ["none", "—"]])),
+    field("fiscal_start_month", L.startMonth, sel("fiscal_start_month", MONTHS.map((m, i) => [String(i + 1), m]))),
+    field("time_zone", L.tz, inp("time_zone")),
+    field("agent_posting", L.agentPosting, sel("agent_posting", [["direct", L.direct], ["draft", L.asDraft]])),
+    h("button", { class: "btn primary", type: "submit" }, L.save));
+
+    const file = h("input", { type: "file", accept: ".se,.si,.sie,.txt" });
+    const plan = h("div", { class: "section-gap" });
+    file.addEventListener("change", async () => {
+      const f = file.files[0];
+      if (!f) return;
+      const content = b64(await f.arrayBuffer());
+      fill(plan, h("p", { class: "muted" }, "…"));
+      const p = await act(() => api("import_sie_file", { content_base64: content, file_name: f.name, dry_run: true }));
+      if (!p) { fill(plan, ); return; }
+      const v = p.verifications || {}, ob = p.opening_balances || {}, ac = p.accounts || {};
+      fill(plan, h("dl", { class: "facts" },
+        h("dt", null, L.company), h("dd", null, (p.company.name || "—") + (p.company.org_number ? " · " + p.company.org_number : "")),
+        h("dt", null, "Encoding"), h("dd", null, p.encoding),
+        h("dt", null, L.accounts), h("dd", null, "+" + (ac.to_add_count || 0)),
+        h("dt", null, L.opening), h("dd", null, ob.skipped ? ob.skipped : (ob.rows || 0) + (ob.balanced === false ? " ⚠︎" : "")),
+        h("dt", null, L.entries), h("dd", null, (v.to_import || 0) + (v.dates ? " (" + v.dates.first + " – " + v.dates.last + ")" : "") +
+          (v.skipped_already_in_book ? " · " + v.skipped_already_in_book + " redan i boken" : ""))),
+      h("div", { class: "row section-gap" }, h("button", { class: "btn primary", onclick: async () => {
+        const r = await act(() => api("import_sie_file", { content_base64: content, file_name: f.name, dry_run: false }));
+        if (r) { toast(L.saved); S.years = (await api("list_fiscal_years")).fiscal_years; await refreshCtx(); frame(); show(); }
+      } }, L.importNow)));
+    });
+
+    fill(main, h("div", { class: "grid two" },
+      card(L.settings, null, form),
+      h("div", { class: "grid" },
+        card(L.sieImport, null, h("p", { class: "small muted" }, L.sieImportHint), file, plan),
+        card(L.sieExport, null, h("p", { class: "small muted" }, L.sieExportHint),
+          h("div", { class: "row" }, S.years.filter((y) => y.entries).map((y) => h("a", { class: "btn small", href: "/export/sie?fiscal_year=" + y.fiscal_year }, L.download + " " + y.label)))))),
+    h("div", { class: "grid two section-gap" },
+      card(L.history, null, h("table", null, h("tbody", null, hist.history.map((x) => h("tr", null,
+        h("td", { class: "code small" }, x.at.replace("T", " ").slice(0, 16)), h("td", { class: "small" }, who(x.by)), h("td", { class: "small" }, x.action, x.entry_id ? " #" + x.entry_id : "")))))),
+      card(L.templates, tpl.templates.length + "", h("table", null, h("tbody", null, tpl.templates.slice(0, 40).map((t) => h("tr", null,
+        h("td", null, t.name, h("div", { class: "small muted" }, t.lines.map((l) => l.account_code + (l.debit_pct ? " D" + l.debit_pct : " K" + l.credit_pct)).join(" · "))),
+        h("td", { class: "num small muted" }, t.usage_count ? t.usage_count + " " + L.uses : ""))))))));
+  };
+
+  // --- start ---------------------------------------------------------------------------------------------
+  async function start() {
+    try {
+      await refreshCtx();
+      S.years = (await api("list_fiscal_years")).fiscal_years;
+      S.fy = S.ctx.fiscal_year.key;
+      frame();
+      window.addEventListener("hashchange", show);
+      await show();
+    } catch (e) {
+      fill(root, h("div", { class: "message" }, h("h1", null, L.error), h("p", null, e.message)));
+    }
+  }
+  start();
+})();

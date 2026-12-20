@@ -1,0 +1,2863 @@
+[
+ {
+  "name": "Försäljning tjänster 25% moms",
+  "description": "Fakturerad tjänsteförsäljning med 25% moms",
+  "category": "revenue",
+  "keywords": [
+   "faktura",
+   "försäljning",
+   "tjänst",
+   "konsult",
+   "arvode",
+   "invoice",
+   "sale",
+   "rådgivning"
+  ],
+  "lines": [
+   {
+    "account_code": "1510",
+    "account_name": "Kundfordringar",
+    "debit_pct": 125,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "3010",
+    "account_name": "Försäljning av tjänster",
+    "debit_pct": 0,
+    "credit_pct": 100
+   },
+   {
+    "account_code": "2610",
+    "account_name": "Utgående moms, 25 %",
+    "debit_pct": 0,
+    "credit_pct": 25
+   }
+  ]
+ },
+ {
+  "name": "Försäljning varor 25% moms",
+  "description": "Fakturerad varuförsäljning med 25% moms",
+  "category": "revenue",
+  "keywords": [
+   "vara",
+   "varor",
+   "produkt",
+   "gods",
+   "leverans",
+   "goods",
+   "product"
+  ],
+  "lines": [
+   {
+    "account_code": "1510",
+    "account_name": "Kundfordringar",
+    "debit_pct": 125,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "3001",
+    "account_name": "Försäljning inom Sverige, 25 % moms",
+    "debit_pct": 0,
+    "credit_pct": 100
+   },
+   {
+    "account_code": "2610",
+    "account_name": "Utgående moms, 25 %",
+    "debit_pct": 0,
+    "credit_pct": 25
+   }
+  ]
+ },
+ {
+  "name": "Försäljning 12% moms (livsmedel)",
+  "description": "Försäljning med reducerad moms 12%",
+  "category": "revenue",
+  "keywords": [
+   "livsmedel",
+   "mat",
+   "restaurang",
+   "catering",
+   "food",
+   "12%"
+  ],
+  "lines": [
+   {
+    "account_code": "1510",
+    "account_name": "Kundfordringar",
+    "debit_pct": 112,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "3010",
+    "account_name": "Försäljning av tjänster",
+    "debit_pct": 0,
+    "credit_pct": 100
+   },
+   {
+    "account_code": "2620",
+    "account_name": "Utgående moms, 12 %",
+    "debit_pct": 0,
+    "credit_pct": 12
+   }
+  ]
+ },
+ {
+  "name": "Försäljning 6% moms (böcker/kultur)",
+  "description": "Försäljning med reducerad moms 6%",
+  "category": "revenue",
+  "keywords": [
+   "bok",
+   "böcker",
+   "tidning",
+   "kultur",
+   "biljett",
+   "evenemang",
+   "6%"
+  ],
+  "lines": [
+   {
+    "account_code": "1510",
+    "account_name": "Kundfordringar",
+    "debit_pct": 106,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "3010",
+    "account_name": "Försäljning av tjänster",
+    "debit_pct": 0,
+    "credit_pct": 100
+   },
+   {
+    "account_code": "2630",
+    "account_name": "Utgående moms, 6 %",
+    "debit_pct": 0,
+    "credit_pct": 6
+   }
+  ]
+ },
+ {
+  "name": "Försäljning inom EU (omvänd moms)",
+  "description": "Tjänsteförsäljning till EU-företag, omvänd skattskyldighet",
+  "category": "revenue",
+  "keywords": [
+   "EU",
+   "export",
+   "omvänd",
+   "reverse charge",
+   "intra-community"
+  ],
+  "lines": [
+   {
+    "account_code": "1510",
+    "account_name": "Kundfordringar",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "3310",
+    "account_name": "Försäljning tjänster EU",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Försäljning utanför EU",
+  "description": "Export av varor eller tjänster utanför EU",
+  "category": "revenue",
+  "keywords": [
+   "export",
+   "utland",
+   "USA",
+   "UK",
+   "international",
+   "outside EU"
+  ],
+  "lines": [
+   {
+    "account_code": "1510",
+    "account_name": "Kundfordringar",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "3380",
+    "account_name": "Försäljning export",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Inbetalning kundfordran",
+  "description": "Kund betalar faktura — bankkonto ökar, kundfordran minskar",
+  "category": "payment",
+  "keywords": [
+   "betalning",
+   "inbetalning",
+   "betald",
+   "payment",
+   "received",
+   "paid",
+   "inkommen"
+  ],
+  "lines": [
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1510",
+    "account_name": "Kundfordringar",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Utbetalning leverantörsskuld",
+  "description": "Betalning av leverantörsfaktura",
+  "category": "payment",
+  "keywords": [
+   "utbetalning",
+   "betala leverantör",
+   "supplier payment",
+   "pay bill"
+  ],
+  "lines": [
+   {
+    "account_code": "2440",
+    "account_name": "Leverantörsskulder",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Leverantörsfaktura med 25% moms",
+  "description": "Inkommande faktura med avdragsgill moms",
+  "category": "expense",
+  "keywords": [
+   "leverantör",
+   "inköp",
+   "faktura",
+   "supplier",
+   "purchase",
+   "vendor"
+  ],
+  "lines": [
+   {
+    "account_code": "4010",
+    "account_name": "Inköp av material",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2440",
+    "account_name": "Leverantörsskulder",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Kontorsmaterial",
+  "description": "Inköp av kontorsmaterial och förbrukningsvaror",
+  "category": "expense",
+  "keywords": [
+   "kontorsmaterial",
+   "papper",
+   "pennor",
+   "kontorsförnödenheter",
+   "office supplies"
+  ],
+  "lines": [
+   {
+    "account_code": "6110",
+    "account_name": "Kontorsmateriel",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Telefon & internet",
+  "description": "Månadskostnad för telefoni och internet",
+  "category": "expense",
+  "keywords": [
+   "telefon",
+   "mobil",
+   "internet",
+   "bredband",
+   "tele2",
+   "telia",
+   "telecom"
+  ],
+  "lines": [
+   {
+    "account_code": "6210",
+    "account_name": "Telekommunikation",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Hyra kontor",
+  "description": "Månadshyra för kontor eller lokal",
+  "category": "expense",
+  "keywords": [
+   "hyra",
+   "kontor",
+   "lokal",
+   "rent",
+   "office",
+   "kontorshyra"
+  ],
+  "lines": [
+   {
+    "account_code": "5010",
+    "account_name": "Lokalhyra",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "El & energi",
+  "description": "El, värme och energi för kontor eller lokal, 25% moms",
+  "category": "expense",
+  "keywords": [
+   "el",
+   "elräkning",
+   "energi",
+   "värme",
+   "electricity",
+   "elbolag",
+   "elavtal"
+  ],
+  "lines": [
+   {
+    "account_code": "5020",
+    "account_name": "El för belysning",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Kontorsfika & frukt",
+  "description": "Fika, frukt och enklare förtäring till personalen på kontoret, 12% moms (livsmedel)",
+  "category": "expense",
+  "keywords": [
+   "fika",
+   "frukt",
+   "fruktkorg",
+   "kaffe",
+   "förtäring",
+   "personalfika",
+   "kontorsfika"
+  ],
+  "lines": [
+   {
+    "account_code": "7290",
+    "account_name": "Förändring av semesterlöneskuld",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 12,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 112
+   }
+  ]
+ },
+ {
+  "name": "IT-tjänster & hosting",
+  "description": "SaaS, hosting, domäner och IT-konsulter",
+  "category": "expense",
+  "keywords": [
+   "hosting",
+   "saas",
+   "domän",
+   "server",
+   "IT",
+   "software",
+   "subscription",
+   "licens"
+  ],
+  "lines": [
+   {
+    "account_code": "6540",
+    "account_name": "IT-tjänster",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Bankkostnader",
+  "description": "Bankavgifter, kortavgifter, transaktionsavgifter",
+  "category": "expense",
+  "keywords": [
+   "bank",
+   "avgift",
+   "stripe",
+   "kort",
+   "fee",
+   "transaction",
+   "kortavgift"
+  ],
+  "lines": [
+   {
+    "account_code": "6570",
+    "account_name": "Bankkostnader",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Resekostnader",
+  "description": "Tjänsteresa — transport, hotell, traktamente",
+  "category": "expense",
+  "keywords": [
+   "resa",
+   "flyg",
+   "tåg",
+   "hotell",
+   "traktamente",
+   "travel",
+   "trip",
+   "SJ",
+   "SAS"
+  ],
+  "lines": [
+   {
+    "account_code": "5810",
+    "account_name": "Biljetter",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Representation",
+  "description": "Kundmöte, lunch, representation (begränsad avdragsrätt)",
+  "category": "expense",
+  "keywords": [
+   "representation",
+   "lunch",
+   "middag",
+   "kundmöte",
+   "entertainment",
+   "fika"
+  ],
+  "lines": [
+   {
+    "account_code": "6071",
+    "account_name": "Representation, avdragsgill",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Bilkostnader (firmabil)",
+  "description": "Drivmedel, försäkring, skatt för firmabil",
+  "category": "expense",
+  "keywords": [
+   "bil",
+   "drivmedel",
+   "bensin",
+   "diesel",
+   "bilförsäkring",
+   "fordon",
+   "car",
+   "vehicle",
+   "fuel"
+  ],
+  "lines": [
+   {
+    "account_code": "5610",
+    "account_name": "Personbilskostnader",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Försäkringar (företag)",
+  "description": "Företagsförsäkring, ansvarsförsäkring",
+  "category": "expense",
+  "keywords": [
+   "försäkring",
+   "insurance",
+   "ansvarsförsäkring",
+   "företagsförsäkring"
+  ],
+  "lines": [
+   {
+    "account_code": "6310",
+    "account_name": "Företagsförsäkringar",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Reklamkostnader",
+  "description": "Annonsering, marknadsföring, Google Ads, sociala medier",
+  "category": "expense",
+  "keywords": [
+   "reklam",
+   "annons",
+   "marknadsföring",
+   "google ads",
+   "facebook",
+   "marketing",
+   "ad"
+  ],
+  "lines": [
+   {
+    "account_code": "5910",
+    "account_name": "Annonsering",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Juridiska tjänster",
+  "description": "Advokat, juridisk rådgivning, avtal",
+  "category": "expense",
+  "keywords": [
+   "advokat",
+   "juridik",
+   "avtal",
+   "legal",
+   "lawyer",
+   "juridisk"
+  ],
+  "lines": [
+   {
+    "account_code": "6550",
+    "account_name": "Konsultarvoden",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2440",
+    "account_name": "Leverantörsskulder",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Utbildning & facklitteratur",
+  "description": "Kurs, konferens, facklitteratur",
+  "category": "expense",
+  "keywords": [
+   "utbildning",
+   "kurs",
+   "konferens",
+   "facklitteratur",
+   "training",
+   "course",
+   "seminar"
+  ],
+  "lines": [
+   {
+    "account_code": "7310",
+    "account_name": "Kontanta extraersättningar",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Löneutbetalning",
+  "description": "Bruttolön med skatt och arbetsgivaravgifter",
+  "category": "payroll",
+  "keywords": [
+   "lön",
+   "salary",
+   "payroll",
+   "löner",
+   "anställd"
+  ],
+  "lines": [
+   {
+    "account_code": "7010",
+    "account_name": "Löner till kollektivanställda",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2710",
+    "account_name": "Personalskatt",
+    "debit_pct": 0,
+    "credit_pct": 30
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 70
+   },
+   {
+    "account_code": "7210",
+    "account_name": "Löner till tjänstemän",
+    "debit_pct": 31.42,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2730",
+    "account_name": "Lagstadgade sociala avgifter och särskild löneskatt",
+    "debit_pct": 0,
+    "credit_pct": 31.42
+   }
+  ]
+ },
+ {
+  "name": "Utbetalning personalskatt",
+  "description": "Inbetalning av personalskatt och arbetsgivaravgifter till Skatteverket",
+  "category": "tax",
+  "keywords": [
+   "skatteverket",
+   "personalskatt",
+   "arbetsgivaravgift",
+   "F-skatt",
+   "tax payment"
+  ],
+  "lines": [
+   {
+    "account_code": "2710",
+    "account_name": "Personalskatt",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2730",
+    "account_name": "Lagstadgade sociala avgifter och särskild löneskatt",
+    "debit_pct": 31.42,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 131.42
+   }
+  ]
+ },
+ {
+  "name": "Insättning till skattekonto",
+  "description": "Överföring från företagskontot till skattekontot hos Skatteverket (ingen moms)",
+  "category": "tax",
+  "keywords": [
+   "skattekonto",
+   "insättning",
+   "skatteverket",
+   "skatteinbetalning",
+   "tax account deposit"
+  ],
+  "lines": [
+   {
+    "account_code": "1630",
+    "account_name": "Avräkning för skatter och avgifter (skattekonto)",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Momsredovisning (betalning)",
+  "description": "Betalning av redovisad moms från företagskonto (moms redan avräknad till 2650)",
+  "category": "tax",
+  "keywords": [
+   "moms",
+   "momsredovisning",
+   "VAT",
+   "momsbetalning"
+  ],
+  "lines": [
+   {
+    "account_code": "2650",
+    "account_name": "Redovisningskonto för moms",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Preliminär F-skatt",
+  "description": "Inbetalning av preliminär F-skatt",
+  "category": "tax",
+  "keywords": [
+   "f-skatt",
+   "preliminärskatt",
+   "inkomstskatt",
+   "skatteinbetalning"
+  ],
+  "lines": [
+   {
+    "account_code": "1630",
+    "account_name": "Avräkning för skatter och avgifter (skattekonto)",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Inventarieinköp",
+  "description": "Inköp av inventarier/utrustning (> 1/2 prisbasbelopp)",
+  "category": "asset",
+  "keywords": [
+   "inventarie",
+   "utrustning",
+   "dator",
+   "möbel",
+   "maskin",
+   "equipment",
+   "furniture"
+  ],
+  "lines": [
+   {
+    "account_code": "1220",
+    "account_name": "Inventarier och verktyg",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2440",
+    "account_name": "Leverantörsskulder",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Avskrivning inventarier",
+  "description": "Månatlig/årlig avskrivning på inventarier",
+  "category": "adjustment",
+  "keywords": [
+   "avskrivning",
+   "depreciation",
+   "inventarier",
+   "värdeminskning"
+  ],
+  "lines": [
+   {
+    "account_code": "7510",
+    "account_name": "Arbetsgivaravgifter 31,42 %",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1229",
+    "account_name": "Ackumulerade avskrivningar på inventarier och verktyg",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Upplupna intäkter",
+  "description": "Periodisering av intäkter som tillhör perioden men ej fakturerats",
+  "category": "adjustment",
+  "keywords": [
+   "upplupen",
+   "periodisering",
+   "accrued",
+   "intjänad",
+   "accrual"
+  ],
+  "lines": [
+   {
+    "account_code": "1790",
+    "account_name": "Övriga förutbetalda kostnader och upplupna intäkter",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "3010",
+    "account_name": "Försäljning av tjänster",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Förutbetalda kostnader",
+  "description": "Kostnader betalda i förskott som tillhör kommande period",
+  "category": "adjustment",
+  "keywords": [
+   "förutbetald",
+   "förskott",
+   "prepaid",
+   "förskottsbetalning"
+  ],
+  "lines": [
+   {
+    "account_code": "1710",
+    "account_name": "Förutbetalda hyreskostnader",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Upplupna kostnader",
+  "description": "Kostnader som tillhör perioden men ej fakturerats",
+  "category": "adjustment",
+  "keywords": [
+   "upplupen kostnad",
+   "accrued expense",
+   "periodisering"
+  ],
+  "lines": [
+   {
+    "account_code": "6990",
+    "account_name": "Övriga externa kostnader",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2990",
+    "account_name": "Övriga upplupna kostnader och förutbetalda intäkter",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Ägarinsättning",
+  "description": "Ägaren sätter in privata medel i företaget",
+  "category": "adjustment",
+  "keywords": [
+   "insättning",
+   "ägartillskott",
+   "owner contribution",
+   "kapitaltillskott"
+  ],
+  "lines": [
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2010",
+    "account_name": "Eget kapital",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Kundförlust",
+  "description": "Avskrivning av osäker kundfordran",
+  "category": "adjustment",
+  "keywords": [
+   "kundförlust",
+   "bad debt",
+   "osäker fordran",
+   "avskrivning fordran",
+   "kredit"
+  ],
+  "lines": [
+   {
+    "account_code": "6350",
+    "account_name": "Förluster på kundfordringar",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1510",
+    "account_name": "Kundfordringar",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Kreditfaktura",
+  "description": "Korrigering av faktura — kreditering",
+  "category": "adjustment",
+  "keywords": [
+   "kredit",
+   "kreditfaktura",
+   "retur",
+   "credit note",
+   "korrigering",
+   "återbetalning"
+  ],
+  "lines": [
+   {
+    "account_code": "3010",
+    "account_name": "Försäljning av tjänster",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2610",
+    "account_name": "Utgående moms, 25 %",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1510",
+    "account_name": "Kundfordringar",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Arbetsgivaravgifter (avsättning)",
+  "description": "Månatlig avsättning av lagstadgade arbetsgivaravgifter (31,42% på bruttolön — bas = avgiftsbeloppet)",
+  "category": "payroll",
+  "keywords": [
+   "arbetsgivaravgift",
+   "sociala avgifter",
+   "agi",
+   "employer contribution"
+  ],
+  "lines": [
+   {
+    "account_code": "7210",
+    "account_name": "Löner till tjänstemän",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2731",
+    "account_name": "Avräkning lagstadgade sociala avgifter",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Betalning arbetsgivaravgifter",
+  "description": "Betalning av avsatta arbetsgivaravgifter via skattekonto",
+  "category": "payroll",
+  "keywords": [
+   "arbetsgivaravgift betalning",
+   "skattekonto",
+   "agi betalning"
+  ],
+  "lines": [
+   {
+    "account_code": "2731",
+    "account_name": "Avräkning lagstadgade sociala avgifter",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1630",
+    "account_name": "Avräkning för skatter och avgifter (skattekonto)",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Semesterlöneskuld (avsättning)",
+  "description": "Avsättning semesterlön inkl. sociala avgifter (bas = semesterlönebeloppet)",
+  "category": "payroll",
+  "keywords": [
+   "semester",
+   "semesterlön",
+   "semesterlöneskuld",
+   "vacation pay"
+  ],
+  "lines": [
+   {
+    "account_code": "7080",
+    "account_name": "Löner till kollektivanställda för ej arbetad tid",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "7210",
+    "account_name": "Löner till tjänstemän",
+    "debit_pct": 31.42,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2890",
+    "account_name": "Övriga kortfristiga skulder",
+    "debit_pct": 0,
+    "credit_pct": 100
+   },
+   {
+    "account_code": "2891",
+    "account_name": "Skulder under indrivning",
+    "debit_pct": 0,
+    "credit_pct": 31.42
+   }
+  ]
+ },
+ {
+  "name": "Tjänstepension (premie)",
+  "description": "Tjänstepensionspremie, faktura från försäkringsbolag (SLP 24,26% bokförs separat)",
+  "category": "payroll",
+  "keywords": [
+   "pension",
+   "tjänstepension",
+   "avtalspension",
+   "sppension",
+   "occupational pension"
+  ],
+  "lines": [
+   {
+    "account_code": "7220",
+    "account_name": "Löner till företagsledare",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2440",
+    "account_name": "Leverantörsskulder",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Friskvårdsbidrag",
+  "description": "Ersättning friskvårdsbidrag till anställd (skattefritt upp till gränsbelopp, ingen moms)",
+  "category": "payroll",
+  "keywords": [
+   "friskvård",
+   "friskvårdsbidrag",
+   "gym",
+   "wellness"
+  ],
+  "lines": [
+   {
+    "account_code": "7399",
+    "account_name": "Övriga personalkostnader",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Utlägg anställd (med moms)",
+  "description": "Ersättning för anställds utlägg med kvitto, 25% avdragsgill moms",
+  "category": "payroll",
+  "keywords": [
+   "utlägg",
+   "kvitto",
+   "ersättning utlägg",
+   "expense reimbursement"
+  ],
+  "lines": [
+   {
+    "account_code": "6900",
+    "account_name": "Övriga externa kostnader (gruppkonto)",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Personalfest",
+  "description": "Personalfest/aktivitet (förenklad — momsavdrag begränsat, bokförs utan moms)",
+  "category": "payroll",
+  "keywords": [
+   "personalfest",
+   "kickoff",
+   "julbord",
+   "aktivitet",
+   "staff party"
+  ],
+  "lines": [
+   {
+    "account_code": "7350",
+    "account_name": "Ersättningar för föreskrivna arbetskläder",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Styrelsearvode",
+  "description": "Styrelsearvode inkl. arbetsgivaravgifter (bas = arvodet)",
+  "category": "payroll",
+  "keywords": [
+   "styrelsearvode",
+   "styrelse",
+   "board fee"
+  ],
+  "lines": [
+   {
+    "account_code": "7082",
+    "account_name": "Semesterlöner till kollektivanställda",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "7210",
+    "account_name": "Löner till tjänstemän",
+    "debit_pct": 31.42,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2920",
+    "account_name": "Upplupna semesterlöner",
+    "debit_pct": 0,
+    "credit_pct": 100
+   },
+   {
+    "account_code": "2731",
+    "account_name": "Avräkning lagstadgade sociala avgifter",
+    "debit_pct": 0,
+    "credit_pct": 31.42
+   }
+  ]
+ },
+ {
+  "name": "Inköp varor inom EU (omvänd moms)",
+  "description": "Varuinköp från EU-land med VAT-nr — omvänd skattskyldighet 25%",
+  "category": "expense",
+  "keywords": [
+   "eu inköp",
+   "unionsinternt förvärv",
+   "omvänd moms",
+   "intra-eu purchase",
+   "reverse charge"
+  ],
+  "lines": [
+   {
+    "account_code": "4020",
+    "account_name": "Inköp varor inom EU",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2645",
+    "account_name": "Beräknad ingående moms på förvärv från utlandet",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2614",
+    "account_name": "Utgående moms omvänd skattskyldighet, 25 %",
+    "debit_pct": 0,
+    "credit_pct": 25
+   },
+   {
+    "account_code": "2440",
+    "account_name": "Leverantörsskulder",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Inköp tjänster inom EU (omvänd moms)",
+  "description": "Tjänsteinköp från EU — omvänd skattskyldighet 25%",
+  "category": "expense",
+  "keywords": [
+   "eu tjänst",
+   "konsult eu",
+   "omvänd skattskyldighet tjänst",
+   "reverse charge services"
+  ],
+  "lines": [
+   {
+    "account_code": "6550",
+    "account_name": "Konsultarvoden",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2645",
+    "account_name": "Beräknad ingående moms på förvärv från utlandet",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2614",
+    "account_name": "Utgående moms omvänd skattskyldighet, 25 %",
+    "debit_pct": 0,
+    "credit_pct": 25
+   },
+   {
+    "account_code": "2440",
+    "account_name": "Leverantörsskulder",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Molntjänst/SaaS utländsk leverantör (omvänd moms)",
+  "description": "Programvaruprenumeration från utländsk leverantör (AWS, OpenAI m.fl.) — omvänd moms",
+  "category": "expense",
+  "keywords": [
+   "saas",
+   "molntjänst",
+   "aws",
+   "openai",
+   "anthropic",
+   "azure",
+   "prenumeration",
+   "software subscription",
+   "cloud"
+  ],
+  "lines": [
+   {
+    "account_code": "5420",
+    "account_name": "Programvaror",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2645",
+    "account_name": "Beräknad ingående moms på förvärv från utlandet",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2614",
+    "account_name": "Utgående moms omvänd skattskyldighet, 25 %",
+    "debit_pct": 0,
+    "credit_pct": 25
+   },
+   {
+    "account_code": "2440",
+    "account_name": "Leverantörsskulder",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Annonsering Google/Meta (omvänd moms)",
+  "description": "Digital annonsering från EU-leverantör (Google Ads, Meta, LinkedIn) — omvänd moms",
+  "category": "expense",
+  "keywords": [
+   "google ads",
+   "meta",
+   "facebook",
+   "linkedin",
+   "instagram",
+   "annonser",
+   "digital marknadsföring",
+   "ads"
+  ],
+  "lines": [
+   {
+    "account_code": "5910",
+    "account_name": "Annonsering",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2645",
+    "account_name": "Beräknad ingående moms på förvärv från utlandet",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2614",
+    "account_name": "Utgående moms omvänd skattskyldighet, 25 %",
+    "debit_pct": 0,
+    "credit_pct": 25
+   },
+   {
+    "account_code": "2440",
+    "account_name": "Leverantörsskulder",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Import varor utanför EU",
+  "description": "Varuimport från tredjeland (importmoms bokförs separat från tullräkningen)",
+  "category": "expense",
+  "keywords": [
+   "import",
+   "tredjeland",
+   "tull",
+   "customs",
+   "import utanför eu"
+  ],
+  "lines": [
+   {
+    "account_code": "4000",
+    "account_name": "Inköp av varor från Sverige",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2440",
+    "account_name": "Leverantörsskulder",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Importmoms (tullräkning)",
+  "description": "Importmoms enligt räkning från Tullverket/speditör (bas = momsbeloppet)",
+  "category": "tax",
+  "keywords": [
+   "importmoms",
+   "tullverket",
+   "tullräkning",
+   "dhl",
+   "speditör",
+   "import vat"
+  ],
+  "lines": [
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2440",
+    "account_name": "Leverantörsskulder",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Hyresintäkt (momsfri)",
+  "description": "Uthyrning av lokal utan frivillig skattskyldighet",
+  "category": "revenue",
+  "keywords": [
+   "hyresintäkt",
+   "uthyrning",
+   "lokal",
+   "rent income"
+  ],
+  "lines": [
+   {
+    "account_code": "1510",
+    "account_name": "Kundfordringar",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "3040",
+    "account_name": "Hyresintäkter",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Provisionsintäkt 25% moms",
+  "description": "Fakturerad provision/förmedlingsarvode",
+  "category": "revenue",
+  "keywords": [
+   "provision",
+   "förmedling",
+   "kickback",
+   "commission"
+  ],
+  "lines": [
+   {
+    "account_code": "1510",
+    "account_name": "Kundfordringar",
+    "debit_pct": 125,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "3050",
+    "account_name": "Provisionsintäkter",
+    "debit_pct": 0,
+    "credit_pct": 100
+   },
+   {
+    "account_code": "2610",
+    "account_name": "Utgående moms, 25 %",
+    "debit_pct": 0,
+    "credit_pct": 25
+   }
+  ]
+ },
+ {
+  "name": "Dröjsmålsränta kund",
+  "description": "Fakturerad dröjsmålsränta till kund (momsfri)",
+  "category": "revenue",
+  "keywords": [
+   "dröjsmålsränta",
+   "påminnelseavgift",
+   "ränta kund",
+   "late fee"
+  ],
+  "lines": [
+   {
+    "account_code": "1510",
+    "account_name": "Kundfordringar",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "8310",
+    "account_name": "Ränteintäkter från omsättningstillgångar",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Dagskassa/Swish-försäljning 25%",
+  "description": "Kontant-/kort-/Swishförsäljning direkt till bank",
+  "category": "revenue",
+  "keywords": [
+   "swish",
+   "dagskassa",
+   "kortförsäljning",
+   "butiksförsäljning",
+   "zettle",
+   "izettle",
+   "kontant",
+   "pos"
+  ],
+  "lines": [
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 125,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "3001",
+    "account_name": "Försäljning inom Sverige, 25 % moms",
+    "debit_pct": 0,
+    "credit_pct": 100
+   },
+   {
+    "account_code": "2610",
+    "account_name": "Utgående moms, 25 %",
+    "debit_pct": 0,
+    "credit_pct": 25
+   }
+  ]
+ },
+ {
+  "name": "Erhållet bidrag/stöd",
+  "description": "Offentligt bidrag eller stöd (momsfritt)",
+  "category": "revenue",
+  "keywords": [
+   "bidrag",
+   "stöd",
+   "tillväxtverket",
+   "vinnova",
+   "almi",
+   "grant"
+  ],
+  "lines": [
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "3600",
+    "account_name": "Rörelsens sidointäkter (gruppkonto)",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Öresutjämning",
+  "description": "Avskrivning av öresdifferens vid betalning",
+  "category": "adjustment",
+  "keywords": [
+   "öresutjämning",
+   "öresavrundning",
+   "avrundning",
+   "rounding"
+  ],
+  "lines": [
+   {
+    "account_code": "3740",
+    "account_name": "Öres- och kronutjämning",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1510",
+    "account_name": "Kundfordringar",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Elkostnad",
+  "description": "Elräkning för lokal, 25% moms",
+  "category": "expense",
+  "keywords": [
+   "el",
+   "elräkning",
+   "elkostnad",
+   "vattenfall",
+   "eon",
+   "electricity"
+  ],
+  "lines": [
+   {
+    "account_code": "5020",
+    "account_name": "El för belysning",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2440",
+    "account_name": "Leverantörsskulder",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Lokalvård/städning",
+  "description": "Städtjänster för lokal, 25% moms",
+  "category": "expense",
+  "keywords": [
+   "städ",
+   "städning",
+   "lokalvård",
+   "cleaning"
+  ],
+  "lines": [
+   {
+    "account_code": "5090",
+    "account_name": "Övriga lokalkostnader",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2440",
+    "account_name": "Leverantörsskulder",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Reparation & underhåll",
+  "description": "Reparation och underhåll av lokal/utrustning, 25% moms",
+  "category": "expense",
+  "keywords": [
+   "reparation",
+   "underhåll",
+   "service",
+   "repair"
+  ],
+  "lines": [
+   {
+    "account_code": "5500",
+    "account_name": "Reparation och underhåll (gruppkonto)",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2440",
+    "account_name": "Leverantörsskulder",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Redovisningstjänster",
+  "description": "Bokföring/redovisningsbyrå, 25% moms",
+  "category": "expense",
+  "keywords": [
+   "redovisning",
+   "bokföring",
+   "redovisningsbyrå",
+   "löpande bokföring",
+   "accounting services"
+  ],
+  "lines": [
+   {
+    "account_code": "6530",
+    "account_name": "Redovisningstjänster",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2440",
+    "account_name": "Leverantörsskulder",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Revisionsarvode",
+  "description": "Arvode till revisor, 25% moms",
+  "category": "expense",
+  "keywords": [
+   "revision",
+   "revisor",
+   "revisionsarvode",
+   "audit"
+  ],
+  "lines": [
+   {
+    "account_code": "6420",
+    "account_name": "Ersättningar till revisor",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2440",
+    "account_name": "Leverantörsskulder",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Drivmedel företagsbil",
+  "description": "Drivmedel för företagets bil, 25% moms (fullt avdrag för lätt lastbil/tjänstebil i verksamheten)",
+  "category": "expense",
+  "keywords": [
+   "drivmedel",
+   "bensin",
+   "diesel",
+   "tanka",
+   "laddning",
+   "fuel"
+  ],
+  "lines": [
+   {
+    "account_code": "5610",
+    "account_name": "Personbilskostnader",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Leasing personbil (halv moms)",
+  "description": "Billeasing personbil — endast 50% av momsen avdragsgill",
+  "category": "expense",
+  "keywords": [
+   "leasing",
+   "billeasing",
+   "personbil leasing",
+   "car lease"
+  ],
+  "lines": [
+   {
+    "account_code": "5600",
+    "account_name": "Kostnader för transportmedel (gruppkonto)",
+    "debit_pct": 112.5,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 12.5,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2440",
+    "account_name": "Leverantörsskulder",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Parkering",
+  "description": "Parkeringsavgift i tjänsten, 25% moms",
+  "category": "expense",
+  "keywords": [
+   "parkering",
+   "p-avgift",
+   "parking"
+  ],
+  "lines": [
+   {
+    "account_code": "5600",
+    "account_name": "Kostnader för transportmedel (gruppkonto)",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Porto & frakt",
+  "description": "Porto, post och frakttjänster, 25% moms",
+  "category": "expense",
+  "keywords": [
+   "porto",
+   "frakt",
+   "postnord",
+   "frimärken",
+   "shipping",
+   "postage"
+  ],
+  "lines": [
+   {
+    "account_code": "6230",
+    "account_name": "Datakommunikation",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Programvarulicens (svensk leverantör)",
+  "description": "Programvara/licens från svensk leverantör, 25% moms",
+  "category": "expense",
+  "keywords": [
+   "programvara",
+   "licens",
+   "mjukvara",
+   "fortnox",
+   "visma",
+   "software license"
+  ],
+  "lines": [
+   {
+    "account_code": "5420",
+    "account_name": "Programvaror",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2440",
+    "account_name": "Leverantörsskulder",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Medlems-/serviceavgift förening",
+  "description": "Medlemsavgift branschorganisation (momsfri, ofta ej avdragsgill — serviceavgift kan ha moms)",
+  "category": "expense",
+  "keywords": [
+   "medlemsavgift",
+   "branschorganisation",
+   "förening",
+   "serviceavgift",
+   "membership"
+  ],
+  "lines": [
+   {
+    "account_code": "6980",
+    "account_name": "Föreningsavgifter",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2440",
+    "account_name": "Leverantörsskulder",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Underkonsult",
+  "description": "Inhyrd underkonsult, 25% moms",
+  "category": "expense",
+  "keywords": [
+   "underkonsult",
+   "konsult",
+   "inhyrd",
+   "frilans",
+   "subcontractor"
+  ],
+  "lines": [
+   {
+    "account_code": "4500",
+    "account_name": "Övriga momspliktiga inköp",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2440",
+    "account_name": "Leverantörsskulder",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Förbrukningsinventarier (direktavdrag)",
+  "description": "Inventarier under ett halvt prisbasbelopp — kostnadsförs direkt, 25% moms",
+  "category": "expense",
+  "keywords": [
+   "förbrukningsinventarier",
+   "mindre inköp",
+   "skärm",
+   "tangentbord",
+   "verktyg",
+   "small equipment",
+   "dockningsstation",
+   "kringutrustning",
+   "hårdvara",
+   "datortillbehör",
+   "it-produkter"
+  ],
+  "lines": [
+   {
+    "account_code": "5410",
+    "account_name": "Förbrukningsinventarier",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2440",
+    "account_name": "Leverantörsskulder",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Förbrukningsinventarier (kort/bank)",
+  "description": "Inköp av mindre utrustning betalt direkt från företagskonto/kort, 25% moms",
+  "category": "expense",
+  "keywords": [
+   "förbrukningsinventarier",
+   "mindre inköp",
+   "skärm",
+   "tangentbord",
+   "verktyg",
+   "dockningsstation",
+   "kringutrustning",
+   "hårdvara",
+   "datortillbehör",
+   "it-produkter",
+   "small equipment"
+  ],
+  "lines": [
+   {
+    "account_code": "5410",
+    "account_name": "Förbrukningsinventarier",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Amortering banklån",
+  "description": "Amortering på banklån (endast kapitaldelen)",
+  "category": "payment",
+  "keywords": [
+   "amortering",
+   "avbetalning lån",
+   "loan repayment"
+  ],
+  "lines": [
+   {
+    "account_code": "2310",
+    "account_name": "Obligations- och förlagslån",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Nytt banklån utbetalt",
+  "description": "Utbetalning av nytt banklån till företagskontot",
+  "category": "payment",
+  "keywords": [
+   "banklån",
+   "nytt lån",
+   "lån utbetalning",
+   "new loan",
+   "loan",
+   "kredit beviljad",
+   "låneutbetalning"
+  ],
+  "lines": [
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2310",
+    "account_name": "Obligations- och förlagslån",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Utdelning till aktieägare",
+  "description": "Utbetald beslutad vinstutdelning",
+  "category": "adjustment",
+  "keywords": [
+   "utdelning",
+   "aktieutdelning",
+   "dividend"
+  ],
+  "lines": [
+   {
+    "account_code": "2091",
+    "account_name": "Balanserad vinst eller förlust",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Valutakursvinst",
+  "description": "Realiserad kursvinst vid betalning i utländsk valuta",
+  "category": "revenue",
+  "keywords": [
+   "valutakursvinst",
+   "kursvinst",
+   "fx gain"
+  ],
+  "lines": [
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "8330",
+    "account_name": "Valutakursdifferenser på kortfristiga fordringar och placeringar",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Valutakursförlust",
+  "description": "Realiserad kursförlust vid betalning i utländsk valuta",
+  "category": "expense",
+  "keywords": [
+   "valutakursförlust",
+   "kursförlust",
+   "fx loss"
+  ],
+  "lines": [
+   {
+    "account_code": "8420",
+    "account_name": "Räntekostnader för kortfristiga skulder",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Dröjsmålsränta leverantör",
+  "description": "Betald dröjsmålsränta till leverantör",
+  "category": "expense",
+  "keywords": [
+   "dröjsmålsränta leverantör",
+   "förseningsränta",
+   "late payment interest"
+  ],
+  "lines": [
+   {
+    "account_code": "8422",
+    "account_name": "Dröjsmålsräntor för leverantörsskulder",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2440",
+    "account_name": "Leverantörsskulder",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Bolagsskatt (årets skatt)",
+  "description": "Beräknad skatt på årets resultat",
+  "category": "tax",
+  "keywords": [
+   "bolagsskatt",
+   "inkomstskatt",
+   "årets skatt",
+   "corporate tax"
+  ],
+  "lines": [
+   {
+    "account_code": "8910",
+    "account_name": "Skatt som belastar årets resultat",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1630",
+    "account_name": "Avräkning för skatter och avgifter (skattekonto)",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Periodiseringsfond (avsättning)",
+  "description": "Avsättning till periodiseringsfond (max 25% av skattemässigt resultat för AB)",
+  "category": "adjustment",
+  "keywords": [
+   "periodiseringsfond",
+   "avsättning",
+   "bokslutsdisposition",
+   "tax allocation reserve"
+  ],
+  "lines": [
+   {
+    "account_code": "8811",
+    "account_name": "Avsättning till periodiseringsfond",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2110",
+    "account_name": "Periodiseringsfonder",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Periodiseringsfond (återföring)",
+  "description": "Återföring av periodiseringsfond (senast år 6)",
+  "category": "adjustment",
+  "keywords": [
+   "periodiseringsfond återföring",
+   "återföring fond"
+  ],
+  "lines": [
+   {
+    "account_code": "2110",
+    "account_name": "Periodiseringsfonder",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "8819",
+    "account_name": "Återföring från periodiseringsfond",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Överavskrivningar",
+  "description": "Skattemässiga överavskrivningar utöver plan (30/20-regeln)",
+  "category": "adjustment",
+  "keywords": [
+   "överavskrivning",
+   "räkenskapsenlig avskrivning",
+   "30-regeln",
+   "excess depreciation"
+  ],
+  "lines": [
+   {
+    "account_code": "8830",
+    "account_name": "Lämnade koncernbidrag",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2150",
+    "account_name": "Ackumulerade överavskrivningar",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Varulager ökning",
+  "description": "Lagerökning vid inventering (bokslut)",
+  "category": "adjustment",
+  "keywords": [
+   "lager",
+   "varulager",
+   "inventering",
+   "lagerökning",
+   "inventory increase"
+  ],
+  "lines": [
+   {
+    "account_code": "1410",
+    "account_name": "Lager av råvaror",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "4990",
+    "account_name": "Förändring av lager",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Varulager minskning",
+  "description": "Lagerminskning vid inventering (bokslut)",
+  "category": "adjustment",
+  "keywords": [
+   "lagerminskning",
+   "varulager minskning",
+   "inventory decrease"
+  ],
+  "lines": [
+   {
+    "account_code": "4990",
+    "account_name": "Förändring av lager",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1410",
+    "account_name": "Lager av råvaror",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Avskrivning byggnad",
+  "description": "Planmässig avskrivning på byggnad",
+  "category": "adjustment",
+  "keywords": [
+   "avskrivning byggnad",
+   "byggnadsavskrivning",
+   "building depreciation"
+  ],
+  "lines": [
+   {
+    "account_code": "7810",
+    "account_name": "Avskrivningar på immateriella anläggningstillgångar",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1119",
+    "account_name": "Ackumulerade avskrivningar på byggnader",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Avskrivning fordon",
+  "description": "Planmässig avskrivning på fordon",
+  "category": "adjustment",
+  "keywords": [
+   "avskrivning bil",
+   "avskrivning fordon",
+   "vehicle depreciation"
+  ],
+  "lines": [
+   {
+    "account_code": "7832",
+    "account_name": "Avskrivningar på inventarier och verktyg",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1159",
+    "account_name": "Ackumulerade avskrivningar på markanläggningar",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Avskrivning immateriella tillgångar",
+  "description": "Planmässig avskrivning på immateriella tillgångar (goodwill, licenser, utveckling)",
+  "category": "adjustment",
+  "keywords": [
+   "avskrivning immateriell",
+   "goodwill avskrivning",
+   "intangible amortization"
+  ],
+  "lines": [
+   {
+    "account_code": "7830",
+    "account_name": "Avskrivningar på maskiner och inventarier",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1088",
+    "account_name": "Förskott för immateriella anläggningstillgångar",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Nyemission",
+  "description": "Nyemission — inbetalt aktiekapital",
+  "category": "adjustment",
+  "keywords": [
+   "nyemission",
+   "aktiekapital",
+   "emission",
+   "share issue"
+  ],
+  "lines": [
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2010",
+    "account_name": "Eget kapital",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Aktieägartillskott",
+  "description": "Erhållet aktieägartillskott (villkorat/ovillkorat — mot fritt eget kapital)",
+  "category": "adjustment",
+  "keywords": [
+   "aktieägartillskott",
+   "tillskott",
+   "shareholder contribution"
+  ],
+  "lines": [
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2091",
+    "account_name": "Balanserad vinst eller förlust",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Koncernbidrag (lämnat)",
+  "description": "Lämnat koncernbidrag till koncernföretag",
+  "category": "adjustment",
+  "keywords": [
+   "koncernbidrag",
+   "group contribution"
+  ],
+  "lines": [
+   {
+    "account_code": "8810",
+    "account_name": "Förändring av periodiseringsfond",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Kortbetalning försäljning 25% moms",
+  "description": "Försäljning betald med kort via inlösare (fordran kortinlösen)",
+  "category": "revenue",
+  "keywords": [
+   "kort",
+   "kortbetalning",
+   "kortinlösen",
+   "card",
+   "izettle",
+   "zettle",
+   "stripe payout"
+  ],
+  "lines": [
+   {
+    "account_code": "1580",
+    "account_name": "Fordringar för kontokort och kuponger",
+    "debit_pct": 125,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "3010",
+    "account_name": "Försäljning av tjänster",
+    "debit_pct": 0,
+    "credit_pct": 100
+   },
+   {
+    "account_code": "2610",
+    "account_name": "Utgående moms, 25 %",
+    "debit_pct": 0,
+    "credit_pct": 25
+   }
+  ]
+ },
+ {
+  "name": "Milersättning (skattefri)",
+  "description": "Skattefri bilersättning till anställd eller ägare",
+  "category": "payroll",
+  "keywords": [
+   "milersättning",
+   "bilersättning",
+   "körjournal",
+   "mileage",
+   "km-ersättning"
+  ],
+  "lines": [
+   {
+    "account_code": "7331",
+    "account_name": "Skattefria bilersättningar",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Traktamente (skattefritt)",
+  "description": "Skattefritt traktamente vid tjänsteresa i Sverige",
+  "category": "payroll",
+  "keywords": [
+   "traktamente",
+   "tjänsteresa",
+   "per diem",
+   "dagtraktamente"
+  ],
+  "lines": [
+   {
+    "account_code": "7321",
+    "account_name": "Skattefria traktamenten, Sverige",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Ränteintäkt",
+  "description": "Ränta på bankmedel eller fordringar",
+  "category": "revenue",
+  "keywords": [
+   "ränta",
+   "ränteintäkt",
+   "interest income",
+   "sparränta"
+  ],
+  "lines": [
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "8310",
+    "account_name": "Ränteintäkter från omsättningstillgångar",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Räntekostnad",
+  "description": "Ränta på lån eller krediter",
+  "category": "expense",
+  "keywords": [
+   "ränta",
+   "räntekostnad",
+   "interest",
+   "låneränta",
+   "kreditränta"
+  ],
+  "lines": [
+   {
+    "account_code": "8410",
+    "account_name": "Räntekostnader för långfristiga skulder",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Eget uttag (enskild firma)",
+  "description": "Ägarens uttag ur enskild firma",
+  "category": "adjustment",
+  "keywords": [
+   "eget uttag",
+   "privatuttag",
+   "owner withdrawal",
+   "egna uttag"
+  ],
+  "lines": [
+   {
+    "account_code": "2013",
+    "account_name": "Övriga egna uttag",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Egen insättning (enskild firma)",
+  "description": "Ägarens insättning i enskild firma",
+  "category": "adjustment",
+  "keywords": [
+   "egen insättning",
+   "privat insättning",
+   "owner deposit",
+   "kapitaltillskott ef"
+  ],
+  "lines": [
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2018",
+    "account_name": "Övriga egna insättningar",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Beslutad aktieutdelning",
+  "description": "Bolagsstämmans beslutade utdelning (skuldförs)",
+  "category": "adjustment",
+  "keywords": [
+   "utdelning",
+   "aktieutdelning",
+   "dividend",
+   "vinstutdelning beslut"
+  ],
+  "lines": [
+   {
+    "account_code": "2091",
+    "account_name": "Balanserad vinst eller förlust",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2898",
+    "account_name": "Outtagen vinstutdelning",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Utbetalning aktieutdelning",
+  "description": "Utbetalning av beslutad utdelning till aktieägare",
+  "category": "payment",
+  "keywords": [
+   "utdelning utbetalning",
+   "dividend payment",
+   "utbetald utdelning"
+  ],
+  "lines": [
+   {
+    "account_code": "2898",
+    "account_name": "Outtagen vinstutdelning",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Resultatdisposition (vinst)",
+  "description": "Årets resultat förs till balanserad vinst vid bokslut",
+  "category": "adjustment",
+  "keywords": [
+   "resultatdisposition",
+   "årets resultat",
+   "bokslutsdisposition",
+   "vinstdisposition"
+  ],
+  "lines": [
+   {
+    "account_code": "8999",
+    "account_name": "Årets resultat",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2091",
+    "account_name": "Balanserad vinst eller förlust",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ }
+]

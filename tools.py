@@ -1,0 +1,536 @@
+"""The MCP tools: one function per tool, (book, args, caller) → dict. The names follow FlowWink's
+accounting skills, so what an agent learned there works here."""
+import json
+
+import reports
+import sie
+import vat_se
+from ledger import SETTINGS, TEMPLATE_CATEGORIES, TYPES, Refused, day, month_of
+
+PERSON = "person"
+
+RULES = ("Double-entry bookkeeping, amounts as integer öre/cents (125,50 kr = 12550). A posted verification is final: "
+         "correct it with manage_journal_entry action=void (a mirror entry in an open month), never by editing. "
+         "Attach the underlag to every verification (the receipt, invoice or statement you booked from): a link, or "
+         "a reference like scan:412 when it lies in AgentScan. Months close in order; a closed month is corrected in the "
+         "current one. Prefer a template (manage_accounting_template action=list search=...) over inventing accounts. "
+         "Opening balances are set once, for the first year the book carries; every later year's is derived (UB becomes IB).")
+
+
+def need(args, *keys):
+    missing = [k for k in keys if args.get(k) in (None, "", [])]
+    if missing:
+        raise Refused("MISSING", f"{', '.join(missing)} {'is' if len(missing) == 1 else 'are'} required here.")
+
+
+def month_arg(book, args):
+    """'YYYY-MM' from month='YYYY-MM', or year (the fiscal year key) + month 1-12."""
+    m = args.get("month", args.get("p_month"))
+    y = args.get("year", args.get("p_year", args.get("fiscal_year")))
+    if isinstance(m, str) and "-" in m:
+        return month_of(m)
+    if m in (None, ""):
+        raise Refused("MISSING", "month is required: 'YYYY-MM', or year (fiscal year) with month 1-12.")
+    try:
+        mi = int(m)
+    except (TypeError, ValueError):
+        raise Refused("BAD_MONTH", "month is 'YYYY-MM' or 1-12.") from None
+    if not 1 <= mi <= 12:
+        raise Refused("BAD_MONTH", "month is 1-12.")
+    if y in (None, ""):
+        raise Refused("MISSING", "With month as a number, give year too (the fiscal year key), or pass month='YYYY-MM'.")
+    frm, to = book.fy_range(int(y))
+    for cand in book.months(frm, to):
+        if int(cand[5:]) == mi:
+            return cand
+    raise Refused("BAD_MONTH", f"Month {mi} is not in the fiscal year {y} ({frm} – {to}).")
+
+
+def posting_policy(book, caller):
+    return caller != PERSON and book.setting("agent_posting") == "draft"
+
+
+# --- tools ------------------------------------------------------------------------------------------
+
+def t_context(book, a, caller):
+    today = book.today()
+    fy = book.fy_of(today)
+    frm, to = book.fy_range(fy)
+    closed = sorted(r[0] for r in book.q("SELECT month FROM periods"))
+    s = book.settings()
+    cal = vat_se.deadlines(book, days=60)
+    out = {
+        "book": book.slug, "company": s["company_name"] or None, "org_number": s["org_number"] or None,
+        "legal_form": s["legal_form"] or None, "today": today, "time_zone": s["time_zone"], "currency": s["currency"],
+        "fiscal_year": {"key": fy, "from": frm, "to": to}, "fiscal_start_month": int(s["fiscal_start_month"]),
+        "this_month": {"month": today[:7], "status": "closed" if today[:7] in closed else "open"},
+        "last_closed_month": closed[-1] if closed else None,
+        "vat_period": s["vat_period"], "bridge_year": s["bridge_year"],
+        "agent_posting": s["agent_posting"] + (" (what an agent books is a draft until a person posts it on the book page)"
+                                                if s["agent_posting"] == "draft" else " (agents post directly)"),
+        "drafts_waiting": book.q1("SELECT COUNT(*) FROM entries WHERE status='draft'")[0],
+        "counts": book.counts(),
+        "next_deadlines": [d for d in cal["deadlines"] if d["status"] != "filed"][:4],
+        "rules": RULES, "you_are": caller,
+    }
+    if not book.books_start():
+        out["setup"] = ("This book is new: set company_name, org_number, legal_form, vat_period and fiscal_start_month "
+                        "(manage_book_settings), then the first year's opening balances (manage_opening_balances) or "
+                        "import the previous system's SIE file (read_sie_file, then import_sie_file).")
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def t_settings(book, a, caller):
+    action = a.get("action") or "get"
+    if action == "get":
+        return {"settings": book.settings(), "what": {k: v[2] for k, v in SETTINGS.items()}}
+    if action == "set":
+        changes = {k: a[k] for k in SETTINGS if k in a}
+        if not changes:
+            raise Refused("MISSING", "Give one or more settings to change: " + ", ".join(SETTINGS) + ".")
+        if "agent_posting" in changes and caller != PERSON and changes["agent_posting"] != book.setting("agent_posting"):
+            raise Refused("PERSON_ONLY", "Whether agents post directly is the person's decision, on the book page.")
+        return {"changed": book.set_settings(changes, caller), "settings": book.settings()}
+    raise Refused("BAD_ACTION", "action is get or set.")
+
+
+def t_chart(book, a, caller):
+    action = a.get("action") or "list"
+    if action == "list":
+        total, rows = book.accounts(a.get("search"), a.get("account_type"), bool(a.get("include_inactive")),
+                                    max(1, min(int(a.get("limit") or 300), 2000)), int(a.get("offset") or 0))
+        return {"total": total, "accounts": rows,
+                **({"note": "Only active accounts are listed; the whole BAS 2024 chart is there "
+                            "(include_inactive=true). Posting to an inactive account activates it."} if not a.get("include_inactive") else {})}
+    if action == "add":
+        need(a, "account_code", "account_name", "account_type")
+        return book.add_account(a["account_code"], a["account_name"], a["account_type"], a.get("account_category"),
+                                a.get("normal_balance"), caller)
+    if action == "update":
+        need(a, "account_code")
+        return book.update_account(a["account_code"], caller, name=a.get("account_name"),
+                                   category=a.get("account_category"), active=a.get("active"))
+    if action in ("deactivate", "activate"):
+        need(a, "account_code")
+        return book.update_account(a["account_code"], caller, active=action == "activate")
+    raise Refused("BAD_ACTION", "action is list, add, update, activate or deactivate.")
+
+
+def entry_id_arg(book, a):
+    if a.get("entry_id") not in (None, ""):
+        try:
+            return int(a["entry_id"])
+        except (TypeError, ValueError):
+            return book.find_voucher(a["entry_id"], a.get("fiscal_year"))
+    if a.get("voucher"):
+        return book.find_voucher(a["voucher"], a.get("fiscal_year"))
+    raise Refused("MISSING", "entry_id (or voucher like A12, with fiscal_year) is required.")
+
+
+def t_entry(book, a, caller):
+    action = a.get("action")
+    if action == "create":
+        need(a, "description")
+        held = posting_policy(book, caller)
+        post = a.get("post", True) not in (False, "false", 0) and not held
+        out = book.create_entry(caller, a["description"], a.get("entry_date"), a.get("lines"), a.get("template_id"),
+                                a.get("amount_cents"), a.get("reference"), a.get("series"), a.get("documents"), post,
+                                origin=PERSON if caller == PERSON else "agent")
+        if held:
+            out["waiting_for"] = "a person to post it on the book page (this book holds agents' bookings as drafts)"
+        if not out["documents"]:
+            out["reminder"] = ("No document attached: add the underlag with manage_journal_entry_document action=attach "
+                               "(a url, or ref scan:<id> for AgentScan).")
+        return out
+    if action == "list":
+        total, rows = book.entries(a.get("date_from"), a.get("date_to"), a.get("fiscal_year"), a.get("status"),
+                                   a.get("account_code"), a.get("search"), a.get("origin"), bool(a.get("without_documents")),
+                                   a.get("limit") or 50, a.get("offset") or 0, bool(a.get("newest_first")))
+        return {"total": total, "entries": rows, "lines_are": "[account_code, debit_cents, credit_cents]"}
+    if action == "get":
+        return book.entry_out(entry_id_arg(book, a), with_history=True)
+    if action == "void":
+        held = posting_policy(book, caller)
+        out = book.void_entry(entry_id_arg(book, a), caller, a.get("entry_date"), a.get("reason"), post=not held)
+        out["note"] = ("The original stays posted; this mirror entry cancels it. A period already declared stays as "
+                       "declared and the correction lands where this entry is dated. Book the right entry next.")
+        if held:
+            out["waiting_for"] = "a person to post the correction on the book page"
+        return out
+    if action == "delete":
+        return book.delete_draft(entry_id_arg(book, a), caller, a.get("reason"))
+    raise Refused("BAD_ACTION", "action is create, list, get, void or delete.")
+
+
+def t_post(book, a, caller):
+    if posting_policy(book, caller):
+        raise Refused("PERSON_POSTS", "This book holds agents' bookings as drafts: a person posts them on the book page.")
+    return book.post_entry(entry_id_arg(book, a), caller)
+
+
+def t_documents(book, a, caller):
+    action = a.get("action") or "list"
+    if action == "list":
+        e = book.entry_out(entry_id_arg(book, a))
+        return {"entry_id": e["id"], "voucher": e["voucher"], "documents": e["documents"],
+                **({"documents_removed": e["documents_removed"]} if "documents_removed" in e else {})}
+    if action == "attach":
+        return book.attach(entry_id_arg(book, a), a.get("documents") or ([{k: a.get(k) for k in ("label", "url", "ref", "sha256")}]
+                                                                         if a.get("label") else []), caller)
+    if action == "remove":
+        need(a, "attachment_id")
+        return book.detach(int(a["attachment_id"]), a.get("reason"), caller)
+    raise Refused("BAD_ACTION", "action is list, attach or remove.")
+
+
+def t_templates(book, a, caller):
+    action = a.get("action") or "list"
+    if action == "list":
+        rows = book.templates(a.get("search"), a.get("category"), bool(a.get("include_inactive")), a.get("limit") or 50)
+        return {"templates": rows, "how": "Book one with manage_journal_entry {action:'create', template_id, amount_cents: "
+                                          "<NET amount>, description}. Lines are percent of the net amount."}
+    if action == "create":
+        need(a, "template_name", "template_lines")
+        return book.save_template(caller, None, a["template_name"], a["template_lines"], a.get("description"),
+                                  a.get("category"), a.get("keywords"))
+    if action in ("update", "deactivate", "activate"):
+        need(a, "id")
+        active = {"deactivate": False, "activate": True}.get(action)
+        return book.save_template(caller, a["id"], a.get("template_name"), a.get("template_lines"), a.get("description"),
+                                  a.get("category"), a.get("keywords"), active)
+    raise Refused("BAD_ACTION", "action is list, create, update, activate or deactivate.")
+
+
+def t_suggest(book, a, caller):
+    return {"suggestions": book.suggest_templates(a.get("min_occurrences") or 3, a.get("since_date") and day(a["since_date"]))}
+
+
+def t_reports(book, a, caller):
+    kind = a.get("type")
+    args = {"from_date": a.get("from_date"), "to_date": a.get("to_date"), "fiscal_year": a.get("fiscal_year")}
+    if kind == "balance_sheet":
+        return reports.balance_sheet(book, a.get("to_date"), a.get("fiscal_year"))
+    if kind == "income_statement":
+        return reports.income_statement(book, **args)
+    if kind == "trial_balance":
+        return reports.trial_balance(book, **args)
+    if kind == "general_ledger":
+        return reports.general_ledger(book, a.get("account_code"), **args, limit=a.get("limit") or 500)
+    raise Refused("BAD_TYPE", "type is balance_sheet, income_statement, trial_balance or general_ledger.")
+
+
+def t_opening(book, a, caller):
+    action = a.get("action") or "list"
+    if action == "list":
+        return book.opening_report(a.get("fiscal_year"))
+    if action == "set":
+        need(a, "fiscal_year")
+        rows = a.get("balances") or ([{k: a.get(k) for k in ("account_code", "amount_cents", "balance_type")}] if a.get("account_code") else [])
+        if not rows:
+            raise Refused("MISSING", "Give balances: [{account_code, amount_cents, balance_type}] (or one account_code with amount_cents).")
+        return book.set_opening(a["fiscal_year"], rows, caller)
+    if action == "delete":
+        need(a, "account_code")
+        return book.delete_opening(a["account_code"], caller)
+    raise Refused("BAD_ACTION", "action is list, set or delete.")
+
+
+def t_years(book, a, caller):
+    return {"fiscal_years": book.fiscal_years(), "key": "A fiscal year is named by the calendar year it ends in."}
+
+
+def t_fiscal_year(book, a, caller):
+    action = a.get("action") or "list"
+    if action == "list":
+        return {"explicit": [dict(r) for r in book.q("SELECT * FROM fiscal_years ORDER BY key")],
+                "start_month": book.start_month(),
+                "note": "Years without a row follow the start month."}
+    if action == "set":
+        need(a, "date_from", "date_to")
+        return book.set_fiscal_year(a["date_from"], a["date_to"], a.get("label"), a.get("notes"), caller)
+    if action == "delete":
+        need(a, "key")
+        return book.delete_fiscal_year(int(a["key"]), caller)
+    raise Refused("BAD_ACTION", "action is list, set or delete.")
+
+
+def t_periods(book, a, caller):
+    return book.periods(a.get("fiscal_year") or a.get("year"))
+
+
+def t_month_checklist(book, a, caller):
+    return reports.month_close_checklist(book, month_arg(book, a))
+
+
+def t_close(book, a, caller):
+    m = month_arg(book, a)
+    out = book.close_month(m, caller, a.get("notes"))
+    out["note"] = "Nothing can be booked in the month now. A correction is dated in an open month; a person can reopen on the book page."
+    return out
+
+
+def t_reopen(book, a, caller):
+    if caller != PERSON:
+        raise Refused("PERSON_ONLY", "Reopening a month is a person's act, on the book page. A correction is booked in "
+                      "an open month instead.")
+    need(a, "reason")
+    return book.reopen_month(month_arg(book, a), caller, a["reason"])
+
+
+def t_gaps(book, a, caller):
+    gaps = book.voucher_gaps(a.get("fiscal_year") or a.get("p_year"), a.get("series") or a.get("p_series"))
+    return {"gaps": gaps, "note": "AgentBook numbers at posting and never deletes a posted verification, so a gap comes "
+                                  "from imported history." if gaps else "No gaps."}
+
+
+def t_vat(book, a, caller):
+    frm, to = vat_se.period(a, book)
+    return vat_se.vat_return(book, frm, to)
+
+
+def t_tax_boxes(book, a, caller):
+    action = a.get("action") or "list"
+    if action == "list":
+        names = {r[0]: r[1] for r in book.q("SELECT code, name FROM accounts")}
+        m = vat_se.box_map(book)
+        return {"boxes": [{"box": b["code"], "label": b["label"],
+                           **({"accounts": [{"account_code": c, "account_name": names.get(c, "")} for c in sorted(m.get(b["code"], ()))]}
+                              if "accounts" in b else {"computed": True})} for b in vat_se.BOXES]}
+    need(a, "account_code", "box_code")
+    box = str(a["box_code"]).zfill(2)
+    if box not in vat_se.MAPPABLE:
+        raise Refused("BAD_BOX", f"Accounts can point at boxes {', '.join(vat_se.MAPPABLE)}; the others are computed.")
+    acc = book.need_account(a["account_code"])
+    with book.tx() as db:
+        if action == "add":
+            db.execute("INSERT OR IGNORE INTO tax_boxes(box, account_code) VALUES (?,?)", (box, acc["code"]))
+        elif action == "remove":
+            db.execute("DELETE FROM tax_boxes WHERE box=? AND account_code=?", (box, acc["code"]))
+        else:
+            raise Refused("BAD_ACTION", "action is list, add or remove.")
+        book.note(db, caller, f"tax_box_{action}", box=box, account=acc["code"])
+    return {"box": box, "account_code": acc["code"], "account_name": acc["name"], "done": action}
+
+
+def t_deadlines(book, a, caller):
+    return vat_se.deadlines(book, a.get("from") or a.get("p_from"), a.get("days") or a.get("p_days") or 90,
+                            a.get("today") or a.get("p_today"))
+
+
+def t_filing(book, a, caller):
+    action = a.get("action") or "list"
+    if action == "list":
+        return {"filings": book.filings(a.get("from"), a.get("to"))}
+    if action == "record":
+        need(a, "kind", "period_to")
+        return book.record_filing(caller, a["kind"], a["period_to"], a.get("period_from"), a.get("due_date"),
+                                  a.get("filed_at"), a.get("reference"), a.get("amount_cents"), a.get("notes"))
+    if action == "delete":
+        need(a, "filing_id")
+        return book.delete_filing(int(a["filing_id"]), caller)
+    raise Refused("BAD_ACTION", "action is list, record or delete.")
+
+
+def t_check(book, a, caller):
+    return reports.check_books(book, a.get("as_of") or a.get("p_as_of"))
+
+
+def t_read_sie(book, a, caller):
+    need(a, "content_base64")
+    return sie.observe(sie.from_b64(a["content_base64"]), a.get("file_name"), a.get("include") or ())
+
+
+def t_import_sie(book, a, caller):
+    need(a, "content_base64")
+    dry = a.get("dry_run", True) not in (False, "false", 0)
+    return sie.import_file(book, sie.from_b64(a["content_base64"]), a.get("sections"), caller, dry_run=dry)
+
+
+def t_history(book, a, caller):
+    return {"history": book.history(a.get("limit") or 50, a.get("entry_id"))}
+
+
+# export_accounting is defined in server.py: it hands out a signed link.
+
+S = {"type": "string"}
+I = {"type": "integer"}
+B = {"type": "boolean"}
+DATE = {"type": "string", "description": "YYYY-MM-DD"}
+FY = {"type": "integer", "description": "Fiscal year key: the calendar year it ends in (2026 for 2025/26)"}
+MONTH = {"type": ["string", "integer"], "description": "'YYYY-MM' (or 1-12 together with year)"}
+LINES = {"type": "array", "description": "Double-entry lines; Σ debit = Σ credit, integer öre. Each line has debit_cents OR credit_cents.",
+         "items": {"type": "object", "properties": {"account_code": S, "debit_cents": I, "credit_cents": I,
+                                                    "description": {"type": "string", "description": "Optional line text"}},
+                   "required": ["account_code"]}}
+DOCS = {"type": "array", "description": "The underlag: [{label, url or ref, sha256?}]. ref is e.g. 'scan:412' for AgentScan document 412.",
+        "items": {"type": "object", "properties": {"label": S, "url": S, "ref": S, "sha256": S}, "required": ["label"]}}
+
+
+def schema(props, required=()):
+    return {"type": "object", "properties": props, **({"required": list(required)} if required else {})}
+
+
+# (name, fn, read_only, description, input schema)
+TOOLS = [
+    ("agent_context", t_context, True,
+     "Start here: the company, today in the business's time zone, the current fiscal year and month and whether it is "
+     "closed, whether your bookings post directly or wait for a person, drafts waiting, the next filing deadlines and "
+     "the rules of this ledger. Takes no arguments.", schema({})),
+    ("check_books", t_check, True,
+     "What needs attention in the books, most urgent first: filings overdue or due soon, unbalanced opening balances, "
+     "drafts not posted, months left open, verifications without a document, VAT accounts outside the return, voucher "
+     "gaps, a year whose result was never closed to equity. Each finding carries fix: {tool, args}. ok=true means "
+     "nothing needs attention. Use when starting a session or before a month-end close.",
+     schema({"as_of": DATE})),
+    ("manage_book_settings", t_settings, False,
+     "Read or change the company's settings: company_name, org_number, legal_form (AB, EF, HB, KB, EK, IF), vat_period "
+     "(monthly, quarterly, yearly, none), fiscal_start_month (1-12; fixed once there are verifications), currency, "
+     "time_zone. agent_posting (direct | draft) is the person's to change. Ask the person for facts you do not know; "
+     "never guess a legal form or a VAT period.",
+     schema({"action": {"type": "string", "enum": ["get", "set"]}, **{k: S for k in SETTINGS}})),
+    ("manage_chart_of_accounts", t_chart, False,
+     "List, search, add, rename, activate or deactivate accounts. The book holds the whole BAS 2024 chart (1262 accounts); "
+     "about 460 common ones are active and listed by default. Search by number prefix ('65') or by words ('hyra'). "
+     "add is not an upsert: a code already taken is refused with its name, because the same number meaning two things "
+     "is two different sets of books. Posting to an inactive account activates it.",
+     schema({"action": {"type": "string", "enum": ["list", "add", "update", "activate", "deactivate"]}, "search": S,
+             "account_type": {"type": "string", "enum": list(TYPES)}, "include_inactive": B, "account_code": S,
+             "account_name": S, "account_category": S, "normal_balance": {"type": "string", "enum": ["debit", "credit"]},
+             "active": B, "limit": I, "offset": I}, ["action"])),
+    ("manage_journal_entry", t_entry, False,
+     "Create, list, read, void (correct) or delete (drafts only) verifications. create: description + entry_date + "
+     "either lines [{account_code, debit_cents|credit_cents}] or template_id + amount_cents (the NET amount; a 25% VAT "
+     "sale of 1000 kr books 1510 1250 / 3010 1000 / 2610 250). Attach the underlag in documents. post=false keeps it a "
+     "draft. void does NOT erase: it books a mirror entry (dated today or entry_date) that cancels the original, which "
+     "stays posted; a period already declared stays as declared. Reversing twice is refused. list filters by dates, "
+     "fiscal_year, status, account_code, search, without_documents. get takes entry_id or voucher (A12) and shows lines, "
+     "documents and history.",
+     schema({"action": {"type": "string", "enum": ["create", "list", "get", "void", "delete"]}, "description": S,
+             "entry_date": DATE, "lines": LINES, "template_id": I,
+             "amount_cents": {"type": "integer", "description": "NET amount in öre for template booking"},
+             "reference": {"type": "string", "description": "Invoice number, OCR, bank reference"},
+             "series": {"type": "string", "description": "Voucher series, default A"}, "documents": DOCS,
+             "post": {"type": "boolean", "description": "create: default true; false keeps a draft"},
+             "entry_id": I, "voucher": {"type": "string", "description": "A12; with fiscal_year"}, "fiscal_year": FY,
+             "reason": S, "date_from": DATE, "date_to": DATE, "status": {"type": "string", "enum": ["draft", "posted"]},
+             "account_code": S, "search": S, "origin": {"type": "string", "enum": ["agent", "person", "sie"]},
+             "without_documents": B, "newest_first": B, "limit": I, "offset": I}, ["action"])),
+    ("post_journal_entry", t_post, False,
+     "Post a draft so it enters the books and gets its voucher number. Refused while the book holds agents' bookings "
+     "for a person (agent_posting=draft).", schema({"entry_id": I, "voucher": S}, ["entry_id"])),
+    ("manage_journal_entry_document", t_documents, False,
+     "The documents a verification rests on (Bokföringslagen 5 kap. 7 §): list, attach, remove. A document is a link or "
+     "a reference to where it is kept: ref 'scan:412' for AgentScan document 412 (then mark that document with the "
+     "voucher number there). Removing one from a posted verification needs a reason and is kept in the record.",
+     schema({"action": {"type": "string", "enum": ["list", "attach", "remove"]}, "entry_id": I, "voucher": S,
+             "fiscal_year": FY, "documents": DOCS, "label": S, "url": S, "ref": S, "sha256": S, "attachment_id": I,
+             "reason": S}, ["action"])),
+    ("manage_accounting_template", t_templates, False,
+     "Posting templates: list (search ranks by keywords, then use), create, update, activate, deactivate. Lines are "
+     "PERCENT of the net amount: each line debit_pct OR credit_pct, Σ debit_pct = Σ credit_pct (25% VAT sale: 1510 "
+     "debit 125, 3010 credit 100, 2610 credit 25). The book starts with 98 BAS templates. Book one with "
+     "manage_journal_entry template_id + amount_cents.",
+     schema({"action": {"type": "string", "enum": ["list", "create", "update", "activate", "deactivate"]}, "search": S,
+             "category": {"type": "string", "enum": list(TEMPLATE_CATEGORIES)}, "include_inactive": B, "limit": I, "id": I,
+             "template_name": S, "description": S, "keywords": {"type": "array", "items": S},
+             "template_lines": {"type": "array", "items": {"type": "object", "properties": {
+                 "account_code": S, "debit_pct": {"type": "number"}, "credit_pct": {"type": "number"}},
+                 "required": ["account_code", "debit_pct", "credit_pct"]}}}, ["action"])),
+    ("suggest_accounting_template", t_suggest, True,
+     "Recurring account combinations in verifications booked without a template, that no template covers yet: "
+     "candidates to turn into templates (manage_accounting_template action=create).",
+     schema({"min_occurrences": I, "since_date": DATE})),
+    ("accounting_reports", t_reports, True,
+     "Reports from the posted ledger. balance_sheet (as of to_date, opening balances derived: UB becomes IB; shows the "
+     "year's result not yet closed to equity), income_statement (BAS structure: net sales, costs by group, operating "
+     "result, financial items, appropriations, tax, net result; income positive, costs negative), trial_balance "
+     "(opening, debit, credit, closing per account), general_ledger (one account, or all, with running balance). "
+     "A window stays inside one fiscal year; default the current one.",
+     schema({"type": {"type": "string", "enum": ["balance_sheet", "income_statement", "trial_balance", "general_ledger"]},
+             "from_date": DATE, "to_date": DATE, "fiscal_year": FY, "account_code": S, "limit": I}, ["type"])),
+    ("manage_opening_balances", t_opening, False,
+     "The bridge: the opening balances (IB) of the FIRST fiscal year the book carries, set once (from the old system's "
+     "closing balances, or its SIE file's #IB 0). Every later year's opening balance is derived, never stored: set on "
+     "a later year is refused with IB_IS_DERIVED, and booking an opening balance as a verification would count it twice. "
+     "list with fiscal_year shows that year's derived opening balances. The bridge must balance.",
+     schema({"action": {"type": "string", "enum": ["list", "set", "delete"]}, "fiscal_year": FY,
+             "balances": {"type": "array", "items": {"type": "object", "properties": {
+                 "account_code": S, "amount_cents": {"type": "integer", "description": "Positive"},
+                 "balance_type": {"type": "string", "enum": ["debit", "credit"]}}, "required": ["account_code", "amount_cents"]}},
+             "account_code": S, "amount_cents": I, "balance_type": {"type": "string", "enum": ["debit", "credit"]}}, ["action"])),
+    ("list_fiscal_years", t_years, True,
+     "The fiscal years this book has, from its opening balances and verifications plus the current one: dates, entries, "
+     "drafts, months closed, open/closed/upcoming.", schema({})),
+    ("manage_fiscal_year", t_fiscal_year, False,
+     "A fiscal year that differs from the start month: a short or long first year (at most 18 months), or the year the "
+     "start month changed. list, set (date_from, date_to; keyed by the calendar year date_to falls in), delete.",
+     schema({"action": {"type": "string", "enum": ["list", "set", "delete"]}, "date_from": DATE, "date_to": DATE,
+             "label": S, "notes": S, "key": I}, ["action"])),
+    ("list_accounting_periods", t_periods, True,
+     "The months of a fiscal year (default the current), each open or closed, with entries and drafts.",
+     schema({"fiscal_year": FY})),
+    ("month_close_checklist", t_month_checklist, True,
+     "Before closing a month: has it ended, is the previous month closed (months close in order), any drafts, does "
+     "debit equal credit, is the voucher series unbroken, does each verification have its document, does a VAT period "
+     "end with it. ready=true means close_accounting_period will not refuse; next is the exact call.",
+     schema({"month": MONTH, "year": FY}, ["month"])),
+    ("close_accounting_period", t_close, False,
+     "Close a month: nothing can be booked in it after. Run month_close_checklist first. Reopening is a person's act on "
+     "the book page; a correction to a closed month is booked in an open one.",
+     schema({"month": MONTH, "year": FY, "notes": S}, ["month"])),
+    ("list_voucher_gaps", t_gaps, True,
+     "Holes in voucher number series per fiscal year and series. AgentBook makes none; imported history can have them.",
+     schema({"fiscal_year": FY, "series": S})),
+    ("prepare_vat_return", t_vat, True,
+     "The Swedish VAT return (momsdeklaration, SKV 4700) for a period, every box from the posted ledger through the book's "
+     "account-to-box map. A period is required: {from, to}, {year, quarter} or {year, month}. coverage lists VAT "
+     "accounts that moved but belong to no box (their amounts are missing). Box 49 > 0 is to pay. Read-only: after "
+     "filing, book the settlement against 2650 and record it with manage_statutory_filing.",
+     schema({"from": DATE, "to": DATE, "year": I, "quarter": I, "month": I})),
+    ("manage_account_tax_boxes", t_tax_boxes, False,
+     "Which VAT-return box each account reports into: list, add, remove. A new book has the standard BAS map. Use when "
+     "prepare_vat_return's coverage lists an account, or a migrated chart books VAT to its own accounts. Match by the "
+     "account's meaning, not its number; ask when unsure.",
+     schema({"action": {"type": "string", "enum": ["list", "add", "remove"]}, "account_code": S, "box_code": S}, ["action"])),
+    ("statutory_deadlines", t_deadlines, True,
+     "The Swedish filing calendar the settings imply: VAT returns (by vat_period), and with legal_form AB the income tax "
+     "return (INK2) and the annual report, with EF the income tax return with NE. Each with its period, due date, days "
+     "left and status from the filing register: filed, overdue (due and not recorded as filed: ask before concluding it "
+     "is late), due_soon, upcoming. Pass an earlier from to look back.",
+     schema({"from": DATE, "days": I, "today": DATE})),
+    ("manage_statutory_filing", t_filing, False,
+     "The register of what was filed with the agency: record (kind, period_to, filed_at, the agency's reference, amount), "
+     "list, delete. Record only what a person says was filed: a record silences the calendar.",
+     schema({"action": {"type": "string", "enum": ["list", "record", "delete"]},
+             "kind": {"type": "string", "enum": ["vat_return", "employer_declaration", "income_tax_return", "annual_report",
+                                                 "periodic_summary", "other"]},
+             "period_from": DATE, "period_to": DATE, "due_date": DATE, "filed_at": DATE, "reference": S, "amount_cents": I,
+             "notes": S, "filing_id": I, "from": DATE, "to": DATE}, ["action"])),
+    ("read_sie_file", t_read_sie, True,
+     "Read a SIE 4 file (what Fortnox, Visma, Bokio and others export) and report what is in it, writing nothing: the "
+     "encoding the bytes really are versus what the file declares, characters already destroyed, the company, fiscal "
+     "years, counts of accounts, opening balances and verifications, unbalanced verifications. SEND THE FILE AS BYTES in "
+     "base64: SIE is CP437, and reading it as text destroys every å, ä and ö before it gets here. include asks for full "
+     "lists instead of the first five.",
+     schema({"content_base64": S, "file_name": S,
+             "include": {"type": "array", "items": {"type": "string", "enum": ["accounts", "balances", "verifications"]}}},
+            ["content_base64"])),
+    ("import_sie_file", t_import_sie, False,
+     "Import a SIE 4 file into this book: accounts the chart lacks, the opening balances (#IB 0, only as the bridge of "
+     "the first year; a later year's #IB is compared, not stored) and the verifications (kept with their series and "
+     "numbers; one already in the book is skipped, so a second run imports nothing twice). dry_run (default true) "
+     "says exactly what would happen. Bytes in base64, as for read_sie_file.",
+     schema({"content_base64": S, "file_name": S, "dry_run": B,
+             "sections": {"type": "array", "items": {"type": "string", "enum": ["accounts", "opening_balances", "verifications"]}}},
+            ["content_base64"])),
+    ("book_history", t_history, True,
+     "What was done in the book, newest first: who created, posted, voided, closed, imported or changed what.",
+     schema({"limit": I, "entry_id": I})),
+]
+
+# Tools a person can call from the book page and an agent cannot.
+PERSON_TOOLS = [("reopen_accounting_period", t_reopen, False, "", schema({"month": MONTH, "reason": S}, ["month", "reason"]))]
+
+
+def dumps(x):
+    return json.dumps(x, ensure_ascii=False, separators=(",", ":"))

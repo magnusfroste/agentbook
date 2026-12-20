@@ -1,0 +1,19 @@
+# AgentBook with plain Docker: docker compose up -d --build
+# Put your HTTPS proxy in front, on the domain in PUBLIC_URL, to port 8000.
+services:
+  book:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - book-data:/data
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: [/tmp]
+
+volumes:
+  book-data:
