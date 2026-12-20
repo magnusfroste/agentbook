@@ -159,7 +159,8 @@ def deadlines(book, frm=None, days=90, today=None):
     today = day(today, "today") if today else book.today()
     frm = day(frm, "from") if frm else today
     end = (date.fromisoformat(frm) + timedelta(days=max(1, min(int(days or 90), 800)))).isoformat()
-    start_m = book.books_start()
+    # An empty book starts now: periods before it were kept somewhere else, if at all.
+    start_m = book.books_start() or today[:7]
     cand = []
     vp, form = book.setting("vat_period"), book.setting("legal_form")
     first = add_months(frm[:7], -16)
@@ -192,7 +193,7 @@ def deadlines(book, frm=None, days=90, today=None):
     for kind, label, pf, pt, due in cand:
         if not (frm <= due <= end):
             continue
-        if start_m and pt[:7] < start_m:
+        if pt[:7] < start_m:
             continue  # before the books begin
         f = filed.get((kind, pt))
         left = (date.fromisoformat(due) - date.fromisoformat(today)).days

@@ -416,8 +416,9 @@ TOOLS = [
              "account_code": S, "search": S, "origin": {"type": "string", "enum": ["agent", "person", "sie"]},
              "without_documents": B, "newest_first": B, "limit": I, "offset": I}, ["action"])),
     ("post_journal_entry", t_post, False,
-     "Post a draft so it enters the books and gets its voucher number. Refused while the book holds agents' bookings "
-     "for a person (agent_posting=draft).", schema({"entry_id": I, "voucher": S}, ["entry_id"])),
+     "Post a draft that manage_journal_entry left unposted (post=false), so it enters the books and gets its voucher "
+     "number. Not needed for ordinary booking: manage_journal_entry create already posts. Refused while the book holds "
+     "agents' bookings for a person (agent_posting=draft): the person posts those on the page.", schema({"entry_id": I, "voucher": S}, ["entry_id"])),
     ("manage_journal_entry_document", t_documents, False,
      "The documents a verification rests on (Bokföringslagen 5 kap. 7 §): list, attach, remove. A document is a link or "
      "a reference to where it is kept: ref 'scan:412' for AgentScan document 412 (then mark that document with the "
