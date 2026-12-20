@@ -155,6 +155,25 @@ class Vat(Base):
         self.assertEqual(vat_se.vat_due("2025-11-30"), "2026-01-19")  # January: the 17th, a Saturday
 
 
+    def test_an_empty_book_owes_nothing_from_before_it(self):
+        empty = ledger.Book("empty", path=os.path.join(tempfile.mkdtemp(), "book.sqlite"))
+        try:
+            codes = [f["code"] for f in reports.check_books(empty, as_of="2026-12-20")["findings"]]
+            self.assertNotIn("FILING_OVERDUE", codes)
+            self.assertIn("EMPTY_BOOK", codes)
+            cal = vat_se.deadlines(empty, frm="2025-12-20", days=420, today="2026-12-20")["deadlines"]
+            self.assertEqual([d["label"] for d in cal if d["kind"] == "vat_return"], ["Momsdeklaration 2026 kv4"])
+            self.assertEqual({d["status"] for d in cal}, {"upcoming"})
+        finally:
+            empty.db.close()
+
+    def test_a_book_owes_from_its_first_month(self):
+        # The opening balance starts the books in 2025: its quarters count, earlier ones do not.
+        cal = vat_se.deadlines(self.b, frm="2024-06-01", days=400, today="2025-06-01")["deadlines"]
+        vat = [d["label"] for d in cal if d["kind"] == "vat_return"]
+        self.assertEqual(vat[0], "Momsdeklaration 2025 kv1")
+        self.assertNotIn("Momsdeklaration 2024 kv4", vat)
+
 class Sie(Base):
     def test_cp437_and_cp1252_and_utf8(self):
         body = '#FLAGGA 0\r\n#FORMAT PC8\r\n#FNAMN "Bjö rk & Söner"\r\n#KONTO 1930 "Företagskonto"\r\n'
