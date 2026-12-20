@@ -163,3 +163,12 @@ ul.books { list-style: none; padding: 0; margin: 1.2rem 0; display: grid; gap: .
 ul.books li { display: grid; gap: .3rem; }
 ul.books a.btn { justify-self: start; text-decoration: none; }
 ul.books code { font-size: .72rem; color: var(--muted); word-break: break-all; }
+.message.landing { margin-top: 10vh; text-align: left; }
+.landing .mark { margin: 0 0 .8rem; }
+.landing h1 { font-size: 1.6rem; margin: 0 0 .4rem; }
+.landing .pitch { color: var(--ink); font-size: 1.1rem; margin: 0 0 .8rem; }
+.landing .points { color: var(--muted); padding-left: 1.2rem; margin: 0 0 1rem; }
+.landing .points li { margin: .3rem 0; }
+.landing .links a { color: var(--accent); font-weight: 600; }
+.doorway { border-top: 1px solid var(--line); margin-top: 1.6rem; padding-top: 1.2rem; }
+.doorway h2 { font-size: 1rem; margin: 0 0 .3rem; }

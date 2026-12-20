@@ -19,6 +19,12 @@ TEXT = {
     "sv": {"home": "Här förs bokföring av agenter. Den som äger böckerna öppnar dem med sin personliga länk.",
            "expired": "Länken fungerar inte", "expired_text": "Länken är fel eller gammal. Be om en ny.",
            "link_expired": "Nedladdningslänken har gått ut (den gäller en timme). Be agenten om en ny.",
+           "pitch": "Bokföring som din agent sköter över MCP, med en sida för den som äger böckerna.",
+           "points": ["Agenten bokför verifikationer med underlag, gör momsdeklarationen, stänger månader och skriver fakturor som PDF.",
+                      "Du ser samma böcker på en sida: det som behöver uppmärksamhet, utkasten, fakturorna och rapporterna.",
+                      "Öppen källkod, en SQLite-fil per företag på din egen server, och appen anropar ingen AI-modell."],
+           "source": "Källkoden på GitHub", "part_of": "Del av AgentHotel", "door": "Har du en länk?",
+           "door_text": "Öppna den personliga länk du har fått, eller klistra in den här.",
            "open_label": "Länk, länkkod eller OPERATOR_TOKEN", "open": "Öppna",
            "open_hint": "OPERATOR_TOKEN står under Credentials för den här gästen i AgentHotel. Den öppnar alla böcker här; ge bara länken till den som äger en bok.",
            "wrong": "Det gick inte att öppna", "wrong_text": "Koden är fel. Kontrollera att hela koden kom med.",
@@ -26,6 +32,12 @@ TEXT = {
     "en": {"home": "Books kept by agents. The owner of the books opens them with their personal link.",
            "expired": "The link does not work", "expired_text": "The link is wrong or old. Ask for a new one.",
            "link_expired": "The download link has run out (it lasts an hour). Ask the agent for a new one.",
+           "pitch": "Bookkeeping your agent keeps over MCP, with a page for the person whose books they are.",
+           "points": ["The agent books verifications with their documents, prepares the VAT return, closes months and writes invoices as PDF.",
+                      "You see the same books on a page: what needs attention, the drafts, the invoices and the reports.",
+                      "Open source, one SQLite file per company on your own server, and the app calls no AI model."],
+           "source": "Source on GitHub", "part_of": "Part of AgentHotel", "door": "Have a link?",
+           "door_text": "Open the personal link you were given, or paste it here.",
            "open_label": "Link, link code or OPERATOR_TOKEN", "open": "Open",
            "open_hint": "OPERATOR_TOKEN is under Credentials for this guest in AgentHotel. It opens every book here; give the owner of a book only its link.",
            "wrong": "That did not open anything", "wrong_text": "The code is wrong. Check that the whole code came along.",
@@ -56,16 +68,24 @@ def message_page(lang, title, text):
                                f'<p>{html.escape(text)}</p></main>')
 
 
+REPO = "https://github.com/magnusfroste/agentbook"
+
+
 def home_page(lang, wrong=False):
     """The front door: a link, a link code or the operator's token. A plain form, no script."""
     t = TEXT[lang]
-    head = (f'<h1>{html.escape(t["wrong"])}</h1><p class="bad">{html.escape(t["wrong_text"])}</p>' if wrong
-            else f'<h1>AgentBook</h1><p>{html.escape(t["home"])}</p>')
-    return _shell(lang, "AgentBook", f'<main class="message"><div class="mark">AB</div>{head}'
+    points = "".join(f"<li>{html.escape(p)}</li>" for p in t["points"])
+    landing = (f'<div class="mark">AB</div><h1>AgentBook</h1><p class="pitch">{html.escape(t["pitch"])}</p>'
+               f'<ul class="points">{points}</ul>'
+               f'<p class="links"><a href="{REPO}" rel="noopener">{html.escape(t["source"])} →</a>'
+               f' · <a href="https://www.agenthotel.org" rel="noopener">{html.escape(t["part_of"])}</a></p>')
+    door = (f'<h2>{html.escape(t["wrong"])}</h2><p class="bad">{html.escape(t["wrong_text"])}</p>' if wrong
+            else f'<h2>{html.escape(t["door"])}</h2><p>{html.escape(t["door_text"])}</p>')
+    return _shell(lang, "AgentBook", f'<main class="message landing">{landing}<section class="doorway">{door}'
                   '<form class="open" method="post" action="/open">'
                   f'<label>{html.escape(t["open_label"])}<input type="password" name="code" autocomplete="off" required autofocus></label>'
                   f'<button class="btn primary" type="submit">{html.escape(t["open"])}</button></form>'
-                  f'<p class="small">{html.escape(t["open_hint"])}</p></main>')
+                  f'<p class="small">{html.escape(t["open_hint"])}</p></section></main>')
 
 
 def books_page(lang, books):
