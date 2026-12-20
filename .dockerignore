@@ -6,6 +6,9 @@
 !sie.py
 !tools.py
 !page.py
+!invoicing.py
+!mailer.py
+!pdf.py
 !entrypoint.sh
 !static
 !data

@@ -39,7 +39,28 @@ SETTINGS = {
     "legal_form": ("", r"(AB|EF|HB|KB|EK|IF)?", "AB aktiebolag, EF enskild firma, HB/KB bolag, EK förening, IF ideell förening"),
     "agent_posting": ("direct", r"direct|draft", "direct: agents post; draft: what an agent books waits for a person to post it"),
     "time_zone": ("Europe/Stockholm", None, "The business's time zone: decides what 'today' is"),
+    # On every invoice (mervärdesskattelagen; an AB also its registered office)
+    "address": ("", r".{0,120}", "Street address, as on the invoice"),
+    "postal_code": ("", r"(\d{3} ?\d{2}|[A-Za-z0-9 -]{2,10})?", "Postnummer"),
+    "city": ("", r".{0,60}", "Postort"),
+    "country": ("SE", r"[A-Z]{2}", "Country code, SE"),
+    "vat_number": ("", r"([A-Z]{2}[0-9A-Z]{8,12})?", "Momsregistreringsnummer, SE + org number without dash + 01"),
+    "f_skatt": ("yes", r"yes|no", "Godkänd för F-skatt: yes or no, printed on the invoice"),
+    "registered_office": ("", r".{0,60}", "Styrelsens säte (an AB prints it on its invoices), e.g. Stockholm"),
+    "bankgiro": ("", r"(\d{3,4}-\d{4})?", "Bankgiro, NNN-NNNN or NNNN-NNNN"),
+    "plusgiro": ("", r"(\d{1,7}-\d)?", "Plusgiro, NNNNNN-N"),
+    "iban": ("", r"([A-Z]{2}\d{2}[A-Z0-9 ]{10,30})?", "IBAN, for payments from abroad"),
+    "bic": ("", r"([A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?)?", "BIC/SWIFT"),
+    "invoice_email": ("", r"([^@\s]+@[^@\s]+\.[^@\s]+)?", "The company's address on invoices: replies go here, and it gets a copy of each one sent"),
+    "phone": ("", r"[0-9 +()-]{0,20}", "Phone on the invoice"),
+    "website": ("", r"[^\s]{0,80}", "Website on the invoice"),
+    "payment_terms_days": ("30", r"\d{1,3}", "Days to pay, unless the customer has its own terms"),
+    "late_interest": ("Dröjsmålsränta enligt räntelagen.", r".{0,120}", "The line about late payment interest"),
+    "invoice_start_number": ("1001", r"\d{1,9}", "The first invoice's number; fixed once an invoice is issued"),
+    "invoice_sending": ("person", r"person|agent", "person: an agent prepares the email and the person sends it on the page; agent: agents send"),
+    "reminder_days": ("7,14", r"(\d{1,3}(,\d{1,3}){0,4})?", "Days after the due date a payment reminder goes out, e.g. 7,14 (empty: none)"),
 }
+PERSON_SETTINGS = ("agent_posting", "invoice_sending")
 
 
 class Refused(ValueError):
@@ -216,6 +237,78 @@ CREATE TRIGGER IF NOT EXISTS closed_month_delete BEFORE DELETE ON entries
 WHEN EXISTS (SELECT 1 FROM periods WHERE month = substr(OLD.entry_date, 1, 7))
 BEGIN SELECT RAISE(ABORT, 'PERIOD_CLOSED: the month is closed'); END;
 
+-- Invoices. An issued invoice is final, like a posted verification: it is corrected by a credit note.
+CREATE TABLE IF NOT EXISTS customers(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL, org_number TEXT, vat_number TEXT, email TEXT, cc TEXT,
+  address TEXT, postal_code TEXT, city TEXT, country TEXT NOT NULL DEFAULT 'SE',
+  contact TEXT, payment_terms_days INTEGER, language TEXT NOT NULL DEFAULT 'sv' CHECK (language IN ('sv','en')),
+  notes TEXT, active INTEGER NOT NULL DEFAULT 1,
+  created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS invoices(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL DEFAULT 'invoice' CHECK (kind IN ('invoice','credit')),
+  number INTEGER UNIQUE,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','issued')),
+  customer_id INTEGER NOT NULL REFERENCES customers(id),
+  credit_of INTEGER REFERENCES invoices(id),
+  invoice_date TEXT NOT NULL, delivery_date TEXT, due_date TEXT,
+  currency TEXT NOT NULL DEFAULT 'SEK',
+  vat_treatment TEXT NOT NULL DEFAULT 'domestic',
+  your_reference TEXT, our_reference TEXT, note TEXT, vat_note TEXT,
+  net_cents INTEGER NOT NULL DEFAULT 0, vat_cents INTEGER NOT NULL DEFAULT 0, total_cents INTEGER NOT NULL DEFAULT 0,
+  ocr TEXT, seller TEXT, buyer TEXT,
+  entry_id INTEGER REFERENCES entries(id), pdf BLOB, pdf_sha256 TEXT,
+  created_by TEXT NOT NULL, created_at TEXT NOT NULL, issued_by TEXT, issued_at TEXT,
+  sent_at TEXT, send_request TEXT, reminders INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS invoices_customer ON invoices(customer_id);
+CREATE TABLE IF NOT EXISTS invoice_lines(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+  position INTEGER NOT NULL, description TEXT NOT NULL,
+  quantity_milli INTEGER NOT NULL, unit TEXT, unit_price_cents INTEGER NOT NULL,
+  vat_rate INTEGER NOT NULL CHECK (vat_rate IN (0, 6, 12, 25)),
+  account_code TEXT NOT NULL REFERENCES accounts(code), net_cents INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS invoice_lines_invoice ON invoice_lines(invoice_id);
+CREATE TABLE IF NOT EXISTS invoice_payments(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+  paid_on TEXT NOT NULL, amount_cents INTEGER NOT NULL, account_code TEXT NOT NULL,
+  reference TEXT, entry_id INTEGER REFERENCES entries(id), by TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS invoice_sends(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+  kind TEXT NOT NULL CHECK (kind IN ('invoice','reminder')),
+  channel TEXT NOT NULL CHECK (channel IN ('email','other')),
+  recipients INTEGER NOT NULL DEFAULT 0, subject TEXT, message_id TEXT,
+  prepared_by TEXT, sent_by TEXT NOT NULL, at TEXT NOT NULL, note TEXT);
+
+CREATE TRIGGER IF NOT EXISTS issued_is_final_update
+BEFORE UPDATE OF kind, number, status, customer_id, credit_of, invoice_date, delivery_date, due_date, currency,
+  vat_treatment, your_reference, our_reference, note, vat_note, net_cents, vat_cents, total_cents, ocr, seller, buyer,
+  entry_id, pdf, pdf_sha256 ON invoices
+WHEN OLD.status = 'issued'
+BEGIN SELECT RAISE(ABORT, 'ISSUED_IS_FINAL: an issued invoice cannot change; credit it and issue a new one'); END;
+CREATE TRIGGER IF NOT EXISTS issued_is_final_delete BEFORE DELETE ON invoices WHEN OLD.status = 'issued'
+BEGIN SELECT RAISE(ABORT, 'ISSUED_IS_FINAL: an issued invoice cannot be deleted; credit it'); END;
+CREATE TRIGGER IF NOT EXISTS issued_lines_insert BEFORE INSERT ON invoice_lines
+WHEN (SELECT status FROM invoices WHERE id = NEW.invoice_id) = 'issued'
+BEGIN SELECT RAISE(ABORT, 'ISSUED_IS_FINAL: the lines of an issued invoice cannot change'); END;
+CREATE TRIGGER IF NOT EXISTS issued_lines_update BEFORE UPDATE ON invoice_lines
+WHEN (SELECT status FROM invoices WHERE id = OLD.invoice_id) = 'issued'
+BEGIN SELECT RAISE(ABORT, 'ISSUED_IS_FINAL: the lines of an issued invoice cannot change'); END;
+CREATE TRIGGER IF NOT EXISTS issued_lines_delete BEFORE DELETE ON invoice_lines
+WHEN (SELECT status FROM invoices WHERE id = OLD.invoice_id) = 'issued'
+BEGIN SELECT RAISE(ABORT, 'ISSUED_IS_FINAL: the lines of an issued invoice cannot change'); END;
+CREATE TRIGGER IF NOT EXISTS payments_kept_update BEFORE UPDATE ON invoice_payments
+BEGIN SELECT RAISE(ABORT, 'PAYMENT_IS_KEPT: record a correcting payment instead'); END;
+CREATE TRIGGER IF NOT EXISTS payments_kept_delete BEFORE DELETE ON invoice_payments
+BEGIN SELECT RAISE(ABORT, 'PAYMENT_IS_KEPT: record a correcting payment instead'); END;
+CREATE TRIGGER IF NOT EXISTS sends_kept_update BEFORE UPDATE ON invoice_sends
+BEGIN SELECT RAISE(ABORT, 'HISTORY_IS_KEPT'); END;
+CREATE TRIGGER IF NOT EXISTS sends_kept_delete BEFORE DELETE ON invoice_sends
+BEGIN SELECT RAISE(ABORT, 'HISTORY_IS_KEPT'); END;
+
 -- History is written once.
 CREATE TRIGGER IF NOT EXISTS history_kept_update BEFORE UPDATE ON history
 BEGIN SELECT RAISE(ABORT, 'HISTORY_IS_KEPT'); END;
@@ -254,6 +347,27 @@ class Book:
         self.db.executescript(SCHEMA)
         if not self.q1("SELECT 1 FROM accounts LIMIT 1"):
             self.seed()
+        self.migrate()
+
+    def migrate(self):
+        """Bring a book made by an earlier version up to date."""
+        import vat_se
+        if self.setting("box_map") == vat_se.MAP_VERSION:
+            return
+        with self.tx() as db:
+            moved = []
+            for old, acc, new in vat_se.MAP_FIXES:
+                if db.execute("DELETE FROM tax_boxes WHERE box=? AND account_code=?", (old, acc)).rowcount:
+                    db.execute("INSERT OR IGNORE INTO tax_boxes(box, account_code) VALUES (?,?)", (new, acc))
+                    moved.append(f"{acc}: {old}→{new}")
+            mapped = {r[0] for r in db.execute("SELECT account_code FROM tax_boxes")}
+            known = {r[0] for r in db.execute("SELECT code FROM accounts")}
+            added = [(b["code"], a) for b in vat_se.BOXES for a in b.get("accounts", ()) if a in known and a not in mapped]
+            db.executemany("INSERT OR IGNORE INTO tax_boxes(box, account_code) VALUES (?,?)", added)
+            db.execute("INSERT INTO settings(key, value) VALUES ('box_map', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                       (vat_se.MAP_VERSION,))
+            if moved or added:
+                self.note(db, "agentbook", "tax_box_map_updated", moved=moved, added=[f"{a}: {b}" for b, a in added])
 
     # --- plumbing ---------------------------------------------------------------------------------
     def q(self, sql, args=()):
@@ -334,6 +448,9 @@ class Book:
             if k == "fiscal_start_month" and v != self.setting(k) and self.q1("SELECT 1 FROM entries LIMIT 1"):
                 raise Refused("HAS_ENTRIES", "The start month cannot change once the book has verifications: the "
                               "years already booked would move. Define the change-over year with manage_fiscal_year.")
+            if k == "invoice_start_number" and v != self.setting(k) and self.q1("SELECT 1 FROM invoices WHERE number IS NOT NULL"):
+                raise Refused("HAS_INVOICES", "The first invoice number is fixed once an invoice is issued: the series "
+                              "has to stay unbroken.")
             if v != self.setting(k):
                 changed[k] = v
         with self.tx() as db:
@@ -632,28 +749,35 @@ class Book:
         fy = self.fy_of(d)
         docs = self._clean_docs(documents)
         with self.tx() as db:
-            cur = db.execute("INSERT INTO entries(series, fiscal_year, entry_date, description, reference, status, origin, "
-                             "template_id, reverses_id, created_by, created_at) VALUES (?,?,?,?,?, 'draft', ?,?,?,?,?)",
-                             (series, fy, d, description[:500], (str(reference).strip()[:200] or None) if reference else None,
-                              origin, template["id"] if template else None, reverses_id, by, now_utc()))
-            eid = cur.lastrowid
-            for ln in clean:
-                db.execute("INSERT INTO lines(entry_id, account_code, debit_cents, credit_cents, description) VALUES (?,?,?,?,?)",
-                           (eid, ln["account_code"], ln["debit_cents"], ln["credit_cents"], ln["description"]))
-            activated = [r[0] for r in db.execute(
-                "SELECT DISTINCT a.code FROM lines l JOIN accounts a ON a.code=l.account_code WHERE l.entry_id=? AND a.active=0", (eid,))]
-            if activated:
-                db.execute(f"UPDATE accounts SET active=1 WHERE code IN ({','.join('?' * len(activated))})", activated)
-            for doc in docs:
-                db.execute("INSERT INTO attachments(entry_id, label, url, ref, sha256, added_by, added_at) VALUES (?,?,?,?,?,?,?)",
-                           (eid, doc["label"], doc["url"], doc["ref"], doc["sha256"], by, now_utc()))
-            if template:
-                db.execute("UPDATE templates SET usage_count=usage_count+1 WHERE id=?", (template["id"],))
-            self.note(db, by, "created", eid, total_cents=sum(x["debit_cents"] for x in clean),
-                      **({"template": template["name"]} if template else {}), **({"activated": activated} if activated else {}))
-            if post:
-                self._post(db, eid, by)
+            eid = self._insert_entry(db, by, description, d, fy, clean, series, reference, docs, post, origin,
+                                     template, reverses_id)
         return self.entry_out(eid)
+
+    def _insert_entry(self, db, by, description, d, fy, clean, series, reference, docs, post, origin,
+                      template=None, reverses_id=None):
+        """Write a checked verification inside the caller's transaction; its id."""
+        cur = db.execute("INSERT INTO entries(series, fiscal_year, entry_date, description, reference, status, origin, "
+                         "template_id, reverses_id, created_by, created_at) VALUES (?,?,?,?,?, 'draft', ?,?,?,?,?)",
+                         (series, fy, d, description[:500], (str(reference).strip()[:200] or None) if reference else None,
+                          origin, template["id"] if template else None, reverses_id, by, now_utc()))
+        eid = cur.lastrowid
+        for ln in clean:
+            db.execute("INSERT INTO lines(entry_id, account_code, debit_cents, credit_cents, description) VALUES (?,?,?,?,?)",
+                       (eid, ln["account_code"], ln["debit_cents"], ln["credit_cents"], ln["description"]))
+        activated = [r[0] for r in db.execute(
+            "SELECT DISTINCT a.code FROM lines l JOIN accounts a ON a.code=l.account_code WHERE l.entry_id=? AND a.active=0", (eid,))]
+        if activated:
+            db.execute(f"UPDATE accounts SET active=1 WHERE code IN ({','.join('?' * len(activated))})", activated)
+        for doc in docs:
+            db.execute("INSERT INTO attachments(entry_id, label, url, ref, sha256, added_by, added_at) VALUES (?,?,?,?,?,?,?)",
+                       (eid, doc["label"], doc["url"], doc["ref"], doc["sha256"], by, now_utc()))
+        if template:
+            db.execute("UPDATE templates SET usage_count=usage_count+1 WHERE id=?", (template["id"],))
+        self.note(db, by, "created", eid, total_cents=sum(x["debit_cents"] for x in clean),
+                  **({"template": template["name"]} if template else {}), **({"activated": activated} if activated else {}))
+        if post:
+            self._post(db, eid, by)
+        return eid
 
     def _post(self, db, eid, by):
         e = db.execute("SELECT * FROM entries WHERE id=?", (eid,)).fetchone()

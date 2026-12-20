@@ -12,6 +12,8 @@ Config (env):
                   book with its link for the person. Without it there is no page; agents still work
   LINK_SECRET     signs sessions and download links; without it they stop working at a restart
   PUBLIC_URL      https://<your domain>, for the links handed out
+  SMTP_URL, SMTP_FROM  the company's mail server, for sending invoices (see mailer.py); without them invoices
+                  are downloaded and sent by hand
   DATA_DIR (/data), PORT (8000), PAGE_LANG (sv|en, else the browser's)
 """
 import base64
@@ -32,13 +34,15 @@ import urllib.parse
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import invoicing
 import ledger
+import mailer
 import page
 import sie
 import tools
 from ledger import Refused
 
-SERVER_NAME, SERVER_VERSION = "agentbook", "0.1.1"
+SERVER_NAME, SERVER_VERSION = "agentbook", "0.2.0"
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 SECRET = (os.environ.get("LINK_SECRET") or secrets.token_hex(32)).encode()
 OPERATOR = os.environ.get("OPERATOR_TOKEN", "")
@@ -173,6 +177,15 @@ def session_book(handler):
     return None
 
 
+def invoice_mac(slug, iid):
+    return hmac.new(SECRET, f"inv:{slug}:{iid}".encode(), hashlib.sha256).hexdigest()[:24]
+
+
+# The customer's link to an issued invoice does not expire (it is in their mail); a draft's preview does.
+invoicing.LINK["public"] = lambda slug, iid: f"{PUBLIC_URL}/i/{slug}/{iid}/{invoice_mac(slug, iid)}"
+invoicing.LINK["preview"] = lambda slug, iid: f"{PUBLIC_URL}/f/{sign('inv', slug, iid, seconds=LINK_SECONDS)}"
+
+
 # --- the export tool (it hands out a link) ----------------------------------------------------------
 
 def t_export(book, a, caller):
@@ -235,7 +248,8 @@ def err(mid, code, message):
 
 
 PLAIN_ARGS = {"action", "type", "status", "date_from", "date_to", "from_date", "to_date", "entry_date", "month", "from",
-              "to", "kind", "dry_run", "fiscal_year", "year", "quarter", "entry_id", "template_id", "account_code"}
+              "to", "kind", "dry_run", "fiscal_year", "year", "quarter", "entry_id", "template_id", "account_code",
+              "invoice_id", "number", "customer_id", "invoice_date", "paid_on", "vat_treatment", "issue"}
 
 
 def for_log(args):
@@ -329,6 +343,14 @@ class Handler(BaseHTTPRequestHandler):
     def html(self, code, body, extra=None):
         return self.send(code, body, "text/html; charset=utf-8", {"Content-Security-Policy": CSP, **(extra or {})})
 
+    def invoice_pdf(self, b, iid):
+        try:
+            blob, name = invoicing.pdf_of(b, iid)
+        except Refused:
+            return self.send(404, b'{"error":"not found"}')
+        return self.send(200, blob, "application/pdf", {"Content-Disposition": f'inline; filename="{name}"',
+                                                        "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'"})
+
     def sie_file(self, b, fy):
         raw, _ = sie.export(b, fy)
         name = re.sub(r"[^a-z0-9-]", "", (b.setting("company_name") or b.slug).lower().replace(" ", "-"))[:40] or b.slug
@@ -382,8 +404,21 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 return self.say(400, error="fiscal_year is a year")
             return self.sie_file(b, fy)
+        if path.startswith("/i/"):  # an issued invoice, as the customer opens it from the email
+            bits = path[3:].split("/")
+            b = ledger.BOOKS.get(bits[0]) if len(bits) == 3 else None
+            if not b or not bits[1].isdigit() or not hmac.compare_digest(bits[2].encode(), invoice_mac(bits[0], bits[1]).encode()):
+                if refused(self, "invoice link"):
+                    return self.send(429, b'{"error":"too many tries"}', extra={"Retry-After": "60"})
+                return self.send(404, b'{"error":"not found"}')
+            r = b.q1("SELECT status FROM invoices WHERE id=?", (int(bits[1]),))
+            if not r or r[0] != "issued":
+                return self.send(404, b'{"error":"not found"}')
+            return self.invoice_pdf(b, int(bits[1]))
         if path.startswith("/f/"):
             parts = verify(path[3:])
+            if parts and parts[0] == "inv" and len(parts) == 3 and parts[1] in ledger.BOOKS and parts[2].isdigit():
+                return self.invoice_pdf(ledger.BOOKS[parts[1]], int(parts[2]))
             if not parts or parts[0] != "sie" or parts[1] not in ledger.BOOKS:
                 return self.html(404, page.message_page(self.lang(), page.TEXT[self.lang()]["expired"],
                                                         page.TEXT[self.lang()]["link_expired"]))
@@ -429,7 +464,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.say(422, error=result)
             if name not in ("agent_context", "check_books", "accounting_reports", "list_accounting_periods", "list_fiscal_years",
                             "prepare_vat_return", "statutory_deadlines", "book_history", "month_close_checklist",
-                            "list_voucher_gaps", "read_sie_file", "suggest_accounting_template") and not (
+                            "list_voucher_gaps", "read_sie_file", "suggest_accounting_template", "invoice_overdue_check",
+                            "ar_aging_report") and not (
                     name.startswith("manage_") and args.get("action") in (None, "list", "get")):
                 log(f"{b.slug}: person {name} {clean(json.dumps(for_log(args)), 160)}")
             return self.send(200, tools.dumps(result).encode())
@@ -486,7 +522,9 @@ def main():
         ledger.book(slug)
     port = int(os.environ.get("PORT", "8000"))
     books = [("book", f"{o['book']}: {o['company'] or '(no company set)'}, {o['posted']} posted, {o['drafts']} drafts; "
-                      f"key(s) {', '.join(o['keys'])}") for o in overview()["books"]]
+                      f"key(s) {', '.join(o['keys'])}; mail " +
+              (f"via {mailer.status(o['book'])['host']}" if mailer.status(o["book"])["configured"] else "not set up"))
+             for o in overview()["books"]]
     banner(f"agentbook {SERVER_VERSION}", "Bookkeeping for agents, a page for people", [
         ("mcp", f"POST :{port}/mcp, {len(TOOLS)} tools"),
         ("public", PUBLIC_URL or "(PUBLIC_URL not set: links are relative)"),

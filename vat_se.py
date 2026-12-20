@@ -16,9 +16,14 @@ BOXES = [
      "accounts": ["4535", "4536", "4537", "4538"]},
     {"code": "22", "label": "Inköp av tjänster från land utanför EU", "kind": "base_debit", "accounts": ["4531", "4532", "4533", "4534"]},
     {"code": "50", "label": "Beskattningsunderlag vid import", "kind": "base_debit", "accounts": ["4545", "4546", "4547"]},
-    {"code": "35", "label": "Försäljning av varor till annat EU-land", "kind": "base_credit", "accounts": ["3105", "3106", "3108"]},
-    {"code": "39", "label": "Försäljning av tjänster till annat EU-land", "kind": "base_credit", "accounts": ["3308"]},
-    {"code": "41", "label": "Försäljning utanför EU (export)", "kind": "base_credit", "accounts": ["3305", "3306"]},
+    {"code": "35", "label": "Försäljning av varor till annat EU-land", "kind": "base_credit", "accounts": ["3106", "3108"]},
+    {"code": "36", "label": "Försäljning av varor utanför EU", "kind": "base_credit", "accounts": ["3105"]},
+    {"code": "39", "label": "Försäljning av tjänster till näringsidkare i annat EU-land enligt huvudregeln",
+     "kind": "base_credit", "accounts": ["3308"]},
+    {"code": "40", "label": "Övrig försäljning av tjänster omsatta utanför Sverige", "kind": "base_credit",
+     "accounts": ["3305", "3306"]},
+    {"code": "41", "label": "Försäljning när köparen är skattskyldig i Sverige", "kind": "base_credit", "accounts": ["3231"]},
+    {"code": "42", "label": "Övrig försäljning m.m.", "kind": "base_credit", "accounts": ["3004"]},
     {"code": "10", "label": "Utgående moms 25%", "kind": "output_vat",
      "accounts": ["2610", "2611", "2612", "2613", "2616", "2617", "2618", "2619"]},
     {"code": "11", "label": "Utgående moms 12%", "kind": "output_vat",
@@ -35,6 +40,9 @@ BOXES = [
 ]
 BOX_CODES = [b["code"] for b in BOXES]
 MAPPABLE = [b["code"] for b in BOXES if "accounts" in b]
+# Rows of the first map (FlowWink's) that put export in the wrong box: moved in books made with it.
+MAP_FIXES = [("35", "3105", "36"), ("41", "3305", "40"), ("41", "3306", "40")]
+MAP_VERSION = "2"
 SETTLEMENT = "2650"  # Redovisningskonto för moms: where the return is settled, never a box
 
 

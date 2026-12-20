@@ -2,7 +2,7 @@
 
 Part of [AgentHotel](https://www.agenthotel.org).
 
-Double-entry bookkeeping that an agent keeps over MCP, in one SQLite file per company, with a page for the person whose books they are. Open source, self-hosted, and it runs with whatever model the agent runs on: nothing in it calls a model.
+Double-entry bookkeeping and invoicing that an agent keeps over MCP, in one SQLite file per company, with a page for the person whose books they are. Open source, self-hosted, and it runs with whatever model the agent runs on: nothing in it calls a model.
 
 ```text
 Person:  Book yesterday's receipt from the office supplier and tell me what the VAT for Q4 looks like.
@@ -36,8 +36,10 @@ The tools carry FlowWink's names and arguments, so an agent that has booked in o
 | `statutory_deadlines`, `manage_statutory_filing`, `check_books`, `list_voucher_gaps` | the same |
 | `read_sie_file`, `import_sie_file`, `export_accounting` | read, import and write SIE 4, in CP437 as the format says |
 | `agent_context`, `manage_book_settings`, `book_history` | the company, today, the rules; settings; who did what |
+| `manage_customer`, `manage_invoice`, `create_credit_note`, `record_invoice_payment` | customer invoices: draft, issue, send, credit, pay |
+| `invoice_overdue_check`, `ar_aging_report`, `send_dunning_reminders` | what is late, by age, checked against account 1510; reminders |
 
-Left out on purpose: invoicing, bank reconciliation, expenses, payroll, fixed assets, budgets, analytic accounts, approval chains and multi-currency. Those are other agent apps (AgentScan holds the receipts) or a later version.
+Left out on purpose: quotes, Peppol e-invoices, late-payment interest invoices, subscriptions, bank reconciliation, expenses, payroll, fixed assets, budgets, analytic accounts, approval chains and multi-currency. Those are other agent apps (AgentScan holds the receipts) or a later version.
 
 ## What the ledger itself refuses
 
@@ -59,10 +61,36 @@ By default an agent posts directly. The person can switch the book to **drafts**
 
 Every verification should carry its underlag (Bokföringslagen 5 kap. 7 §). AgentBook keeps a reference, not the file: a link, a `ref` such as `scan:412` for [AgentScan](https://github.com/magnusfroste/agentscan) document 412, and optionally its SHA-256. `check_books` and the month-close checklist name the verifications that have none.
 
+## Invoices
+
+An agent writes the invoice as data, not as a document: a customer, lines (text, quantity, unit, price, VAT rate) and a VAT treatment. AgentBook renders every invoice from one fixed template as a PDF, so an invoice always carries what Mervärdesskattelagen (2023:200) 17 kap. asks for, and the agent cannot forget the VAT number or the F-skatt line.
+
+```text
+Person:  Invoice Nordbygg for the 36 hours in November and send it to Lisa.
+Agent:   manage_customer(action="list", search="Nordbygg")
+         manage_invoice(action="create", customer_id=3, lines=[{"description": "Konsulttimmar november",
+              "quantity": 36, "unit": "tim", "unit_price_cents": 125000, "vat_rate": 25}], issue=true)
+                                                         → invoice 1015, OCR 10157, verification B4
+         manage_invoice(action="send", invoice_id=4, message="Hej Lisa! …")
+                                                         → prepared: waiting for you to send it on the page
+```
+
+![An invoice on the page, with the mail the agent prepared](docs/invoice.png)
+
+- **Issuing is booking.** The invoice gets the next number in one unbroken series (from `invoice_start_number`), an OCR number (the invoice number with a Luhn check digit) and a verification in series B: 1510 against revenue and output VAT per rate. Its PDF is frozen with its SHA-256; the ledger's triggers refuse any change to an issued invoice, as to a posted verification.
+- **A mistake is a credit note**, never an edit: whole, or a few lines, booked in reverse.
+- **A payment** books 1930 against 1510 in series C; a part payment leaves the rest open, too much is refused.
+- **VAT treatments**: Swedish VAT at 25, 12, 6 or 0 %, EU services and goods (reverse charge, the buyer's VAT number required), export of goods and services, and domestic construction reverse charge. Each lands on its own account and box in the VAT return.
+- **Mail goes from the company's own mailbox** over SMTP (`SMTP_URL`, `SMTP_FROM`), with the PDF attached, a reply-to and a copy to the company's invoice address. Without SMTP the page shows the PDF to send by hand and *mark as sent*.
+- **Who presses send** is the person's choice: by default an agent only prepares the mail, and the person reads it and sends it on the page (`invoice_sending=person`). The person can let the agent send (`agent`). If the book holds agents' bookings as drafts, an agent cannot issue invoices or record payments either.
+- `check_books` names overdue invoices, mail waiting to be sent, invoices never sent and reminders due (`reminder_days`, default 7 and 14 days after the due date).
+
+![The PDF](docs/invoice-pdf.png)
+
 ## Run it
 
 ```bash
-cp env.example .env   # set MCP_KEYS, OPERATOR_TOKEN, LINK_SECRET, PUBLIC_URL
+cp env.example .env   # set MCP_KEYS, OPERATOR_TOKEN, LINK_SECRET, PUBLIC_URL (and SMTP_URL, SMTP_FROM to send invoices)
 docker compose up -d --build
 ```
 
@@ -102,6 +130,9 @@ python3 -m unittest discover -s tests
 - Wrong keys, codes and tokens are logged with their address and answered 429 after 20 in ten minutes.
 - The page's calls need the session cookie and a header a form on another site cannot set. The page is served with a strict Content-Security-Policy and builds everything with `textContent`: nothing from the books is put on the page as HTML.
 - The log names tools and dates, never descriptions, amounts' texts or documents.
-- Download links are signed and last an hour.
+- Download links are signed and last an hour. An issued invoice's PDF has a permanent signed link (`/i/…`) for the customer; drafts have none.
+- The SMTP password stays in the environment: no tool, page or log returns it.
+
+In 0.2 the VAT box map was corrected: export of goods (3105) moved from box 35 to 36, export of services (3305, 3306) from 41 to 40, and construction reverse charge (3231) is box 41. Books made with 0.1 are moved when they open (the history says so). FlowWink's map had the same mistake.
 
 Verify the VAT box map and the deadlines with an accountant before filing: AgentBook prepares, it does not file.
