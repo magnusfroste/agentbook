@@ -42,7 +42,7 @@ import sie
 import tools
 from ledger import Refused
 
-SERVER_NAME, SERVER_VERSION = "agentbook", "0.5.2"
+SERVER_NAME, SERVER_VERSION = "agentbook", "0.6.0"
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 SECRET = (os.environ.get("LINK_SECRET") or secrets.token_hex(32)).encode()
 OPERATOR = os.environ.get("OPERATOR_TOKEN", "")
@@ -215,32 +215,43 @@ TOOLS = tools.TOOLS + [
      "for the person, valid an hour. Use for the accountant, the year-end, or moving to another system.",
      tools.schema({"fiscal_year": tools.FY, "format": {"type": "string", "enum": ["sie4"]}})),
 ]
-BY_NAME = {t[0]: t[1] for t in TOOLS}
 
 
 def t_agent_keys(b, a, caller):
-    """The person's view of who reaches this book over MCP, and the keys they make and revoke. Never an
-    agent's tool: an agent cannot give itself or another agent a key."""
-    if caller != tools.PERSON:
+    """The person's view of who reaches this book over MCP, and the keys they make and revoke. An agent's tool
+    only where the operator opened it (AGENT_UNLOCK agent_keys): otherwise an agent cannot give itself or
+    another agent a key."""
+    if not tools.may(caller, "agent_keys"):
         raise Refused("PERSON_ONLY", "Only the person whose books they are manages the agents' keys, on the book page.")
+    who_ = "the person" if caller == tools.PERSON else f"agent {caller!r}"
     operators = sorted(n for n, s in KEYS.values() if s == b.slug)
     action = a.get("action") or "list"
     if action == "create":
         key = b.create_agent_key(a.get("name"), caller, taken=operators)
-        log(f"{b.slug}: the person made a key for agent {clean(a.get('name'), 32)!r}")
+        log(f"{b.slug}: {who_} made a key for agent {clean(a.get('name'), 32)!r}")
         return {"key": key, "name": a.get("name").strip(), "mcp_url": f"{PUBLIC_URL}/mcp",
                 "shown_once": "Copy the key now: it is kept only as a hash and cannot be shown again."}
     if action == "revoke":
         name = b.revoke_agent_key(a.get("key_id"), caller)
-        log(f"{b.slug}: the person revoked the key of agent {name!r}")
+        log(f"{b.slug}: {who_} revoked the key of agent {name!r}")
         return {"revoked": name}
     return {"mcp_url": f"{PUBLIC_URL}/mcp", "tools": len(TOOLS),
             "operator_keys": [{"name": n, "last_used": b.seen_at(n)} for n in operators],
             "keys": b.agent_keys(),
             "policy": {"agent_posting": b.setting("agent_posting"), "invoice_sending": b.setting("invoice_sending"),
-                       "expense_approval": b.setting("expense_approval")}}
+                       "expense_approval": b.setting("expense_approval")},
+            "unlocked": sorted(tools.UNLOCK)}
 
 
+if "agent_keys" in tools.UNLOCK:
+    TOOLS.append(("manage_agent_keys", t_agent_keys, False,
+                  "Keys for other agents to reach this book over MCP, opened to agents by the operator (AGENT_UNLOCK "
+                  "agent_keys): list (the address, every agent with access, when each last called), create (name: a key "
+                  "shown once; pass it to that agent and nowhere else) and revoke (key_id). The operator's keys are listed "
+                  "but changed only under Environment.",
+                  tools.schema({"action": {"type": "string", "enum": ["list", "create", "revoke"]}, "name": tools.S,
+                                "key_id": tools.I}, ["action"])))
+BY_NAME = {t[0]: t[1] for t in TOOLS}
 PERSON_BY_NAME = BY_NAME | {t[0]: t[1] for t in tools.PERSON_TOOLS} | {"agent_keys": t_agent_keys}
 
 
@@ -590,6 +601,8 @@ def main():
         OPERATOR = ""
     if not os.environ.get("LINK_SECRET"):
         log("LINK_SECRET not set: sessions and download links stop working at every restart")
+    if tools.UNLOCK_UNKNOWN:
+        log(f"AGENT_UNLOCK: ignored {', '.join(tools.UNLOCK_UNKNOWN)}; the locks are {', '.join(tools.LOCKS)} or all")
     for _, slug in KEYS.values():
         ledger.book(slug)
     port = int(os.environ.get("PORT", "8000"))
@@ -600,6 +613,8 @@ def main():
     banner(f"agentbook {SERVER_VERSION}", "Bookkeeping for agents, a page for people", [
         ("mcp", f"POST :{port}/mcp, {len(TOOLS)} tools"),
         ("public", PUBLIC_URL or "(PUBLIC_URL not set: links are relative)"),
+        ("agents", "may also: " + ", ".join(sorted(tools.UNLOCK)) + " (AGENT_UNLOCK)" if tools.UNLOCK
+                   else "the person's choices stay the person's (AGENT_UNLOCK not set)"),
         ("people", "book page on: each book's link is at /health/books (Authorization: Bearer <OPERATOR_TOKEN>)" if OPERATOR
                    else "book page off (OPERATOR_TOKEN not set)"),
         *books,

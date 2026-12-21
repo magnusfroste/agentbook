@@ -1,6 +1,7 @@
 """The MCP tools: one function per tool, (book, args, caller) → dict. The names follow FlowWink's
 accounting skills, so what an agent learned there works here."""
 import json
+import os
 
 import expenses
 import invoicing
@@ -24,6 +25,34 @@ RULES = ("Double-entry bookkeeping, amounts as integer öre/cents (125,50 kr = 1
          "Expenses (utlägg) a person paid out of their own pocket: record each with manage_expenses, from its receipt, "
          "never as a verification of your own; generate_monthly_expense_report gathers them, and approving the report "
          "books what the company owes the person.")
+
+
+# What is the person's alone, unless the operator opens it to agents with AGENT_UNLOCK (a comma list, or all).
+# Each one decides what an agent may do without the person, so each is opened by name.
+LOCKS = {
+    "agent_posting": "change agent_posting: whether what agents book posts directly or waits as a draft",
+    "invoice_sending": "change invoice_sending: whether agents send invoice mail or only prepare it",
+    "expense_approval": "change expense_approval: whether agents approve expense reports",
+    "mileage_rates": "set the mileage rates",
+    "reopen_month": "reopen a closed month (reopen_accounting_period)",
+    "agent_keys": "make, list and revoke other agents' keys for this book (manage_agent_keys)",
+}
+
+
+def parse_unlock(value):
+    """AGENT_UNLOCK as a set of lock names, and the words it did not know."""
+    words = {w.strip().lower() for w in str(value or "").split(",") if w.strip()}
+    if "all" in words:
+        return set(LOCKS), sorted(words - set(LOCKS) - {"all"})
+    return words & set(LOCKS), sorted(words - set(LOCKS))
+
+
+UNLOCK, UNLOCK_UNKNOWN = parse_unlock(os.environ.get("AGENT_UNLOCK", ""))
+
+
+def may(caller, lock):
+    """The person may always; an agent only where the operator opened the lock."""
+    return caller == PERSON or lock in UNLOCK
 
 
 def need(args, *keys):
@@ -115,6 +144,7 @@ def t_context(book, a, caller):
         "next_deadlines": next_deadlines(cal["deadlines"]),
         "invoicing": invoicing_context(book),
         "expenses": expenses_context(book),
+        "unlocked_for_agents": {k: LOCKS[k] for k in sorted(UNLOCK)} or None,
         "rules": RULES, "you_are": caller,
     }
     if ledger.DELETE_POSTED:
@@ -147,7 +177,7 @@ def t_settings(book, a, caller):
         if not changes:
             raise Refused("MISSING", "Give one or more settings to change: " + ", ".join(SETTINGS) + ".")
         for k in PERSON_SETTINGS:
-            if k in changes and caller != PERSON and str(changes[k]) != book.setting(k):
+            if k in changes and not may(caller, k) and str(changes[k]) != book.setting(k):
                 raise Refused("PERSON_ONLY", f"{k} decides what agents may do without the person: it is the person's to "
                               "change, on the book page.")
         return {"changed": book.set_settings(changes, caller), "settings": book.settings()}
@@ -333,7 +363,7 @@ def t_close(book, a, caller):
 
 
 def t_reopen(book, a, caller):
-    if caller != PERSON:
+    if not may(caller, "reopen_month"):
         raise Refused("PERSON_ONLY", "Reopening a month is a person's act, on the book page. A correction is booked in "
                       "an open month instead.")
     need(a, "reason")
@@ -570,7 +600,7 @@ def t_expense_rate(book, a, caller):
                 "note": "Öre per mil (10 km). Skatteverket's tax-free rate for one's own car is 25 kr/mil (2500); a company "
                         "car 12 kr/mil (1200) on fossil fuel, 9.50 (950) electric. Above the tax-free rate is salary."}
     if action == "set":
-        if caller != PERSON:
+        if not may(caller, "mileage_rates"):
             raise Refused("PERSON_ONLY", "Mileage rates decide what a person is paid: the person sets them on the book page.")
         need(a, "key")
         return {"rates_cents_per_mil": expenses.set_rate(book, caller, a["key"], a.get("cents_per_mil"))}
@@ -884,7 +914,13 @@ TOOLS = [
 ]
 
 # Tools a person can call from the book page and an agent cannot.
-PERSON_TOOLS = [("reopen_accounting_period", t_reopen, False, "", schema({"month": MONTH, "reason": S}, ["month", "reason"]))]
+REOPEN = ("reopen_accounting_period", t_reopen, False,
+          "Reopen a closed month, so it can take bookings again; reason is kept in the history. Opened to agents by the "
+          "operator (AGENT_UNLOCK reopen_month). Prefer a correction in an open month: a month already declared stays "
+          "as declared.", schema({"month": MONTH, "reason": S}, ["month", "reason"]))
+PERSON_TOOLS = [REOPEN]
+if "reopen_month" in UNLOCK:
+    TOOLS.append(REOPEN)
 
 
 def dumps(x):
