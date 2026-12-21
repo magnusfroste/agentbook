@@ -136,7 +136,15 @@ Open `https://<domain>/` and paste `OPERATOR_TOKEN`: with one book it opens, wit
 
 **What stays the person's.** By default only the person, on the page, changes what an agent may do without them (`agent_posting`, `invoice_sending`, `expense_approval`), sets the mileage rates, reopens a closed month and makes agent keys. An operator who wants it otherwise opens these to agents by name with `AGENT_UNLOCK`, a comma list of `agent_posting`, `invoice_sending`, `expense_approval`, `mileage_rates`, `reopen_month` and `agent_keys`, or `all`. An opened `reopen_month` adds the tool `reopen_accounting_period`, and `agent_keys` adds `manage_agent_keys`. `agent_context` tells the agent what is opened, and the Agenter page tells the person.
 
-**Test mode.** While developing or testing, `ALLOW_DELETE_POSTED=true` lets a posted verification be deleted, by an agent (`manage_journal_entry action=delete`) or on the page, as if it had never been booked; the number becomes a gap. It is logged in the history, and it still refuses what would leave something pointing at nothing (an invoice's or expense report's booking, a verification with a reversal) and closed months. The page shows a red banner, `agent_context` says `test_mode`, and `check_books` gives a high finding. A book run this way is not a book under Bokföringslagen: leave it off for a real company.
+**Creative mode.** For a small business putting a year together after the fact, with receipts and invoices found in the mail later, or for testing: with `CREATIVE_MODE=true` the agent can take in an SIE file and work freely before the annual accounts. In this mode:
+- `manage_journal_entry action=update` changes a posted verification in place (text, date, reference, lines). Moved into another fiscal year, it takes that year's next number.
+- `action=delete` removes a posted verification, by an agent or on the page.
+- An agent may reopen a closed month.
+- `import_sie_file replace=true` empties the book's verifications, opening balances and closed months, and imports again from scratch.
+
+Every change is in the history, with what it was before. What would leave something pointing at nothing is still refused: an invoice's or expense report's booking, or a verification with a reversal. A book of issued invoices cannot be started over.
+
+The page shows a warning at the bottom of the left panel, `agent_context` says `creative_mode`, and `check_books` names it. Turn it off before the books are final: until then it is not a book under Bokföringslagen. `ALLOW_DELETE_POSTED`, its first name, still turns it on.
 
 One service holds several books: a key names its book (`name:key:book`) and reaches nothing else. Each book is `/data/books/<book>/book.sqlite`; back up `/data`.
 
