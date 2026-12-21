@@ -42,7 +42,7 @@ import sie
 import tools
 from ledger import Refused
 
-SERVER_NAME, SERVER_VERSION = "agentbook", "0.3.0"
+SERVER_NAME, SERVER_VERSION = "agentbook", "0.4.0"
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 SECRET = (os.environ.get("LINK_SECRET") or secrets.token_hex(32)).encode()
 OPERATOR = os.environ.get("OPERATOR_TOKEN", "")
@@ -129,6 +129,16 @@ def who(header):
     for key, (name, slug) in KEYS.items():
         if token and hmac.compare_digest(token, key.encode()):
             found = (name, ledger.book(slug))
+    if not found and token.startswith(b"ab_"):  # a key the person made on the book page: ab_<book>_<secret>
+        slug = token.decode("ascii", "replace").split("_")[1] if token.count(b"_") >= 2 else ""
+        b = ledger.BOOKS.get(slug)  # only a book this service already keeps: a key never makes one
+        name = b.agent_of_key(token.decode("ascii", "replace")) if b else None
+        found = (name, b) if name else None
+    if found:
+        try:
+            found[1].mark_seen(found[0])
+        except Exception:  # noqa: BLE001 -- when an agent last called is not worth refusing the call for
+            pass
     return found
 
 
@@ -206,7 +216,31 @@ TOOLS = tools.TOOLS + [
      tools.schema({"fiscal_year": tools.FY, "format": {"type": "string", "enum": ["sie4"]}})),
 ]
 BY_NAME = {t[0]: t[1] for t in TOOLS}
-PERSON_BY_NAME = BY_NAME | {t[0]: t[1] for t in tools.PERSON_TOOLS}
+
+
+def t_agent_keys(b, a, caller):
+    """The person's view of who reaches this book over MCP, and the keys they make and revoke. Never an
+    agent's tool: an agent cannot give itself or another agent a key."""
+    if caller != tools.PERSON:
+        raise Refused("PERSON_ONLY", "Only the person whose books they are manages the agents' keys, on the book page.")
+    operators = sorted(n for n, s in KEYS.values() if s == b.slug)
+    action = a.get("action") or "list"
+    if action == "create":
+        key = b.create_agent_key(a.get("name"), caller, taken=operators)
+        log(f"{b.slug}: the person made a key for agent {clean(a.get('name'), 32)!r}")
+        return {"key": key, "name": a.get("name").strip(), "mcp_url": f"{PUBLIC_URL}/mcp",
+                "shown_once": "Copy the key now: it is kept only as a hash and cannot be shown again."}
+    if action == "revoke":
+        name = b.revoke_agent_key(a.get("key_id"), caller)
+        log(f"{b.slug}: the person revoked the key of agent {name!r}")
+        return {"revoked": name}
+    return {"mcp_url": f"{PUBLIC_URL}/mcp", "tools": len(TOOLS),
+            "operator_keys": [{"name": n, "last_used": b.seen_at(n)} for n in operators],
+            "keys": b.agent_keys(),
+            "policy": {"agent_posting": b.setting("agent_posting"), "invoice_sending": b.setting("invoice_sending")}}
+
+
+PERSON_BY_NAME = BY_NAME | {t[0]: t[1] for t in tools.PERSON_TOOLS} | {"agent_keys": t_agent_keys}
 
 
 def tool_list():
@@ -502,7 +536,7 @@ class Handler(BaseHTTPRequestHandler):
             if name not in ("agent_context", "check_books", "accounting_reports", "list_accounting_periods", "list_fiscal_years",
                             "prepare_vat_return", "statutory_deadlines", "book_history", "month_close_checklist",
                             "list_voucher_gaps", "read_sie_file", "suggest_accounting_template", "invoice_overdue_check",
-                            "ar_aging_report") and not (
+                            "ar_aging_report", "agent_keys") and not (
                     name.startswith("manage_") and args.get("action") in (None, "list", "get")):
                 log(f"{b.slug}: person {name} {clean(json.dumps(for_log(args)), 160)}")
             return self.send(200, tools.dumps(result).encode())
