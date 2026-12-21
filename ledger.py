@@ -59,8 +59,10 @@ SETTINGS = {
     "invoice_start_number": ("1001", r"\d{1,9}", "The first invoice's number; fixed once an invoice is issued"),
     "invoice_sending": ("person", r"person|agent", "person: an agent prepares the email and the person sends it on the page; agent: agents send"),
     "reminder_days": ("7,14", r"(\d{1,3}(,\d{1,3}){0,4})?", "Days after the due date a payment reminder goes out, e.g. 7,14 (empty: none)"),
+    "expense_approval": ("person", r"person|agent", "person: an expense report waits for the person to approve it on the page; agent: agents approve"),
+    "mileage_rates": ('{"own_car": 2500}', r"\{.*\}", "Mileage rates in öre per mil (10 km), as JSON: {\"own_car\": 2500} is Skatteverket's tax-free 25 kr/mil for one's own car"),
 }
-PERSON_SETTINGS = ("agent_posting", "invoice_sending")
+PERSON_SETTINGS = ("agent_posting", "invoice_sending", "expense_approval", "mileage_rates")
 
 
 class Refused(ValueError):
@@ -312,6 +314,49 @@ CREATE TRIGGER IF NOT EXISTS sends_kept_update BEFORE UPDATE ON invoice_sends
 BEGIN SELECT RAISE(ABORT, 'HISTORY_IS_KEPT'); END;
 CREATE TRIGGER IF NOT EXISTS sends_kept_delete BEFORE DELETE ON invoice_sends
 BEGIN SELECT RAISE(ABORT, 'HISTORY_IS_KEPT'); END;
+
+-- Expenses (utlägg): what a person paid for the company, reported per person and period, approved,
+-- booked against what the company owes them, and paid back.
+CREATE TABLE IF NOT EXISTS expense_people(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT,
+  kind TEXT NOT NULL DEFAULT 'employee' CHECK (kind IN ('employee','owner')),
+  active INTEGER NOT NULL DEFAULT 1, created_by TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS expense_people_name ON expense_people(lower(name));
+CREATE TABLE IF NOT EXISTS expense_reports(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, person_id INTEGER NOT NULL REFERENCES expense_people(id),
+  title TEXT NOT NULL, period_from TEXT NOT NULL, period_to TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'submitted' CHECK (status IN ('submitted','approved','paid')),
+  total_cents INTEGER NOT NULL DEFAULT 0, liability_account TEXT NOT NULL REFERENCES accounts(code),
+  entry_id INTEGER REFERENCES entries(id), approved_by TEXT, approved_at TEXT,
+  paid_on TEXT, paid_via TEXT, paid_entry_id INTEGER REFERENCES entries(id), paid_by TEXT,
+  created_by TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS expenses(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, person_id INTEGER NOT NULL REFERENCES expense_people(id),
+  report_id INTEGER REFERENCES expense_reports(id),
+  kind TEXT NOT NULL DEFAULT 'receipt' CHECK (kind IN ('receipt','mileage')),
+  spent_on TEXT NOT NULL, merchant TEXT, purpose TEXT NOT NULL,
+  account_code TEXT NOT NULL REFERENCES accounts(code),
+  total_cents INTEGER NOT NULL CHECK (total_cents > 0), vat_cents INTEGER NOT NULL DEFAULT 0 CHECK (vat_cents >= 0),
+  vat_rate INTEGER, distance_km_tenths INTEGER, rate_key TEXT, rate_cents INTEGER,
+  attendees TEXT, doc_label TEXT, doc_url TEXT, doc_ref TEXT,
+  created_by TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS expenses_person ON expenses(person_id, report_id);
+
+CREATE TRIGGER IF NOT EXISTS expense_final_update BEFORE UPDATE ON expenses
+WHEN OLD.report_id IS NOT NULL AND (SELECT status FROM expense_reports WHERE id = OLD.report_id) <> 'submitted'
+BEGIN SELECT RAISE(ABORT, 'EXPENSE_IS_FINAL: an expense in an approved report cannot change; book a correction'); END;
+CREATE TRIGGER IF NOT EXISTS expense_final_delete BEFORE DELETE ON expenses
+WHEN OLD.report_id IS NOT NULL AND (SELECT status FROM expense_reports WHERE id = OLD.report_id) <> 'submitted'
+BEGIN SELECT RAISE(ABORT, 'EXPENSE_IS_FINAL: an expense in an approved report cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS expense_report_final_update
+BEFORE UPDATE OF person_id, title, period_from, period_to, total_cents, liability_account, entry_id ON expense_reports
+WHEN OLD.status <> 'submitted'
+BEGIN SELECT RAISE(ABORT, 'REPORT_IS_FINAL: an approved expense report cannot change'); END;
+CREATE TRIGGER IF NOT EXISTS expense_report_paid_final BEFORE UPDATE ON expense_reports
+WHEN OLD.status = 'paid' OR (OLD.status = 'approved' AND NEW.status = 'submitted')
+BEGIN SELECT RAISE(ABORT, 'REPORT_IS_FINAL: an approved or paid expense report does not go back'); END;
+CREATE TRIGGER IF NOT EXISTS expense_report_final_delete BEFORE DELETE ON expense_reports WHEN OLD.status <> 'submitted'
+BEGIN SELECT RAISE(ABORT, 'REPORT_IS_FINAL: an approved expense report cannot be deleted'); END;
 
 -- History is written once.
 CREATE TRIGGER IF NOT EXISTS history_kept_update BEFORE UPDATE ON history

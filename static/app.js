@@ -73,6 +73,7 @@
       rulesTitle: "Vad agenten får göra", rulesKey: "Nyckeln når bara den här boken, inget annat på servern.",
       rulesDirect: "Agentens bokningar bokförs direkt.", rulesDraft: "Agentens bokningar blir utkast som du bokför, och den kan inte utfärda fakturor.",
       rulesPerson: "Agenten förbereder fakturamejl; du skickar dem.", rulesAgent: "Agenten skickar fakturamejl själv.",
+      rulesExpPerson: "Agenten för in utlägg; du godkänner rapporterna.", rulesExpAgent: "Agenten godkänner och bokför utlägg själv.",
       rulesChange: "Du ändrar det under Inställningar.", rulesTools: "verktyg över MCP", testIt: "Testa",
       menu: "Meny", activity: "Aktivitet", showActivity: "Visa aktivitet", hideActivity: "Dölj aktivitet", logout: "Logga ut",
       you: "Du", owner: "Bokens ägare · personlig länk", today: "Idag", yesterday: "Igår", noActivity: "Ingen aktivitet ännu.",
@@ -89,7 +90,25 @@
         filing_deleted: "tog bort en registrerad deklaration", fiscal_year_set: "lade upp räkenskapsår", fiscal_year_deleted: "tog bort räkenskapsår",
         book_created: "boken skapades", tax_box_map_updated: "momsrutorna uppdaterades", template_created: "skapade konteringsmallen",
         template_updated: "ändrade en konteringsmall", account_added: "lade till konto", account_updated: "ändrade konto",
-        agent_key_created: "gav en nyckel till agenten", agent_key_revoked: "spärrade nyckeln för agenten" },
+        agent_key_created: "gav en nyckel till agenten", agent_key_revoked: "spärrade nyckeln för agenten",
+        expense_created: "förde in ett utlägg för", expense_created_n: "förde in utlägg för", expense_updated: "ändrade ett utlägg för", expense_deleted: "tog bort ett utlägg",
+        expense_report_submitted: "sammanställde utlägg för", expense_report_approved: "godkände och bokförde utlägg för",
+        expense_report_rejected: "skickade tillbaka utlägg för", expense_report_paid: "betalade ut utlägg till",
+        expense_person_created: "lade till", expense_person_updated: "ändrade uppgifter för", expense_person_activated: "aktiverade",
+        expense_person_deactivated: "inaktiverade" },
+      expenses: "Utlägg", toApprove: "Att godkänna", toPayBack: "Att betala ut", allReports: "Alla rapporter", unreported: "Ej redovisade",
+      people: "Personer", person: "Person", period: "Period", nExp: "utlägg", owedTo: "Bolaget är skyldigt", owedHint: "godkända, ej utbetalda",
+      unrepHint: "utlägg som inte är med i någon rapport", l2820: "2820 i bokföringen", l2820Hint: "skulder till anställda",
+      exst: { submitted: "att godkänna", approved: "att betala", paid: "betald", unreported: "ej redovisad" },
+      approveBook: "Godkänn och bokför", confirmApprove: "Godkänna rapporten? Den bokförs som en verifikation och kan sedan inte ändras.",
+      rejectDots: "Skicka tillbaka…", rejectPrompt: "Varför? (agenten ser det och rättar)", paidBank: "Utbetald från banken…",
+      paidSalary: "Betalas med lönen", paidPrompt: "Utbetalningsdag (ÅÅÅÅ-MM-DD):", confirmSalary: "Markera som betald med lönen? Lönen bokför utbetalningen.",
+      merchant: "Säljare", purpose: "Syfte", receipt: "Kvitto", vatAmt: "Moms", mileage: "Milersättning", km: "km",
+      viaBank: "banken", viaSalary: "lönen", viaOwn: "egen insättning", paidVia: "Betald via", approvedBy: "Godkänd av",
+      newPerson: "Ny person", kindEmployee: "Anställd", kindOwner: "Ägare", kind: "Typ", reportsN: "rapporter",
+      expRules: "Regler för utlägg", approval: "Godkänns av", approvalPerson: "Du godkänner varje rapport", approvalAgent: "Agenten godkänner själv",
+      ownCar: "Milersättning egen bil (kr/mil)", ownCarHint: "Skatteverkets skattefria belopp är 25 kr/mil. Mer än så är lön.",
+      expEmpty: "Inga utlägg ännu. Be agenten föra in kvittona: den skapar personen, ett utlägg per kvitto och en rapport per månad.",
       setup: "Boken är ny. Fyll i företagsuppgifterna och importera förra årets SIE-fil, eller låt agenten lägga in ingående balanser.",
       nobank: "inga bankkonton bokförda",
       f: {
@@ -170,6 +189,7 @@
       rulesTitle: "What the agent may do", rulesKey: "The key reaches these books only, nothing else on the server.",
       rulesDirect: "The agent's bookings are posted at once.", rulesDraft: "The agent's bookings wait as drafts for you to post, and it cannot issue invoices.",
       rulesPerson: "The agent prepares invoice mail; you send it.", rulesAgent: "The agent sends invoice mail itself.",
+      rulesExpPerson: "The agent records expenses; you approve the reports.", rulesExpAgent: "The agent approves and books expenses itself.",
       rulesChange: "You change this under Settings.", rulesTools: "tools over MCP", testIt: "Test",
       menu: "Menu", activity: "Activity", showActivity: "Show activity", hideActivity: "Hide activity", logout: "Sign out",
       you: "You", owner: "Owner of the books · personal link", today: "Today", yesterday: "Yesterday", noActivity: "No activity yet.",
@@ -186,7 +206,25 @@
         filing_deleted: "deleted a recorded return", fiscal_year_set: "set up fiscal year", fiscal_year_deleted: "deleted fiscal year",
         book_created: "the book was created", tax_box_map_updated: "the VAT boxes were updated", template_created: "created the posting template",
         template_updated: "changed a posting template", account_added: "added account", account_updated: "changed account",
-        agent_key_created: "gave a key to the agent", agent_key_revoked: "revoked the key of the agent" },
+        agent_key_created: "gave a key to the agent", agent_key_revoked: "revoked the key of the agent",
+        expense_created: "recorded an expense for", expense_created_n: "recorded expenses for", expense_updated: "changed an expense for", expense_deleted: "deleted an expense",
+        expense_report_submitted: "gathered expenses for", expense_report_approved: "approved and booked expenses for",
+        expense_report_rejected: "sent back expenses for", expense_report_paid: "paid back expenses to",
+        expense_person_created: "added", expense_person_updated: "changed the details of", expense_person_activated: "activated",
+        expense_person_deactivated: "deactivated" },
+      expenses: "Expenses", toApprove: "To approve", toPayBack: "To pay back", allReports: "All reports", unreported: "Unreported",
+      people: "People", person: "Person", period: "Period", nExp: "expenses", owedTo: "The company owes", owedHint: "approved, not paid back",
+      unrepHint: "expenses in no report", l2820: "2820 in the ledger", l2820Hint: "owed to employees",
+      exst: { submitted: "to approve", approved: "to pay", paid: "paid", unreported: "unreported" },
+      approveBook: "Approve and book", confirmApprove: "Approve the report? It is booked as a verification and cannot change afterwards.",
+      rejectDots: "Send back…", rejectPrompt: "Why? (the agent sees it and corrects)", paidBank: "Paid from the bank…",
+      paidSalary: "Paid with the salary", paidPrompt: "Paid on (YYYY-MM-DD):", confirmSalary: "Mark as paid with the salary? The payroll books the payment.",
+      merchant: "Merchant", purpose: "Purpose", receipt: "Receipt", vatAmt: "VAT", mileage: "Mileage", km: "km",
+      viaBank: "the bank", viaSalary: "the salary", viaOwn: "own money put in", paidVia: "Paid via", approvedBy: "Approved by",
+      newPerson: "New person", kindEmployee: "Employee", kindOwner: "Owner", kind: "Kind", reportsN: "reports",
+      expRules: "Rules for expenses", approval: "Approved by", approvalPerson: "You approve each report", approvalAgent: "The agent approves",
+      ownCar: "Mileage, own car (kr/mil)", ownCarHint: "Skatteverket's tax-free rate is 25 kr/mil. Above it is salary.",
+      expEmpty: "No expenses yet. Ask the agent to record the receipts: it adds the person, one expense per receipt and a report per month.",
       setup: "The book is new. Fill in the company, then import last year's SIE file or let the agent set the opening balances.",
       nobank: "no bank accounts booked",
       f: {
@@ -200,7 +238,7 @@
       },
     },
   }[LANG];
-  const TABS = ["overview", "invoices", "entries", "ledger", "reports", "vat", "periods", "accounts", "agents", "settings"];
+  const TABS = ["overview", "invoices", "expenses", "entries", "ledger", "reports", "vat", "periods", "accounts", "agents", "settings"];
   const S = { ctx: null, years: [], fy: null, tab: "overview", sub: {}, drafts: 0 };
 
   // --- helpers ---------------------------------------------------------------------------------------
@@ -259,6 +297,7 @@
   const ICONS = {
     overview: "M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5",
     invoices: "M7 3h8l4 4v14H7zM14.5 3v4.5H19M10 12.5h6M10 16.5h6",
+    expenses: "M6 3.5h12v17l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5zM9 8h6M9 11.5h6M9 15h3.5",
     entries: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
     ledger: "M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19",
     reports: "M4 20h16M7 16.5v-5M12 16.5V6M17 16.5v-8",
@@ -328,7 +367,8 @@
       "aria-current": S.tab === t ? "page" : null,
       onclick: () => { location.hash = t; shell.classList.remove("side-open"); },
     }, ico(t), h("span", { class: "label" }, L[t]), t === "entries" && S.drafts ? h("span", { class: "count" }, S.drafts) : null,
-      t === "invoices" && S.toSend ? h("span", { class: "count" }, S.toSend) : null)));
+      t === "invoices" && S.toSend ? h("span", { class: "count" }, S.toSend) : null,
+      t === "expenses" && S.toApprove ? h("span", { class: "count" }, S.toApprove) : null)));
     if (bar) bar.textContent = L[S.tab];
   }
   async function logout() {
@@ -357,11 +397,13 @@
     const d = x.detail || {};
     let key = x.action;
     if (key === "invoice_issued" && d.kind === "credit") key = "credit_issued";
-    const verb = L.act[key] || x.action.replace(/_/g, " ");
+    const verb = (d.n > 1 && L.act[key + "_n"]) || L.act[key] || x.action.replace(/_/g, " ");
     const extra = [];
     if (d.voucher) extra.push(d.voucher);
     if (d.number) extra.push(String(d.number));
-    if (d.name && (key === "customer_created" || key === "template_created" || key === "account_added" || key.startsWith("agent_key"))) extra.push(d.name);
+    if (d.name && (key === "customer_created" || key === "template_created" || key === "account_added" || key.startsWith("agent_key") || key.startsWith("expense_person"))) extra.push(d.name);
+    if (d.person && key.startsWith("expense_")) extra.push(d.person);
+    if (d.n > 1) extra.push("(" + d.n + " " + L.nExp + ")");
     if (d.code && key.startsWith("account_")) extra.unshift(d.code);
     if (d.month) extra.push(monthName(d.month));
     if (d.fiscal_year && key.startsWith("fiscal_year")) extra.push(String(d.fiscal_year));
@@ -379,7 +421,7 @@
     // One thing done is one line: an invoice's or a payment's verification is not listed again as
     // created and posted, a verification created and posted is one line, and a draft issued at once
     // is only the issue.
-    const byInvoice = new Set(rows.filter((x) => x.entry_id && /^invoice_(issued|payment)$/.test(x.action)).map((x) => x.entry_id));
+    const byInvoice = new Set(rows.filter((x) => x.entry_id && /^(invoice_(issued|payment)|expense_report_(approved|paid))$/.test(x.action)).map((x) => x.entry_id));
     const postedIds = new Set(rows.filter((x) => x.action === "posted").map((x) => x.entry_id));
     const issuedBy = new Set(rows.filter((x) => x.action === "invoice_issued" && x.detail).map((x) => x.by + ":" + x.detail.invoice));
     const createdTotal = {};
@@ -387,15 +429,27 @@
     const shown = rows.filter((x) => !((x.action === "created" || x.action === "posted") && byInvoice.has(x.entry_id))
       && !(x.action === "created" && postedIds.has(x.entry_id))
       && !(/^(invoice|credit_note)_drafted$/.test(x.action) && x.detail && issuedBy.has(x.by + ":" + x.detail.invoice)));
-    const out = []; let day = null;
+    const atOf = (x) => new Date(x.at.endsWith("Z") ? x.at : x.at + "Z");
+    const merged = [];
     for (const x of shown) {
+      const prev = merged[merged.length - 1];
+      if (prev && x.action === "expense_created" && prev.action === "expense_created" && prev.by === x.by && prev.detail && x.detail
+        && prev.detail.person === x.detail.person && dayKey(atOf(prev)) === dayKey(atOf(x))) {
+        prev.detail = { ...prev.detail, n: (prev.detail.n || 1) + 1, total_cents: (prev.detail.total_cents || 0) + (x.detail.total_cents || 0) };
+        continue;
+      }
+      merged.push({ ...x, detail: x.detail ? { ...x.detail } : x.detail });
+    }
+    const out = []; let day = null;
+    for (const x of merged) {
       const at = new Date(x.at.endsWith("Z") ? x.at : x.at + "Z");
       if (dayKey(at) !== day) { day = dayKey(at); out.push(h("div", { class: "day" }, dayLabel(at))); }
       const person = x.by === "person", sys = !x.by || x.by === "agentbook";
       if (x.action === "posted" && createdTotal[x.entry_id] !== undefined) x.detail = { ...(x.detail || {}), total_cents: createdTotal[x.entry_id] };
       const [text, amount] = what(x);
       const d = x.detail || {};
-      const open = x.entry_id && x.action !== "draft_deleted" ? () => openEntry(x.entry_id)
+      const open = d.report && x.action !== "expense_report_rejected" ? () => openReport(d.report)
+        : x.entry_id && x.action !== "draft_deleted" ? () => openEntry(x.entry_id)
         : d.invoice && !/deleted/.test(x.action) ? () => openInvoice(d.invoice) : null;
       out.push(h(open ? "button" : "div", { class: "event" + (open ? " click" : ""), onclick: open },
         h("span", { class: "avatar small" + (person ? " you" : sys ? " sys" : "") }, person ? L.you.charAt(0) : (sys ? "A" : x.by.charAt(0).toUpperCase())),
@@ -408,15 +462,16 @@
   }
   setInterval(async () => {
     if (document.hidden || !shell) return;
-    const before = [S.drafts, S.toSend];
+    const before = [S.drafts, S.toSend, S.toApprove];
     try { await refreshCtx(); } catch (_) { return; }
     if (S.activity) loadActivity();
-    if (before[0] !== S.drafts || before[1] !== S.toSend) drawNav();
+    if (before[0] !== S.drafts || before[1] !== S.toSend || before[2] !== S.toApprove) drawNav();
   }, 20000);
   async function refreshCtx() {
     S.ctx = await api("agent_context");
     S.drafts = S.ctx.drafts_waiting || 0;
     S.toSend = (S.ctx.invoicing && S.ctx.invoicing.waiting_to_send) || 0;
+    S.toApprove = (S.ctx.expenses && S.ctx.expenses.to_approve) || 0;
     if (nav) drawNav();
   }
   async function show() {
@@ -798,6 +853,141 @@
       card(L.invoices, r.total + "", invoiceTable(r.invoices)));
   };
 
+  // --- expenses: what people paid themselves, gathered in reports, approved, paid back ---------------------
+  const exChip = (st) => chip(L.exst[st] || st, st === "submitted" ? "draft" : st === "paid" ? "good" : st === "approved" ? "warn" : "");
+  const kmText = (x) => (x.kind === "mileage" ? L.mileage + " " + String(x.distance_km).replace(".", LANG === "sv" ? "," : ".") + " " + L.km : x.merchant || "");
+  function receiptCell(x) {
+    const d = x.document;
+    if (!d) return h("td", { class: "muted small" }, x.kind === "mileage" ? "" : "—");
+    return h("td", { class: "small code" }, d.url ? h("a", { href: d.url, target: "_blank", rel: "noopener" }, d.ref || d.label || L.show) : d.ref || d.label);
+  }
+  function reportTable(rows) {
+    if (!rows.length) return h("p", { class: "empty" }, L.none);
+    return h("div", { class: "table-wrap" }, h("table", null,
+      h("thead", null, h("tr", null, h("th", { class: "hide-sm" }, L.person), h("th", null, L.text), h("th", { class: "hide-sm" }, L.period),
+        h("th", { class: "num hide-sm" }, L.vatAmt), h("th", { class: "num" }, L.amount), h("th", null, L.status))),
+      h("tbody", null, rows.map((r) => h("tr", { class: "click", onclick: () => openReport(r.id) },
+        h("td", { class: "hide-sm" }, r.person), h("td", null, r.title, h("div", { class: "small muted" }, r.expenses + " " + L.nExp)),
+        h("td", { class: "code hide-sm" }, r.period_from + " – " + r.period_to), h("td", { class: "num hide-sm" }, money(r.vat_cents)),
+        h("td", { class: "num" }, money(r.total_cents)), h("td", { class: "nowrap" }, exChip(r.status), r.warnings ? h("span", { class: "warn-dot", title: r.warnings.join("\n") }, " !") : null))))));
+  }
+  function expenseTable(rows, withPerson) {
+    if (!rows.length) return h("p", { class: "empty" }, L.none);
+    return h("div", { class: "table-wrap" }, h("table", null,
+      h("thead", null, h("tr", null, h("th", null, L.date), withPerson ? h("th", null, L.person) : null, h("th", null, L.merchant + " · " + L.purpose),
+        h("th", { class: "hide-sm" }, L.account), h("th", { class: "num hide-sm" }, L.vatAmt), h("th", { class: "num" }, L.amount), h("th", { class: "hide-sm" }, L.receipt))),
+      h("tbody", null, rows.map((x) => h("tr", null,
+        h("td", { class: "code" }, x.spent_on), withPerson ? h("td", null, x.person) : null,
+        h("td", null, kmText(x), h("div", { class: "small muted" }, x.purpose + (x.attendees ? " · " + x.attendees : ""))),
+        h("td", { class: "code hide-sm", title: x.account_name || "" }, x.account_code), h("td", { class: "num hide-sm" }, x.vat_cents ? money(x.vat_cents) : ""),
+        h("td", { class: "num" }, money(x.total_cents)), receiptCell(x)))),
+      h("tfoot", null, h("tr", { class: "sum" }, h("td", { colspan: withPerson ? 4 : 3 }, L.sum),
+        h("td", { class: "num hide-sm" }, money(rows.reduce((s, x) => s + x.vat_cents, 0))),
+        h("td", { class: "num" }, money(rows.reduce((s, x) => s + x.total_cents, 0))), h("td", { class: "hide-sm" })))));
+  }
+  async function openReport(id) {
+    let r;
+    try { r = await api("list_expense_reports", { report_id: id }); } catch (e) { toast(L.error + ": " + e.message, true); return; }
+    const after = async () => { await refreshCtx(); show(); openReport(id); };
+    const actions = h("div", { class: "row section-gap" });
+    if (r.status === "submitted") {
+      actions.append(
+        h("button", { class: "btn primary", onclick: async () => { if (confirm(L.confirmApprove) && await act(() => api("approve_expense_report", { report_id: id }), L.posted)) after(); } }, L.approveBook),
+        h("button", { class: "btn", onclick: async () => {
+          const reason = prompt(L.rejectPrompt);
+          if (reason === null) return;
+          if (await act(() => api("approve_expense_report", { report_id: id, decision: "reject", reason }))) { closeDrawer(); await refreshCtx(); show(); }
+        } }, L.rejectDots));
+    } else if (r.status === "approved") {
+      actions.append(
+        h("button", { class: "btn primary", onclick: async () => {
+          const d = prompt(L.paidPrompt, S.ctx.today);
+          if (d && await act(() => api("mark_expense_report_paid", { report_id: id, paid_on: d, via: "bank" }), L.saved)) after();
+        } }, L.paidBank),
+        h("button", { class: "btn", onclick: async () => { if (confirm(L.confirmSalary) && await act(() => api("mark_expense_report_paid", { report_id: id, via: "salary" }), L.saved)) after(); } }, L.paidSalary));
+    }
+    const vlink = (v) => v ? h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); openEntry(v.id); } }, v.voucher || "#" + v.id) : "—";
+    const via = { bank: L.viaBank, salary: L.viaSalary, own_money: L.viaOwn }[r.paid_via];
+    drawer(
+      h("h2", null, r.title),
+      h("div", { class: "row" }, exChip(r.status), h("span", { class: "muted" }, r.period_from + " – " + r.period_to)),
+      r.warnings ? h("div", { class: "note warn section-gap" }, h("ul", { class: "rules" }, r.warnings.map((w) => h("li", null, w)))) : null,
+      h("dl", { class: "facts" },
+        h("dt", null, L.person), h("dd", null, r.person),
+        h("dt", null, L.amount), h("dd", null, money(r.total_cents) + " kr" + (r.vat_cents ? " (" + L.vatAmt.toLowerCase() + " " + money(r.vat_cents) + ")" : "")),
+        h("dt", null, L.createdBy), h("dd", null, who(r.created_by) + " · " + r.created_at.replace("T", " ").slice(0, 16)),
+        r.approved_at ? [h("dt", null, L.approvedBy), h("dd", null, who(r.approved_by) + " · " + r.approved_at.replace("T", " ").slice(0, 16) + " · ", vlink(r.verification))] : null,
+        r.status === "paid" ? [h("dt", null, L.paidVia), h("dd", null, via + (r.paid_on ? " · " + r.paid_on : "") + (r.payment ? " · " : ""), r.payment ? vlink(r.payment) : null)] : null),
+      expenseTable(r.lines, false),
+      actions);
+  }
+  function editPerson(p) {
+    const f = h("form", { class: "settings", onsubmit: async (e) => {
+      e.preventDefault();
+      const data = Object.fromEntries(new FormData(f).entries());
+      const args = p ? { action: "update", person_id: p.id, ...data } : { action: "create", ...data };
+      if (await act(() => api("manage_expense_person", args), L.saved)) { closeDrawer(); show(); }
+    } },
+      h("label", null, h("span", null, L.name), h("input", { name: "name", required: true, maxlength: 80, value: p ? p.name : "" })),
+      h("label", null, h("span", null, L.email), h("input", { name: "email", type: "email", value: p ? p.email || "" : "" })),
+      h("label", null, h("span", null, L.kind), h("select", { name: "kind" },
+        [["employee", L.kindEmployee], ["owner", L.kindOwner]].map(([k, t]) => h("option", { value: k, selected: p ? p.kind === k : k === "employee" }, t)))),
+      h("div", { class: "row" }, h("button", { class: "btn primary", type: "submit" }, L.save),
+        p ? h("button", { class: "btn", type: "button", onclick: async () => {
+          if (await act(() => api("manage_expense_person", { action: p.active ? "deactivate" : "activate", person_id: p.id }), L.saved)) { closeDrawer(); show(); }
+        } }, p.active ? L.deactivate : L.activate) : null));
+    drawer(h("h2", null, p ? p.name : L.newPerson), f);
+  }
+  VIEWS.expenses = async () => {
+    const st = S.sub.expenses || (S.toApprove ? "submitted" : "all");
+    const seg = h("div", { class: "seg" }, [["submitted", L.toApprove], ["to_pay", L.toPayBack], ["all", L.allReports], ["unreported", L.unreported], ["people", L.people]].map(([k, label]) =>
+      h("button", { "aria-pressed": st === k ? "true" : "false", onclick: () => { location.hash = "expenses/" + k; } }, label)));
+    const sum = (await api("list_expense_reports", { status: "submitted", limit: 1 })).summary;
+    const kpis = h("div", { class: "grid kpis gap-below" },
+      h("div", { class: "card kpi" }, h("div", { class: "label" }, L.toApprove), h("div", { class: "value" }, short(sum.to_approve_cents) + " kr"), h("div", { class: "kpi-note" }, sum.to_approve + " " + L.reportsN)),
+      h("div", { class: "card kpi" }, h("div", { class: "label" }, L.owedTo), h("div", { class: "value" }, short(sum.to_pay_cents) + " kr"), h("div", { class: "kpi-note" }, L.owedHint)),
+      h("div", { class: "card kpi" }, h("div", { class: "label" }, L.unreported), h("div", { class: "value" }, short(sum.unreported_cents) + " kr"), h("div", { class: "kpi-note" }, sum.unreported + " " + L.unrepHint)),
+      h("div", { class: "card kpi" }, h("div", { class: "label" }, L.l2820), h("div", { class: "value" }, short(sum.ledger_2820_cents) + " kr"), h("div", { class: "kpi-note" }, L.l2820Hint)));
+    if (st === "people") {
+      const ps = await api("manage_expense_person", { action: "list", include_inactive: true });
+      const rates = await api("manage_expense_rate", { action: "list" });
+      const appr = h("select", { name: "expense_approval" }, [["person", L.approvalPerson], ["agent", L.approvalAgent]].map(([k, t]) =>
+        h("option", { value: k, selected: S.ctx.expenses && S.ctx.expenses.approval.startsWith(k) }, t)));
+      const car = h("input", { name: "own_car", inputmode: "decimal", value: ((rates.rates_cents_per_mil.own_car || 0) / 100).toString().replace(".", ",") });
+      const rules = h("form", { class: "settings", onsubmit: async (e) => {
+        e.preventDefault();
+        const c = Math.round(parseFloat(car.value.replace(",", ".")) * 100);
+        const ok = await act(async () => {
+          await api("manage_book_settings", { action: "set", expense_approval: appr.value });
+          if (c > 0) await api("manage_expense_rate", { action: "set", key: "own_car", cents_per_mil: c });
+        }, L.saved);
+        if (ok !== null) { await refreshCtx(); show(); }
+      } },
+        h("label", null, h("span", null, L.approval), appr),
+        h("label", null, h("span", null, L.ownCar), car), h("p", { class: "small muted" }, L.ownCarHint),
+        h("button", { class: "btn primary", type: "submit" }, L.save));
+      fill(main, h("div", { class: "toolbar" }, seg, h("span", { class: "grow" }), h("button", { class: "btn primary", onclick: () => editPerson(null) }, L.newPerson)), kpis,
+        h("div", { class: "grid two" },
+          card(L.people, ps.people.length + "", ps.people.length ? h("div", { class: "table-wrap" }, h("table", null,
+            h("thead", null, h("tr", null, h("th", null, L.name), h("th", { class: "num" }, L.unreported), h("th", { class: "num" }, L.owedTo))),
+            h("tbody", null, ps.people.map((p) => h("tr", { class: "click" + (p.active ? "" : " muted"), onclick: () => editPerson(p) },
+              h("td", null, p.name, p.kind === "owner" ? [" ", chip(L.kindOwner)] : null, p.active ? null : [" ", chip(L.inactive)],
+                p.email ? h("div", { class: "small muted" }, p.email) : null),
+              h("td", { class: "num" }, p.unreported_cents ? money(p.unreported_cents) : ""), h("td", { class: "num" }, p.owed_cents ? money(p.owed_cents) : "")))))) : h("p", { class: "empty" }, L.expEmpty)),
+          card(L.expRules, null, rules)));
+      return;
+    }
+    if (st === "unreported") {
+      const r = await api("manage_expenses", { action: "list", status: "unreported", limit: 500 });
+      fill(main, h("div", { class: "toolbar" }, seg), kpis, card(L.unreported, r.total + "", r.total ? expenseTable(r.expenses, true) : h("p", { class: "empty" }, L.none)));
+      return;
+    }
+    const r = await api("list_expense_reports", { status: st === "all" ? null : st, limit: 200 });
+    const empty = !r.total && !sum.unreported && st === "all";
+    fill(main, h("div", { class: "toolbar" }, seg), kpis,
+      card({ submitted: L.toApprove, to_pay: L.toPayBack, all: L.allReports }[st], r.total + "", empty ? h("p", { class: "empty" }, L.expEmpty) : reportTable(r.reports)));
+  };
+
   VIEWS.entries = async () => {
     const st = S.sub.entries || "all";
     let page = 0;
@@ -1065,6 +1255,7 @@
             h("li", null, L.rulesKey),
             h("li", null, r.policy.agent_posting === "draft" ? L.rulesDraft : L.rulesDirect),
             h("li", null, r.policy.invoice_sending === "agent" ? L.rulesAgent : L.rulesPerson),
+            h("li", null, r.policy.expense_approval === "agent" ? L.rulesExpAgent : L.rulesExpPerson),
             h("li", null, r.tools + " " + L.rulesTools)),
             h("p", { class: "small muted" }, L.rulesChange)),
           listCard)));

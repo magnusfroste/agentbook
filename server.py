@@ -42,7 +42,7 @@ import sie
 import tools
 from ledger import Refused
 
-SERVER_NAME, SERVER_VERSION = "agentbook", "0.4.0"
+SERVER_NAME, SERVER_VERSION = "agentbook", "0.5.0"
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 SECRET = (os.environ.get("LINK_SECRET") or secrets.token_hex(32)).encode()
 OPERATOR = os.environ.get("OPERATOR_TOKEN", "")
@@ -237,7 +237,8 @@ def t_agent_keys(b, a, caller):
     return {"mcp_url": f"{PUBLIC_URL}/mcp", "tools": len(TOOLS),
             "operator_keys": [{"name": n, "last_used": b.seen_at(n)} for n in operators],
             "keys": b.agent_keys(),
-            "policy": {"agent_posting": b.setting("agent_posting"), "invoice_sending": b.setting("invoice_sending")}}
+            "policy": {"agent_posting": b.setting("agent_posting"), "invoice_sending": b.setting("invoice_sending"),
+                       "expense_approval": b.setting("expense_approval")}}
 
 
 PERSON_BY_NAME = BY_NAME | {t[0]: t[1] for t in tools.PERSON_TOOLS} | {"agent_keys": t_agent_keys}

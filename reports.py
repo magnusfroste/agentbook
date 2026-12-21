@@ -303,6 +303,28 @@ def check_books(book, as_of=None):
         add("medium", "INVOICES_OVERDUE", f"{od['count']} invoice(s) are past their due date and unpaid "
             f"({od['outstanding_cents']} öre). Check the bank for payments first (record_invoice_payment), then remind.",
             {"tool": "invoice_overdue_check", "args": {}}, count=od["count"], amount_cents=od["outstanding_cents"])
+    import expenses
+    ex = expenses.summary(book)
+    if ex["to_approve"]:
+        add("medium", "EXPENSES_TO_APPROVE", f"{ex['to_approve']} expense report(s) wait for approval ({ex['to_approve_cents']} öre)"
+            + (": the person approves them on the book page." if book.setting("expense_approval") == "person" else "."),
+            {"tool": "list_expense_reports", "args": {"status": "submitted"}}, count=ex["to_approve"], amount_cents=ex["to_approve_cents"])
+    if ex["to_pay"]:
+        add("low", "EXPENSES_TO_PAY", f"The company owes {ex['to_pay']} approved expense report(s) ({ex['to_pay_cents']} öre). "
+            "When the money has gone out, mark_expense_report_paid.",
+            {"tool": "list_expense_reports", "args": {"status": "to_pay"}}, count=ex["to_pay"], amount_cents=ex["to_pay_cents"])
+    old = book.q1("SELECT COUNT(*), COALESCE(SUM(total_cents), 0) FROM expenses WHERE report_id IS NULL AND spent_on < ?",
+                  ((date.fromisoformat(today) - timedelta(days=45)).isoformat(),))
+    if old[0]:
+        add("low", "EXPENSES_UNREPORTED", f"{old[0]} expense(s) older than 45 days are in no report ({old[1]} öre). "
+            "generate_monthly_expense_report gathers them.",
+            {"tool": "manage_expenses", "args": {"action": "list", "status": "unreported"}}, count=old[0], amount_cents=old[1])
+    noreceipt = book.q1("SELECT COUNT(*) FROM expenses WHERE kind='receipt' AND doc_ref IS NULL AND doc_url IS NULL "
+                        "AND (report_id IS NULL OR report_id IN (SELECT id FROM expense_reports WHERE status='submitted'))")[0]
+    if noreceipt:
+        add("medium", "EXPENSE_RECEIPT_MISSING", f"{noreceipt} expense(s) have no receipt attached: without one the cost and "
+            "its VAT are not deductible. Attach it (manage_expenses action=update document=...).",
+            {"tool": "manage_expenses", "args": {"action": "list", "status": "unreported"}}, count=noreceipt)
     waiting = book.q1("SELECT COUNT(*) FROM invoices WHERE send_request IS NOT NULL")[0]
     if waiting:
         add("medium", "INVOICES_TO_SEND", f"{waiting} email(s) with an invoice or a reminder are prepared and wait for the "
