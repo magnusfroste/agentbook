@@ -42,9 +42,10 @@ LOCKS = {
 def parse_unlock(value):
     """AGENT_UNLOCK as a set of lock names, and the words it did not know."""
     words = {w.strip().lower() for w in str(value or "").split(",") if w.strip()}
-    if "all" in words:
-        return set(LOCKS), sorted(words - set(LOCKS) - {"all"})
-    return words & set(LOCKS), sorted(words - set(LOCKS))
+    every, none = {"all", "true", "1", "yes", "on"}, {"false", "0", "no", "off", "none"}
+    if words & every:
+        return set(LOCKS), sorted(words - set(LOCKS) - every)
+    return words & set(LOCKS), sorted(words - set(LOCKS) - none)
 
 
 UNLOCK, UNLOCK_UNKNOWN = parse_unlock(os.environ.get("AGENT_UNLOCK", ""))
@@ -147,7 +148,7 @@ def t_context(book, a, caller):
         "unlocked_for_agents": {k: LOCKS[k] for k in sorted(UNLOCK)} or None,
         "rules": RULES, "you_are": caller,
     }
-    if ledger.CREATIVE:
+    if book.creative:
         out["creative_mode"] = ("CREATIVE_MODE is on: put the books together freely. manage_journal_entry action=update "
                                 "changes a posted verification (text, date, reference, lines) and action=delete removes it; "
                                 "reopen_accounting_period reopens a month; import_sie_file replace=true empties the book and "
@@ -255,7 +256,7 @@ def t_entry(book, a, caller):
                                 a.get("reference"), a.get("reason"))
     if action == "delete":
         eid = entry_id_arg(book, a)
-        if ledger.CREATIVE and book.entry(eid)["status"] == "posted":
+        if book.creative and book.entry(eid)["status"] == "posted":
             return book.delete_posted(eid, caller, a.get("reason"))
         return book.delete_draft(eid, caller, a.get("reason"))
     raise Refused("BAD_ACTION", "action is create, list, get, void, update (creative mode) or delete.")
@@ -369,7 +370,7 @@ def t_close(book, a, caller):
 
 
 def t_reopen(book, a, caller):
-    if not (may(caller, "reopen_month") or ledger.CREATIVE):
+    if not (may(caller, "reopen_month") or book.creative):
         raise Refused("PERSON_ONLY", "Reopening a month is a person's act, on the book page. A correction is booked in "
                       "an open month instead.")
     need(a, "reason")
@@ -444,8 +445,8 @@ def t_import_sie(book, a, caller):
     dry = a.get("dry_run", True) not in (False, "false", 0)
     raw = sie.from_b64(a["content_base64"])
     if a.get("replace") in (True, "true", 1):
-        if not ledger.CREATIVE:
-            raise Refused("CREATIVE_ONLY", "replace empties the book first: only in CREATIVE_MODE. Without it, a second "
+        if not book.creative:
+            raise Refused("CREATIVE_ONLY", "replace empties the book first: only for a book in CREATIVE_MODE. Without it, a second "
                           "import skips what is already in the book.")
         if dry:
             plan = sie.import_file(book, raw, a.get("sections"), caller, dry_run=True)
@@ -940,7 +941,7 @@ REOPEN = ("reopen_accounting_period", t_reopen, False,
           "operator (AGENT_UNLOCK reopen_month). Prefer a correction in an open month: a month already declared stays "
           "as declared.", schema({"month": MONTH, "reason": S}, ["month", "reason"]))
 PERSON_TOOLS = [REOPEN]
-if "reopen_month" in UNLOCK or ledger.CREATIVE:
+if "reopen_month" in UNLOCK or ledger.CREATIVE or ledger.CREATIVE_BOOKS:
     TOOLS.append(REOPEN)
 
 

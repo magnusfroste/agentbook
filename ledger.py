@@ -26,9 +26,21 @@ DATA = os.environ.get("DATA_DIR", "/data")
 # in the mail later) or for testing: a posted verification can be changed or deleted, a closed month reopened
 # by an agent, and an SIE file imported over again from scratch. Everything is still in the history. A book
 # run like this is not a book under Bokföringslagen (5 kap. 5 §: an entry is permanent); the page and the
-# agent are told so. ALLOW_DELETE_POSTED, its first name, still turns it on.
-_ON = ("1", "true", "yes", "on")
-CREATIVE = any(os.environ.get(k, "").strip().lower() in _ON for k in ("CREATIVE_MODE", "ALLOW_DELETE_POSTED"))
+# agent are told so. ALLOW_DELETE_POSTED, its first name, still turns it on for every book.
+# CREATIVE_MODE=true (or all) is every book; a list of book names (main,demo) is only those; false is none.
+_ON, _OFF = ("1", "true", "yes", "on", "all"), ("", "0", "false", "no", "off", "none")
+
+
+def _creative_env():
+    raw = os.environ.get("CREATIVE_MODE", "").strip().lower()
+    if raw in _ON or os.environ.get("ALLOW_DELETE_POSTED", "").strip().lower() in _ON:
+        return True, frozenset()
+    if raw in _OFF:
+        return False, frozenset()
+    return False, frozenset(w for w in re.split(r"[\s,]+", raw) if w)
+
+
+CREATIVE, CREATIVE_BOOKS = _creative_env()
 GUARDS = ("posted_is_final_update", "posted_is_final_delete", "posted_lines_insert", "posted_lines_update",
           "posted_lines_delete", "closed_month_delete")
 SLUG = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?")
@@ -390,6 +402,11 @@ def book(slug):
 
 
 class Book:
+    @property
+    def creative(self):
+        """CREATIVE_MODE covers this book: every book, or this one named in the list."""
+        return CREATIVE or self.slug in CREATIVE_BOOKS
+
     def __init__(self, slug, path=None):
         if not SLUG.fullmatch(slug):
             raise ValueError("a book's name is a-z, 0-9 and -")
@@ -872,7 +889,7 @@ class Book:
 
     def delete_posted(self, entry_id, by, reason=None):
         """Test mode only: take a posted verification out of the book, as if it had never been booked."""
-        if not CREATIVE:
+        if not self.creative:
             raise Refused("POSTED_IS_FINAL", "A posted verification stays in the books. Correct it with action=void.")
         e = self.entry(entry_id)
         if e["status"] != "posted":
@@ -901,7 +918,7 @@ class Book:
     def _unguarded(self, db):
         """Inside the caller's transaction: lift the triggers that keep posted verifications final, and put them
         back before it commits. Only creative mode comes here."""
-        assert CREATIVE
+        assert self.creative
         kept = [(n, sql) for n, sql in db.execute("SELECT name, sql FROM sqlite_master WHERE type='trigger' AND name IN (%s)"
                                                   % ",".join("?" * len(GUARDS)), GUARDS)]
         for n, _ in kept:
@@ -918,9 +935,9 @@ class Book:
 
     def edit_posted(self, entry_id, by, description=None, entry_date=None, lines=None, reference=None, reason=None):
         """Creative mode: change a posted verification in place: its text, date, reference or lines."""
-        if not CREATIVE:
+        if not self.creative:
             raise Refused("POSTED_IS_FINAL", "A posted verification stays in the books. Correct it with action=void "
-                          "(a mirror entry); changing it in place needs the service in CREATIVE_MODE.")
+                          "(a mirror entry); changing it in place needs this book in CREATIVE_MODE.")
         e = self.entry(entry_id)
         tied = self._tied(entry_id)
         if tied:
@@ -967,8 +984,8 @@ class Book:
     def start_over(self, by, reason=None):
         """Creative mode: empty the book's bookkeeping (verifications, opening balances, closed months) to import
         again from scratch. The chart, templates, settings, customers and the history stay."""
-        if not CREATIVE:
-            raise Refused("POSTED_IS_FINAL", "Starting over needs the service in CREATIVE_MODE.")
+        if not self.creative:
+            raise Refused("POSTED_IS_FINAL", "Starting over needs this book in CREATIVE_MODE.")
         tied = [n for n, sql in (("issued invoices", "SELECT COUNT(*) FROM invoices WHERE status='issued'"),
                                  ("approved expense reports", "SELECT COUNT(*) FROM expense_reports WHERE status<>'submitted'"))
                 if self.q1(sql)[0]]

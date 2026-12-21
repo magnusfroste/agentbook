@@ -134,9 +134,9 @@ Open `https://<domain>/` and paste `OPERATOR_TOKEN`: with one book it opens, wit
 
 ![Connecting an agent on the book page](docs/agents.png)
 
-**What stays the person's.** By default only the person, on the page, changes what an agent may do without them (`agent_posting`, `invoice_sending`, `expense_approval`), sets the mileage rates, reopens a closed month and makes agent keys. An operator who wants it otherwise opens these to agents by name with `AGENT_UNLOCK`, a comma list of `agent_posting`, `invoice_sending`, `expense_approval`, `mileage_rates`, `reopen_month` and `agent_keys`, or `all`. An opened `reopen_month` adds the tool `reopen_accounting_period`, and `agent_keys` adds `manage_agent_keys`. `agent_context` tells the agent what is opened, and the Agenter page tells the person.
+**What stays the person's.** By default only the person, on the page, changes what an agent may do without them (`agent_posting`, `invoice_sending`, `expense_approval`), sets the mileage rates, reopens a closed month and makes agent keys. An operator who wants it otherwise opens these to agents by name with `AGENT_UNLOCK`, a comma list of `agent_posting`, `invoice_sending`, `expense_approval`, `mileage_rates`, `reopen_month` and `agent_keys`, or `all` (or `true`). An opened `reopen_month` adds the tool `reopen_accounting_period`, and `agent_keys` adds `manage_agent_keys`. `agent_context` tells the agent what is opened, and the Agenter page tells the person.
 
-**Creative mode.** For a small business putting a year together after the fact, with receipts and invoices found in the mail later, or for testing: with `CREATIVE_MODE=true` the agent can take in an SIE file and work freely before the annual accounts. In this mode:
+**Creative mode.** For a small business putting a year together after the fact, with receipts and invoices found in the mail later, or for testing: with `CREATIVE_MODE=true` (every book) or `CREATIVE_MODE=main,demo` (only the books named) the agent can take in an SIE file and work freely before the annual accounts. In this mode:
 - `manage_journal_entry action=update` changes a posted verification in place (text, date, reference, lines). Moved into another fiscal year, it takes that year's next number.
 - `action=delete` removes a posted verification, by an agent or on the page.
 - An agent may reopen a closed month.

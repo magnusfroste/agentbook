@@ -21,6 +21,11 @@ class Unlock(unittest.TestCase):
         self.b = ledger.Book("ul", path=os.path.join(tempfile.mkdtemp(), "book.sqlite"))
         self.addCleanup(setattr, tools, "UNLOCK", set(tools.UNLOCK))
 
+    def test_true_and_false_read_as_all_and_none(self):
+        self.assertEqual(tools.parse_unlock("true"), (set(tools.LOCKS), []))
+        self.assertEqual(tools.parse_unlock("ON"), (set(tools.LOCKS), []))
+        self.assertEqual(tools.parse_unlock("false"), (set(), []))
+
     def test_parsing(self):
         self.assertEqual(tools.parse_unlock(""), (set(), []))
         self.assertEqual(tools.parse_unlock(" Mileage_Rates , reopen_month "), ({"mileage_rates", "reopen_month"}, []))

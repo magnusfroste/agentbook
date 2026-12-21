@@ -3,6 +3,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
@@ -126,6 +127,35 @@ class Creative(unittest.TestCase):
         self.assertEqual((out["replaced"]["verifications_removed"], out["imported"]["verifications"]), (2, 1))
         self.assertEqual(self.b.q1("SELECT COUNT(*) FROM entries")[0], 1)
         self.assertIn("book_started_over", [r[0] for r in self.b.q("SELECT action FROM history")])
+
+
+class CreativePerBook(unittest.TestCase):
+    def test_the_env_names_the_books(self):
+        cases = {"true": (True, set()), "all": (True, set()), "false": (False, set()), "": (False, set()),
+                 "main": (False, {"main"}), " main, demo ": (False, {"main", "demo"})}
+        for raw, want in cases.items():
+            with mock.patch.dict(os.environ, {"CREATIVE_MODE": raw, "ALLOW_DELETE_POSTED": ""}):
+                got = ledger._creative_env()
+            self.assertEqual((got[0], set(got[1])), want, raw)
+
+    def test_only_the_named_book_is_creative(self):
+        self.addCleanup(setattr, ledger, "CREATIVE_BOOKS", frozenset())
+        ledger.CREATIVE, ledger.CREATIVE_BOOKS = False, frozenset({"main"})
+        d = tempfile.mkdtemp()
+        main = ledger.Book("main", path=os.path.join(d, "m", "book.sqlite"))
+        real = ledger.Book("liteit", path=os.path.join(d, "l", "book.sqlite"))
+        self.assertTrue(main.creative)
+        self.assertFalse(real.creative)
+        for b in (main, real):
+            b.create_entry("hermes", "Licens", "2026-11-03", LINES)
+        JE(main, {"action": "delete", "entry_id": 1}, "hermes")
+        with self.assertRaises(Refused):
+            JE(real, {"action": "delete", "entry_id": 1}, "hermes")
+        with self.assertRaises(Refused):
+            JE(real, {"action": "update", "entry_id": 1, "description": "x"}, "hermes")
+        CTX = {t[0]: t[1] for t in tools.TOOLS}["agent_context"]
+        self.assertIn("creative_mode", CTX(main, {}, "hermes"))
+        self.assertNotIn("creative_mode", CTX(real, {}, "hermes"))
 
 
 class NextDeadlines(unittest.TestCase):

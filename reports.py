@@ -215,9 +215,9 @@ def check_books(book, as_of=None):
         findings.append({"severity": sev, "code": code, "finding": text, **({"fix": fix} if fix else {}), **more})
 
     import ledger
-    if ledger.CREATIVE:
+    if book.creative:
         n = book.q1("SELECT COUNT(*) FROM history WHERE action IN ('posted_deleted', 'posted_edited')")[0]
-        add("medium", "CREATIVE_MODE", "The service runs in CREATIVE_MODE: posted verifications can be changed and deleted"
+        add("medium", "CREATIVE_MODE", "This book is in CREATIVE_MODE: posted verifications can be changed and deleted"
             + (f" ({n} so far, each in the history)" if n else "") + ". Right for putting a year together after the fact or "
             "testing; before the books are final (the annual accounts, the tax return), turn it off.", count=n)
     start = book.books_start()
