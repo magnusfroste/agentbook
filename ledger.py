@@ -10,6 +10,7 @@ Money is integer öre (cents) everywhere. A fiscal year is named by the calendar
 ("2025/26" is 2026). A month is 'YYYY-MM'.
 """
 import calendar
+import contextlib
 import json
 import os
 import re
@@ -21,9 +22,15 @@ from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get("DATA_DIR", "/data")
-# Test mode, for development and testing only: posted verifications can be deleted. A book run with it is
-# not a book under Bokföringslagen (5 kap. 5 §: an entry is permanent), and the page and the agent are told so.
-DELETE_POSTED = os.environ.get("ALLOW_DELETE_POSTED", "").strip().lower() in ("1", "true", "yes", "on")
+# Creative mode: for a book being put together after the fact (a year not booked as it went, receipts found
+# in the mail later) or for testing: a posted verification can be changed or deleted, a closed month reopened
+# by an agent, and an SIE file imported over again from scratch. Everything is still in the history. A book
+# run like this is not a book under Bokföringslagen (5 kap. 5 §: an entry is permanent); the page and the
+# agent are told so. ALLOW_DELETE_POSTED, its first name, still turns it on.
+_ON = ("1", "true", "yes", "on")
+CREATIVE = any(os.environ.get(k, "").strip().lower() in _ON for k in ("CREATIVE_MODE", "ALLOW_DELETE_POSTED"))
+GUARDS = ("posted_is_final_update", "posted_is_final_delete", "posted_lines_insert", "posted_lines_update",
+          "posted_lines_delete", "closed_month_delete")
 SLUG = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?")
 DEFAULT = "main"
 BOOKS = {}
@@ -865,15 +872,12 @@ class Book:
 
     def delete_posted(self, entry_id, by, reason=None):
         """Test mode only: take a posted verification out of the book, as if it had never been booked."""
-        if not DELETE_POSTED:
+        if not CREATIVE:
             raise Refused("POSTED_IS_FINAL", "A posted verification stays in the books. Correct it with action=void.")
         e = self.entry(entry_id)
         if e["status"] != "posted":
             return self.delete_draft(entry_id, by, reason)
-        tied = [what for what, sql in (
-            ("an invoice", "SELECT 1 FROM invoices WHERE entry_id=?"), ("an invoice payment", "SELECT 1 FROM invoice_payments WHERE entry_id=?"),
-            ("an expense report", "SELECT 1 FROM expense_reports WHERE entry_id=? OR paid_entry_id=?"))
-            if self.q1(sql, (entry_id,) * sql.count("?"))]
+        tied = self._tied(entry_id)
         if tied:
             raise Refused("LINKED", f"{voucher(e)} is the booking of {tied[0]}, which would point at nothing. "
                           + ("Credit the invoice instead." if "invoice" in tied[0] else "Leave it, or start the book anew."))
@@ -882,22 +886,106 @@ class Book:
         if self.q1("SELECT 1 FROM periods WHERE month=?", (e["entry_date"][:7],)):
             raise Refused("PERIOD_CLOSED", f"{e['entry_date'][:7]} is closed: reopen it first.")
         total = self.q1("SELECT COALESCE(SUM(debit_cents), 0) FROM lines WHERE entry_id=?", (entry_id,))[0]
-        guards = {n: sql for n, sql in self.q("SELECT name, sql FROM sqlite_master WHERE type='trigger' AND name IN "
-                                               "('posted_is_final_delete', 'posted_lines_delete')")}
-        with self.tx() as db:
-            for n in guards:
-                db.execute(f"DROP TRIGGER {n}")
+        with self.tx() as db, self._unguarded(db):
             if e["reverses_id"]:
                 db.execute("UPDATE entries SET reversed_by_id=NULL WHERE id=?", (e["reverses_id"],))
             db.execute("DELETE FROM attachments WHERE entry_id=?", (entry_id,))
             db.execute("DELETE FROM lines WHERE entry_id=?", (entry_id,))
             db.execute("DELETE FROM entries WHERE id=?", (entry_id,))
-            for sql in guards.values():
-                db.execute(sql)
             self.note(db, by, "posted_deleted", entry_id, voucher=voucher(e), description=e["description"],
                       total_cents=total, **({"reason": reason} if reason else {}))
-        return {"deleted": entry_id, "voucher": voucher(e), "test_mode": True,
-                "note": "Test mode: the verification is gone and its number is a gap in the series."}
+        return {"deleted": entry_id, "voucher": voucher(e), "creative_mode": True,
+                "note": "Creative mode: the verification is gone and its number is a gap in the series."}
+
+    @contextlib.contextmanager
+    def _unguarded(self, db):
+        """Inside the caller's transaction: lift the triggers that keep posted verifications final, and put them
+        back before it commits. Only creative mode comes here."""
+        assert CREATIVE
+        kept = [(n, sql) for n, sql in db.execute("SELECT name, sql FROM sqlite_master WHERE type='trigger' AND name IN (%s)"
+                                                  % ",".join("?" * len(GUARDS)), GUARDS)]
+        for n, _ in kept:
+            db.execute(f"DROP TRIGGER {n}")
+        yield
+        for _, sql in kept:
+            db.execute(sql)
+
+    def _tied(self, entry_id):
+        return [what for what, sql in (
+            ("an invoice", "SELECT 1 FROM invoices WHERE entry_id=?"), ("an invoice payment", "SELECT 1 FROM invoice_payments WHERE entry_id=?"),
+            ("an expense report", "SELECT 1 FROM expense_reports WHERE entry_id=? OR paid_entry_id=?"))
+            if self.q1(sql, (entry_id,) * sql.count("?"))]
+
+    def edit_posted(self, entry_id, by, description=None, entry_date=None, lines=None, reference=None, reason=None):
+        """Creative mode: change a posted verification in place: its text, date, reference or lines."""
+        if not CREATIVE:
+            raise Refused("POSTED_IS_FINAL", "A posted verification stays in the books. Correct it with action=void "
+                          "(a mirror entry); changing it in place needs the service in CREATIVE_MODE.")
+        e = self.entry(entry_id)
+        tied = self._tied(entry_id)
+        if tied:
+            raise Refused("LINKED", f"{voucher(e) or entry_id} is the booking of {tied[0]}: change that instead "
+                          "(credit the invoice, send back the report).")
+        old_lines = [dict(r) for r in self.q("SELECT account_code, debit_cents, credit_cents, description FROM lines WHERE entry_id=? ORDER BY id", (entry_id,))]
+        d = day(entry_date, "entry_date") if entry_date else e["entry_date"]
+        for m in {e["entry_date"][:7], d[:7]}:
+            if self.q1("SELECT 1 FROM periods WHERE month=?", (m,)):
+                raise Refused("PERIOD_CLOSED", f"{m} is closed: reopen it first (reopen_accounting_period).")
+        clean = self.clean_lines(lines) if lines else None
+        fy = self.fy_of(d)
+        changed = {}
+        with self.tx() as db, self._unguarded(db):
+            sets = {}
+            if description is not None and str(description).strip() != e["description"]:
+                sets["description"] = str(description).strip()[:500]
+            if reference is not None and (str(reference).strip() or None) != e["reference"]:
+                sets["reference"] = str(reference).strip()[:200] or None
+            if d != e["entry_date"]:
+                sets["entry_date"] = d
+                if fy != e["fiscal_year"]:
+                    sets["fiscal_year"] = fy
+                    if e["status"] == "posted":
+                        sets["number"] = db.execute("SELECT COALESCE(MAX(number), 0) + 1 FROM entries WHERE series=? AND fiscal_year=?",
+                                                    (e["series"], fy)).fetchone()[0]
+            if sets:
+                db.execute(f"UPDATE entries SET {', '.join(k + '=?' for k in sets)} WHERE id=?", (*sets.values(), entry_id))
+                changed.update({k: {"from": e[k], "to": v} for k, v in sets.items()})
+            if clean:
+                db.execute("DELETE FROM lines WHERE entry_id=?", (entry_id,))
+                for ln in clean:
+                    db.execute("INSERT INTO lines(entry_id, account_code, debit_cents, credit_cents, description) VALUES (?,?,?,?,?)",
+                               (entry_id, ln["account_code"], ln["debit_cents"], ln["credit_cents"], ln["description"]))
+                db.execute("UPDATE accounts SET active=1 WHERE code IN (SELECT account_code FROM lines WHERE entry_id=?) AND active=0", (entry_id,))
+                changed["lines"] = {"from": [[x["account_code"], x["debit_cents"], x["credit_cents"]] for x in old_lines],
+                                    "to": [[x["account_code"], x["debit_cents"], x["credit_cents"]] for x in clean]}
+            if not changed:
+                raise Refused("NOTHING_TO_CHANGE", "Give description, entry_date, reference or lines that differ from what is there.")
+            self.note(db, by, "posted_edited" if e["status"] == "posted" else "draft_edited", entry_id, voucher=voucher(e),
+                      changed=changed, **({"reason": reason} if reason else {}))
+        return self.entry_out(entry_id) | {"changed": sorted(changed), "creative_mode": True}
+
+    def start_over(self, by, reason=None):
+        """Creative mode: empty the book's bookkeeping (verifications, opening balances, closed months) to import
+        again from scratch. The chart, templates, settings, customers and the history stay."""
+        if not CREATIVE:
+            raise Refused("POSTED_IS_FINAL", "Starting over needs the service in CREATIVE_MODE.")
+        tied = [n for n, sql in (("issued invoices", "SELECT COUNT(*) FROM invoices WHERE status='issued'"),
+                                 ("approved expense reports", "SELECT COUNT(*) FROM expense_reports WHERE status<>'submitted'"))
+                if self.q1(sql)[0]]
+        if tied:
+            raise Refused("LINKED", f"The book has {' and '.join(tied)}, which are booked and would point at nothing: "
+                          "starting over is for a book of verifications only.")
+        n = self.q1("SELECT COUNT(*) FROM entries")[0]
+        with self.tx() as db, self._unguarded(db):
+            db.execute("DELETE FROM periods")
+            db.execute("DELETE FROM attachments")
+            db.execute("DELETE FROM lines")
+            db.execute("UPDATE entries SET reversed_by_id=NULL, reverses_id=NULL")
+            db.execute("DELETE FROM entries")
+            db.execute("DELETE FROM opening_balances")
+            db.execute("DELETE FROM settings WHERE key='bridge_year'")
+            self.note(db, by, "book_started_over", None, verifications=n, **({"reason": reason} if reason else {}))
+        return {"started_over": True, "verifications_removed": n}
 
     def void_entry(self, entry_id, by, entry_date=None, reason=None, post=True):
         e = self.entry(entry_id)

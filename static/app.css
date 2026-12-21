@@ -255,6 +255,7 @@ ul.rules li { margin: .3rem 0; }
 .drawer .table-wrap { margin-top: .75rem; }
 .nowrap { white-space: nowrap; }
 
-/* test mode: ALLOW_DELETE_POSTED */
-.testmode { background: var(--bad-soft, #fdecea); color: var(--bad, #a8261b); border-bottom: 1px solid currentColor;
-  padding: .55rem 1.2rem; font-size: .88rem; font-weight: 600; }
+/* creative mode: a warning at the bottom of the left panel */
+.side-foot .creative { display: grid; gap: .15rem; margin: 0 .5rem .6rem; padding: .55rem .7rem; border-radius: 8px;
+  background: var(--warn-soft); color: var(--warn); font-size: .8rem; line-height: 1.35; cursor: help; }
+.side-foot .creative strong { font-size: .85rem; }

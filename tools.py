@@ -147,9 +147,12 @@ def t_context(book, a, caller):
         "unlocked_for_agents": {k: LOCKS[k] for k in sorted(UNLOCK)} or None,
         "rules": RULES, "you_are": caller,
     }
-    if ledger.DELETE_POSTED:
-        out["test_mode"] = ("ALLOW_DELETE_POSTED is on: posted verifications can be deleted (manage_journal_entry "
-                            "action=delete). For development and testing only; this is not a book under Bokföringslagen.")
+    if ledger.CREATIVE:
+        out["creative_mode"] = ("CREATIVE_MODE is on: put the books together freely. manage_journal_entry action=update "
+                                "changes a posted verification (text, date, reference, lines) and action=delete removes it; "
+                                "reopen_accounting_period reopens a month; import_sie_file replace=true empties the book and "
+                                "imports again. Each change is in the history. Not a book under Bokföringslagen until the "
+                                "operator turns it off: say so before the annual accounts.")
     if not book.books_start():
         out["setup"] = ("This book is new: set company_name, org_number, legal_form, vat_period and fiscal_start_month "
                         "(manage_book_settings), then the first year's opening balances (manage_opening_balances) or "
@@ -247,12 +250,15 @@ def t_entry(book, a, caller):
         if held:
             out["waiting_for"] = "a person to post the correction on the book page"
         return out
+    if action == "update":
+        return book.edit_posted(entry_id_arg(book, a), caller, a.get("description"), a.get("entry_date"), a.get("lines"),
+                                a.get("reference"), a.get("reason"))
     if action == "delete":
         eid = entry_id_arg(book, a)
-        if ledger.DELETE_POSTED and book.entry(eid)["status"] == "posted":
+        if ledger.CREATIVE and book.entry(eid)["status"] == "posted":
             return book.delete_posted(eid, caller, a.get("reason"))
         return book.delete_draft(eid, caller, a.get("reason"))
-    raise Refused("BAD_ACTION", "action is create, list, get, void or delete.")
+    raise Refused("BAD_ACTION", "action is create, list, get, void, update (creative mode) or delete.")
 
 
 def t_post(book, a, caller):
@@ -363,7 +369,7 @@ def t_close(book, a, caller):
 
 
 def t_reopen(book, a, caller):
-    if not may(caller, "reopen_month"):
+    if not (may(caller, "reopen_month") or ledger.CREATIVE):
         raise Refused("PERSON_ONLY", "Reopening a month is a person's act, on the book page. A correction is booked in "
                       "an open month instead.")
     need(a, "reason")
@@ -436,7 +442,19 @@ def t_read_sie(book, a, caller):
 def t_import_sie(book, a, caller):
     need(a, "content_base64")
     dry = a.get("dry_run", True) not in (False, "false", 0)
-    return sie.import_file(book, sie.from_b64(a["content_base64"]), a.get("sections"), caller, dry_run=dry)
+    raw = sie.from_b64(a["content_base64"])
+    if a.get("replace") in (True, "true", 1):
+        if not ledger.CREATIVE:
+            raise Refused("CREATIVE_ONLY", "replace empties the book first: only in CREATIVE_MODE. Without it, a second "
+                          "import skips what is already in the book.")
+        if dry:
+            plan = sie.import_file(book, raw, a.get("sections"), caller, dry_run=True)
+            plan["replace"] = {"verifications_removed_first": book.q1("SELECT COUNT(*) FROM entries")[0],
+                               "note": "The dry run is read against the book as it is; with dry_run=false the book is emptied first."}
+            return plan
+        gone = book.start_over(caller, a.get("reason") or "import_sie_file replace")
+        return sie.import_file(book, raw, a.get("sections"), caller, dry_run=False) | {"replaced": gone}
+    return sie.import_file(book, raw, a.get("sections"), caller, dry_run=dry)
 
 
 def t_history(book, a, caller):
@@ -675,8 +693,9 @@ TOOLS = [
      "draft. void does NOT erase: it books a mirror entry (dated today or entry_date) that cancels the original, which "
      "stays posted; a period already declared stays as declared. Reversing twice is refused. list filters by dates, "
      "fiscal_year, status, account_code, search, without_documents. get takes entry_id or voucher (A12) and shows lines, "
-     "documents and history.",
-     schema({"action": {"type": "string", "enum": ["create", "list", "get", "void", "delete"]}, "description": S,
+     "documents and history. In CREATIVE_MODE (agent_context says so) update changes a posted verification in place "
+     "(description, entry_date, reference, lines) and delete removes one.",
+     schema({"action": {"type": "string", "enum": ["create", "list", "get", "void", "update", "delete"]}, "description": S,
              "entry_date": DATE, "lines": LINES, "template_id": I,
              "amount_cents": {"type": "integer", "description": "NET amount in öre for template booking"},
              "reference": {"type": "string", "description": "Invoice number, OCR, bank reference"},
@@ -793,6 +812,8 @@ TOOLS = [
      "numbers; one already in the book is skipped, so a second run imports nothing twice). dry_run (default true) "
      "says exactly what would happen. Bytes in base64, as for read_sie_file.",
      schema({"content_base64": S, "file_name": S, "dry_run": B,
+             "replace": {"type": "boolean", "description": "CREATIVE_MODE only: empty the book's verifications, opening "
+                                                           "balances and closed months first, and import from scratch"},
              "sections": {"type": "array", "items": {"type": "string", "enum": ["accounts", "opening_balances", "verifications"]}}},
             ["content_base64"])),
     ("manage_customer", t_customer, False,
@@ -919,7 +940,7 @@ REOPEN = ("reopen_accounting_period", t_reopen, False,
           "operator (AGENT_UNLOCK reopen_month). Prefer a correction in an open month: a month already declared stays "
           "as declared.", schema({"month": MONTH, "reason": S}, ["month", "reason"]))
 PERSON_TOOLS = [REOPEN]
-if "reopen_month" in UNLOCK:
+if "reopen_month" in UNLOCK or ledger.CREATIVE:
     TOOLS.append(REOPEN)
 
 

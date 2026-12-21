@@ -215,10 +215,11 @@ def check_books(book, as_of=None):
         findings.append({"severity": sev, "code": code, "finding": text, **({"fix": fix} if fix else {}), **more})
 
     import ledger
-    if ledger.DELETE_POSTED:
-        n = book.q1("SELECT COUNT(*) FROM history WHERE action='posted_deleted'")[0]
-        add("high", "TEST_MODE", "The service runs with ALLOW_DELETE_POSTED: posted verifications can be deleted"
-            + (f", and {n} have been" if n else "") + ". Fine for development and testing; a real book needs it off.", count=n)
+    if ledger.CREATIVE:
+        n = book.q1("SELECT COUNT(*) FROM history WHERE action IN ('posted_deleted', 'posted_edited')")[0]
+        add("medium", "CREATIVE_MODE", "The service runs in CREATIVE_MODE: posted verifications can be changed and deleted"
+            + (f" ({n} so far, each in the history)" if n else "") + ". Right for putting a year together after the fact or "
+            "testing; before the books are final (the annual accounts, the tax return), turn it off.", count=n)
     start = book.books_start()
     if start is None:
         add("low", "EMPTY_BOOK", "The book is empty. Set the company (manage_book_settings), then the opening balances of the "
