@@ -108,6 +108,8 @@ Open `https://<domain>/` and paste `OPERATOR_TOKEN`: with one book it opens, wit
 
 **Connecting another agent is the person's to do**, on the page under *Agenter*: it shows the MCP address, makes a key for a named agent (shown once, kept only as its SHA-256, `ab_<book>_…`), gives the lines to paste into Hermes, Claude Code or any MCP client's JSON, lists every agent with access and when it last called, and revokes a key. A key made there reaches that book only, and only books the service already keeps. Keys in `MCP_KEYS` stay the operator's and are listed there but changed under Environment.
 
+![Connecting an agent on the book page](docs/agents.png)
+
 One service holds several books: a key names its book (`name:key:book`) and reaches nothing else. Each book is `/data/books/<book>/book.sqlite`; back up `/data`.
 
 ### Moving in from another system
