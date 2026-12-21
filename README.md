@@ -16,7 +16,7 @@ Agent:   agent_context()                                   today, the fiscal yea
 
 ![The book page: overview](docs/overview.png)
 
-The person opens their link and sees the same books: what needs attention, the deadlines, the drafts that wait for them, every verification with its document, the ledger, the income statement and balance sheet, the VAT return box by box, and the months to close.
+The person opens their link and sees the same books, with the pages on the left and on the right what happened, who did it and when (the agent's work and their own), opening the verification or invoice behind each line: what needs attention, the deadlines, the drafts that wait for them, every verification with its document, the ledger, the income statement and balance sheet, the VAT return box by box, and the months to close.
 
 ## Where it comes from
 
