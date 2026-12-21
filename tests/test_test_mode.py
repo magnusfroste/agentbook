@@ -68,3 +68,15 @@ class TestMode(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NextDeadlines(unittest.TestCase):
+    def test_a_yearly_vat_return_is_reported_however_far_ahead(self):
+        b = ledger.Book("nd", path=os.path.join(tempfile.mkdtemp(), "book.sqlite"))
+        b.set_settings({"vat_period": "yearly", "legal_form": "AB", "company_name": "X AB"}, "person")
+        b.create_entry("hermes", "Licens", b.today(), LINES)
+        nd = tools.t_context(b, {}, "hermes")["next_deadlines"]
+        kinds = {d["kind"] for d in nd}
+        self.assertIn("vat_return", kinds)
+        self.assertTrue(any(d["label"].startswith("Momsdeklaration helår") for d in nd))
+        self.assertIn("income_tax_return", kinds)
