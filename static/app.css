@@ -254,3 +254,7 @@ ul.rules li { margin: .3rem 0; }
 .drawer .note.warn ul.rules { margin: 0; padding-left: 1.1rem; }
 .drawer .table-wrap { margin-top: .75rem; }
 .nowrap { white-space: nowrap; }
+
+/* test mode: ALLOW_DELETE_POSTED */
+.testmode { background: var(--bad-soft, #fdecea); color: var(--bad, #a8261b); border-bottom: 1px solid currentColor;
+  padding: .55rem 1.2rem; font-size: .88rem; font-weight: 600; }

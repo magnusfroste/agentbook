@@ -21,6 +21,9 @@ from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get("DATA_DIR", "/data")
+# Test mode, for development and testing only: posted verifications can be deleted. A book run with it is
+# not a book under Bokföringslagen (5 kap. 5 §: an entry is permanent), and the page and the agent are told so.
+DELETE_POSTED = os.environ.get("ALLOW_DELETE_POSTED", "").strip().lower() in ("1", "true", "yes", "on")
 SLUG = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?")
 DEFAULT = "main"
 BOOKS = {}
@@ -859,6 +862,42 @@ class Book:
             db.execute("DELETE FROM entries WHERE id=?", (entry_id,))
             self.note(db, by, "draft_deleted", entry_id, description=e["description"], **({"reason": reason} if reason else {}))
         return {"deleted": entry_id}
+
+    def delete_posted(self, entry_id, by, reason=None):
+        """Test mode only: take a posted verification out of the book, as if it had never been booked."""
+        if not DELETE_POSTED:
+            raise Refused("POSTED_IS_FINAL", "A posted verification stays in the books. Correct it with action=void.")
+        e = self.entry(entry_id)
+        if e["status"] != "posted":
+            return self.delete_draft(entry_id, by, reason)
+        tied = [what for what, sql in (
+            ("an invoice", "SELECT 1 FROM invoices WHERE entry_id=?"), ("an invoice payment", "SELECT 1 FROM invoice_payments WHERE entry_id=?"),
+            ("an expense report", "SELECT 1 FROM expense_reports WHERE entry_id=? OR paid_entry_id=?"))
+            if self.q1(sql, (entry_id,) * sql.count("?"))]
+        if tied:
+            raise Refused("LINKED", f"{voucher(e)} is the booking of {tied[0]}, which would point at nothing. "
+                          + ("Credit the invoice instead." if "invoice" in tied[0] else "Leave it, or start the book anew."))
+        if e["reversed_by_id"] or self.q1("SELECT 1 FROM entries WHERE reverses_id=?", (entry_id,)):
+            raise Refused("LINKED", f"{voucher(e)} has a reversal: delete the reversal first.")
+        if self.q1("SELECT 1 FROM periods WHERE month=?", (e["entry_date"][:7],)):
+            raise Refused("PERIOD_CLOSED", f"{e['entry_date'][:7]} is closed: reopen it first.")
+        total = self.q1("SELECT COALESCE(SUM(debit_cents), 0) FROM lines WHERE entry_id=?", (entry_id,))[0]
+        guards = {n: sql for n, sql in self.q("SELECT name, sql FROM sqlite_master WHERE type='trigger' AND name IN "
+                                               "('posted_is_final_delete', 'posted_lines_delete')")}
+        with self.tx() as db:
+            for n in guards:
+                db.execute(f"DROP TRIGGER {n}")
+            if e["reverses_id"]:
+                db.execute("UPDATE entries SET reversed_by_id=NULL WHERE id=?", (e["reverses_id"],))
+            db.execute("DELETE FROM attachments WHERE entry_id=?", (entry_id,))
+            db.execute("DELETE FROM lines WHERE entry_id=?", (entry_id,))
+            db.execute("DELETE FROM entries WHERE id=?", (entry_id,))
+            for sql in guards.values():
+                db.execute(sql)
+            self.note(db, by, "posted_deleted", entry_id, voucher=voucher(e), description=e["description"],
+                      total_cents=total, **({"reason": reason} if reason else {}))
+        return {"deleted": entry_id, "voucher": voucher(e), "test_mode": True,
+                "note": "Test mode: the verification is gone and its number is a gap in the series."}
 
     def void_entry(self, entry_id, by, entry_date=None, reason=None, post=True):
         e = self.entry(entry_id)
