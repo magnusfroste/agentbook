@@ -100,7 +100,7 @@ def t_context(book, a, caller):
     frm, to = book.fy_range(fy)
     closed = sorted(r[0] for r in book.q("SELECT month FROM periods"))
     s = book.settings()
-    cal = vat_se.deadlines(book, days=60)
+    cal = vat_se.deadlines(book, days=400)
     out = {
         "book": book.slug, "company": s["company_name"] or None, "org_number": s["org_number"] or None,
         "legal_form": s["legal_form"] or None, "today": today, "time_zone": s["time_zone"], "currency": s["currency"],
@@ -112,7 +112,7 @@ def t_context(book, a, caller):
                                                 if s["agent_posting"] == "draft" else " (agents post directly)"),
         "drafts_waiting": book.q1("SELECT COUNT(*) FROM entries WHERE status='draft'")[0],
         "counts": book.counts(),
-        "next_deadlines": [d for d in cal["deadlines"] if d["status"] != "filed"][:4],
+        "next_deadlines": next_deadlines(cal["deadlines"]),
         "invoicing": invoicing_context(book),
         "expenses": expenses_context(book),
         "rules": RULES, "you_are": caller,
@@ -125,6 +125,17 @@ def t_context(book, a, caller):
                         "(manage_book_settings), then the first year's opening balances (manage_opening_balances) or "
                         "import the previous system's SIE file (read_sie_file, then import_sie_file).")
     return {k: v for k, v in out.items() if v is not None}
+
+
+def next_deadlines(cal):
+    """What is due in the next 60 days, and always the next one of each kind however far ahead: a yearly VAT
+    return due in February is the next thing to know about in December, not nothing."""
+    open_ = [d for d in cal if d["status"] != "filed"]
+    out = [d for d in open_ if d["days_left"] <= 60]
+    for d in open_:
+        if d["kind"] not in {x["kind"] for x in out}:
+            out.append(d)
+    return sorted(out, key=lambda d: d["due_date"])[:6]
 
 
 def t_settings(book, a, caller):
