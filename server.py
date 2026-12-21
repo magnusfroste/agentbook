@@ -42,7 +42,7 @@ import sie
 import tools
 from ledger import Refused
 
-SERVER_NAME, SERVER_VERSION = "agentbook", "0.2.3"
+SERVER_NAME, SERVER_VERSION = "agentbook", "0.3.0"
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 SECRET = (os.environ.get("LINK_SECRET") or secrets.token_hex(32)).encode()
 OPERATOR = os.environ.get("OPERATOR_TOKEN", "")
@@ -474,6 +474,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.say(413, error=f"At most {BODY_MAX // (1024 * 1024)} MB.")
         if path == "/open":
             return self.front_door(size)
+        if path == "/logout":  # the person signs out on this browser; the link still works
+            b = session_book(self)
+            if b:
+                log(f"{b.slug}: signed out from {client_ip(self)}")
+            gone = "book=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax" + ("; Secure" if PUBLIC_URL.startswith("https") else "")
+            return self.send(200, b'{"ok":true}', extra={"Set-Cookie": gone})
         if path.startswith("/api/"):  # the person, from the book page
             b = session_book(self)
             if not b:

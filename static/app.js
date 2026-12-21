@@ -63,6 +63,21 @@
       confirmDelete: "Ta bort utkastet?", confirmPost: "Bokför utkastet? Bokfört kan inte ändras, bara rättas.",
       error: "Det gick inte", closeX: "Stäng", noDocs: "Inget underlag bifogat.", removed: "borttaget",
       page: "Sida", prev: "Föregående", next: "Nästa", byAgent: "agent", byPerson: "du", bySie: "SIE-import",
+      menu: "Meny", activity: "Aktivitet", showActivity: "Visa aktivitet", hideActivity: "Dölj aktivitet", logout: "Logga ut",
+      you: "Du", owner: "Bokens ägare · personlig länk", today: "Idag", yesterday: "Igår", noActivity: "Ingen aktivitet ännu.",
+      system: "AgentBook",
+      act: { created: "skapade en verifikation", posted: "bokförde", draft_deleted: "tog bort ett utkast", documents_attached: "bifogade underlag",
+        document_removed: "tog bort underlag", invoice_drafted: "skapade ett fakturautkast", credit_note_drafted: "skapade ett kreditfakturautkast",
+        invoice_draft_updated: "ändrade ett fakturautkast", invoice_draft_deleted: "tog bort ett fakturautkast", invoice_issued: "utfärdade faktura",
+        credit_issued: "utfärdade kreditfaktura", invoice_payment: "registrerade betalning på faktura", invoice_sent: "skickade faktura",
+        invoice_send_prepared: "förberedde mejl för faktura", invoice_marked_sent: "markerade som skickad: faktura",
+        invoice_send_cancelled: "avbröt ett utskick", customer_created: "lade till kunden", customer_updated: "ändrade en kund",
+        customer_activated: "aktiverade en kund", customer_deactivated: "inaktiverade en kund", month_closed: "stängde", month_reopened: "öppnade",
+        settings: "ändrade inställningar", sie_imported: "importerade en SIE-fil", opening_balances_set: "satte ingående balanser",
+        opening_balance_deleted: "tog bort en ingående balans", filing_recorded: "registrerade en inlämnad deklaration",
+        filing_deleted: "tog bort en registrerad deklaration", fiscal_year_set: "lade upp räkenskapsår", fiscal_year_deleted: "tog bort räkenskapsår",
+        book_created: "boken skapades", tax_box_map_updated: "momsrutorna uppdaterades", template_created: "skapade konteringsmallen",
+        template_updated: "ändrade en konteringsmall", account_added: "lade till konto", account_updated: "ändrade konto" },
       setup: "Boken är ny. Fyll i företagsuppgifterna och importera förra årets SIE-fil, eller låt agenten lägga in ingående balanser.",
       nobank: "inga bankkonton bokförda",
       f: {
@@ -133,6 +148,21 @@
       confirmDelete: "Delete the draft?", confirmPost: "Post the draft? What is posted cannot change, only be corrected.",
       error: "That did not work", closeX: "Close", noDocs: "No document attached.", removed: "removed",
       page: "Page", prev: "Previous", next: "Next", byAgent: "agent", byPerson: "you", bySie: "SIE import",
+      menu: "Menu", activity: "Activity", showActivity: "Show activity", hideActivity: "Hide activity", logout: "Sign out",
+      you: "You", owner: "Owner of the books · personal link", today: "Today", yesterday: "Yesterday", noActivity: "No activity yet.",
+      system: "AgentBook",
+      act: { created: "created a verification", posted: "posted", draft_deleted: "deleted a draft", documents_attached: "attached documents",
+        document_removed: "removed a document", invoice_drafted: "drafted an invoice", credit_note_drafted: "drafted a credit note",
+        invoice_draft_updated: "changed an invoice draft", invoice_draft_deleted: "deleted an invoice draft", invoice_issued: "issued invoice",
+        credit_issued: "issued credit note", invoice_payment: "recorded a payment on invoice", invoice_sent: "sent invoice",
+        invoice_send_prepared: "prepared the mail for invoice", invoice_marked_sent: "marked as sent: invoice",
+        invoice_send_cancelled: "cancelled a send", customer_created: "added the customer", customer_updated: "changed a customer",
+        customer_activated: "activated a customer", customer_deactivated: "deactivated a customer", month_closed: "closed", month_reopened: "reopened",
+        settings: "changed the settings", sie_imported: "imported a SIE file", opening_balances_set: "set the opening balances",
+        opening_balance_deleted: "deleted an opening balance", filing_recorded: "recorded a filed return",
+        filing_deleted: "deleted a recorded return", fiscal_year_set: "set up fiscal year", fiscal_year_deleted: "deleted fiscal year",
+        book_created: "the book was created", tax_box_map_updated: "the VAT boxes were updated", template_created: "created the posting template",
+        template_updated: "changed a posting template", account_added: "added account", account_updated: "changed account" },
       setup: "The book is new. Fill in the company, then import last year's SIE file or let the agent set the opening balances.",
       nobank: "no bank accounts booked",
       f: {
@@ -201,29 +231,163 @@
   const card = (title, hint, ...body) => h("section", { class: "card" }, h("h2", null, title, hint ? h("span", { class: "hint" }, hint) : null), body);
   const chip = (text, cls) => h("span", { class: "chip " + (cls || "") }, text);
 
-  // --- frame -------------------------------------------------------------------------------------------
-  let main, nav;
+  // --- frame: pages on the left, the person at the bottom left, what happened on the right ------------
+  const ICONS = {
+    overview: "M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5",
+    invoices: "M7 3h8l4 4v14H7zM14.5 3v4.5H19M10 12.5h6M10 16.5h6",
+    entries: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
+    ledger: "M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19",
+    reports: "M4 20h16M7 16.5v-5M12 16.5V6M17 16.5v-8",
+    vat: "M18 6 6 18M8 6.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM19 17.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z",
+    periods: "M4.5 6h15v14h-15zM4.5 10h15M8.5 3.5v4M15.5 3.5v4",
+    accounts: "M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z",
+    settings: "M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1M15 5v4M9 10v4M17 15v4",
+    panel: "M4 5h16v14H4zM14.5 5v14", burger: "M4 7h16M4 12h16M4 17h16", close: "M6 6l12 12M18 6 6 18",
+    logout: "M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10",
+  };
+  function ico(name) {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("class", "ico"); svg.setAttribute("aria-hidden", "true");
+    const p = document.createElementNS(NS, "path");
+    p.setAttribute("d", ICONS[name]);
+    svg.append(p);
+    return svg;
+  }
+  const wide = () => window.matchMedia("(min-width: 1280px)").matches;
+  const small = () => window.matchMedia("(max-width: 860px)").matches;
+  let shell, main, nav, bar, feed, actBtn, menuPop;
+  S.activity = localStorage.getItem("ab.activity") === null ? wide() : localStorage.getItem("ab.activity") === "1";
+
   function frame() {
     const fySel = h("select", { "aria-label": L.fy, onchange: (e) => { S.fy = parseInt(e.target.value, 10); show(); } },
       S.years.map((y) => h("option", { value: y.fiscal_year, selected: y.fiscal_year === S.fy }, y.label)));
-    nav = h("nav", { class: "tabs" });
+    const company = S.ctx.company || root.dataset.company;
+    nav = h("nav", { class: "sidenav", "aria-label": L.menu });
     main = h("main", { class: "view" });
-    fill(root, 
-      h("header", { class: "top" }, h("div", { class: "top-in" },
-        h("div", { class: "brand" }, h("div", { class: "mark" }, "AB"),
-          h("div", null, h("h1", null, S.ctx.company || root.dataset.company), h("div", { class: "sub" },
-            [S.ctx.org_number, S.ctx.legal_form].filter(Boolean).join(" · ") || "AgentBook")),
-          h("div", { class: "spacer" }), h("label", { class: "row small muted" }, L.fy, fySel)),
-        nav)),
-      main);
+    bar = h("h1", { class: "bar-title" });
+    feed = h("div", { class: "feed" });
+    actBtn = h("button", { class: "icon-btn", onclick: () => setActivity(!S.activity) }, ico("panel"));
+    menuPop = h("div", { class: "profile-menu", hidden: true },
+      h("div", { class: "pm-head" }, h("strong", null, L.you), h("div", { class: "small muted" }, L.owner)),
+      h("button", { class: "pm-item", onclick: logout }, ico("logout"), L.logout));
+    shell = h("div", { class: "shell" },
+      h("aside", { class: "side" },
+        h("div", { class: "side-top" },
+          h("div", { class: "brand" }, h("div", { class: "mark" }, "AB"),
+            h("div", { class: "brand-text" }, h("div", { class: "company" }, company),
+              h("div", { class: "sub" }, [S.ctx.org_number, S.ctx.legal_form].filter(Boolean).join(" · ") || "AgentBook"))),
+          h("label", { class: "fy" }, h("span", null, L.fy), fySel)),
+        nav,
+        h("div", { class: "side-foot" }, menuPop,
+          h("button", { class: "profile", "aria-haspopup": "menu", onclick: (e) => { e.stopPropagation(); menuPop.hidden = !menuPop.hidden; } },
+            h("span", { class: "avatar" }, (company || "A").trim().charAt(0).toUpperCase()),
+            h("span", { class: "who" }, h("span", { class: "name" }, L.you), h("span", { class: "role" }, company))))),
+      h("div", { class: "scrim-side", onclick: () => shell.classList.remove("side-open") }),
+      h("div", { class: "center" },
+        h("header", { class: "bar" },
+          h("button", { class: "icon-btn burger", "aria-label": L.menu, onclick: () => shell.classList.toggle("side-open") }, ico("burger")),
+          bar, h("div", { class: "grow" }), actBtn),
+        main),
+      h("aside", { class: "activity", "aria-label": L.activity },
+        h("header", null, h("h2", null, L.activity),
+          h("button", { class: "icon-btn", "aria-label": L.hideActivity, onclick: () => setActivity(false) }, ico("close"))),
+        feed));
+    fill(root, shell);
+    document.addEventListener("click", () => { menuPop.hidden = true; });
     drawNav();
+    setActivity(S.activity, true);
   }
   function drawNav() {
     fill(nav, ...TABS.map((t) => h("button", {
-      "aria-current": S.tab === t ? "page" : null, onclick: () => { location.hash = t; },
-    }, L[t], t === "entries" && S.drafts ? h("span", { class: "count" }, S.drafts) : null,
+      "aria-current": S.tab === t ? "page" : null,
+      onclick: () => { location.hash = t; shell.classList.remove("side-open"); },
+    }, ico(t), h("span", { class: "label" }, L[t]), t === "entries" && S.drafts ? h("span", { class: "count" }, S.drafts) : null,
       t === "invoices" && S.toSend ? h("span", { class: "count" }, S.toSend) : null)));
+    if (bar) bar.textContent = L[S.tab];
   }
+  async function logout() {
+    await fetch("/logout", { method: "POST", credentials: "same-origin", headers: { "X-Book": "1" } }).catch(() => null);
+    location.href = "/";
+  }
+
+  // --- activity: the book's history, newest first, who did what ----------------------------------------
+  function setActivity(on, quiet) {
+    S.activity = on;
+    if (!quiet) localStorage.setItem("ab.activity", on ? "1" : "0");
+    shell.classList.toggle("with-activity", on);
+    actBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    actBtn.setAttribute("aria-label", on ? L.hideActivity : L.showActivity);
+    actBtn.title = on ? L.hideActivity : L.showActivity;
+    if (on) loadActivity();
+  }
+  const dayKey = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  function dayLabel(d) {
+    const today = new Date(), y = new Date(); y.setDate(today.getDate() - 1);
+    if (dayKey(d) === dayKey(today)) return L.today;
+    if (dayKey(d) === dayKey(y)) return L.yesterday;
+    return d.toLocaleDateString(LANG === "sv" ? "sv-SE" : "en-GB", { day: "numeric", month: "long", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+  }
+  function what(x) {
+    const d = x.detail || {};
+    let key = x.action;
+    if (key === "invoice_issued" && d.kind === "credit") key = "credit_issued";
+    const verb = L.act[key] || x.action.replace(/_/g, " ");
+    const extra = [];
+    if (d.voucher) extra.push(d.voucher);
+    if (d.number) extra.push(String(d.number));
+    if (d.name && (key === "customer_created" || key === "template_created" || key === "account_added")) extra.push(d.name);
+    if (d.code && key.startsWith("account_")) extra.unshift(d.code);
+    if (d.month) extra.push(monthName(d.month));
+    if (d.fiscal_year && key.startsWith("fiscal_year")) extra.push(String(d.fiscal_year));
+    const amount = d.amount_cents !== undefined ? d.amount_cents : d.total_cents;
+    return [verb + (extra.length ? " " + extra.join(" ") : ""), amount !== undefined && amount !== null ? money(amount) + " kr" : null];
+  }
+  async function loadActivity() {
+    if (!S.activity || !feed) return;
+    let rows;
+    try { rows = (await api("book_history", { limit: 60 })).history; } catch (_) { return; }
+    const newest = rows.length ? rows[0].id || rows[0].at : null;
+    if (newest === S.lastSeen && feed.childElementCount) return;
+    S.lastSeen = newest;
+    if (!rows.length) return fill(feed, h("p", { class: "muted small pad" }, L.noActivity));
+    // One thing done is one line: an invoice's or a payment's verification is not listed again as
+    // created and posted, a verification created and posted is one line, and a draft issued at once
+    // is only the issue.
+    const byInvoice = new Set(rows.filter((x) => x.entry_id && /^invoice_(issued|payment)$/.test(x.action)).map((x) => x.entry_id));
+    const postedIds = new Set(rows.filter((x) => x.action === "posted").map((x) => x.entry_id));
+    const issuedBy = new Set(rows.filter((x) => x.action === "invoice_issued" && x.detail).map((x) => x.by + ":" + x.detail.invoice));
+    const createdTotal = {};
+    rows.forEach((x) => { if (x.action === "created" && x.detail) createdTotal[x.entry_id] = x.detail.total_cents; });
+    const shown = rows.filter((x) => !((x.action === "created" || x.action === "posted") && byInvoice.has(x.entry_id))
+      && !(x.action === "created" && postedIds.has(x.entry_id))
+      && !(/^(invoice|credit_note)_drafted$/.test(x.action) && x.detail && issuedBy.has(x.by + ":" + x.detail.invoice)));
+    const out = []; let day = null;
+    for (const x of shown) {
+      const at = new Date(x.at.endsWith("Z") ? x.at : x.at + "Z");
+      if (dayKey(at) !== day) { day = dayKey(at); out.push(h("div", { class: "day" }, dayLabel(at))); }
+      const person = x.by === "person", sys = !x.by || x.by === "agentbook";
+      if (x.action === "posted" && createdTotal[x.entry_id] !== undefined) x.detail = { ...(x.detail || {}), total_cents: createdTotal[x.entry_id] };
+      const [text, amount] = what(x);
+      const d = x.detail || {};
+      const open = x.entry_id && x.action !== "draft_deleted" ? () => openEntry(x.entry_id)
+        : d.invoice && !/deleted/.test(x.action) ? () => openInvoice(d.invoice) : null;
+      out.push(h(open ? "button" : "div", { class: "event" + (open ? " click" : ""), onclick: open },
+        h("span", { class: "avatar small" + (person ? " you" : sys ? " sys" : "") }, person ? L.you.charAt(0) : (sys ? "A" : x.by.charAt(0).toUpperCase())),
+        h("span", { class: "ev-body" },
+          h("span", { class: "ev-line" }, h("strong", null, person ? L.you : sys ? L.system : x.by), " ", text),
+          h("span", { class: "ev-meta" }, at.toLocaleTimeString(LANG === "sv" ? "sv-SE" : "en-GB", { hour: "2-digit", minute: "2-digit" }),
+            amount ? " · " + amount : ""))));
+    }
+    fill(feed, out);
+  }
+  setInterval(async () => {
+    if (document.hidden || !shell) return;
+    const before = [S.drafts, S.toSend];
+    try { await refreshCtx(); } catch (_) { return; }
+    if (S.activity) loadActivity();
+    if (before[0] !== S.drafts || before[1] !== S.toSend) drawNav();
+  }, 20000);
   async function refreshCtx() {
     S.ctx = await api("agent_context");
     S.drafts = S.ctx.drafts_waiting || 0;
@@ -238,6 +402,7 @@
     fill(main, h("p", { class: "loading" }, "…"));
     try { await VIEWS[S.tab](); }
     catch (e) { fill(main, h("div", { class: "note bad" }, L.error + ": " + e.message)); }
+    loadActivity();
   }
 
   // --- drawer --------------------------------------------------------------------------------------------
@@ -812,7 +977,7 @@
   }
 
   VIEWS.settings = async () => {
-    const [st, hist, tpl] = await Promise.all([api("manage_book_settings", { action: "get" }), api("book_history", { limit: 30 }),
+    const [st, tpl] = await Promise.all([api("manage_book_settings", { action: "get" }),
       api("manage_accounting_template", { action: "list", limit: 200 })]);
     const s = st.settings;
     const field = (key, label, input) => h("label", null, h("span", null, label), input);
@@ -882,9 +1047,7 @@
         card(L.sieImport, null, h("p", { class: "small muted" }, L.sieImportHint), file, plan),
         card(L.sieExport, null, h("p", { class: "small muted" }, L.sieExportHint),
           h("div", { class: "row" }, S.years.filter((y) => y.entries).map((y) => h("a", { class: "btn small", href: "/export/sie?fiscal_year=" + y.fiscal_year }, L.download + " " + y.label)))))),
-    h("div", { class: "grid two section-gap" },
-      card(L.history, null, h("table", null, h("tbody", null, hist.history.map((x) => h("tr", null,
-        h("td", { class: "code small" }, x.at.replace("T", " ").slice(0, 16)), h("td", { class: "small" }, who(x.by)), h("td", { class: "small" }, x.action, x.entry_id ? " #" + x.entry_id : "")))))),
+    h("div", { class: "grid section-gap" },
       card(L.templates, tpl.templates.length + "", h("table", null, h("tbody", null, tpl.templates.slice(0, 40).map((t) => h("tr", null,
         h("td", null, t.name, h("div", { class: "small muted" }, t.lines.map((l) => l.account_code + (l.debit_pct ? " D" + l.debit_pct : " K" + l.credit_pct)).join(" · "))),
         h("td", { class: "num small muted" }, t.usage_count ? t.usage_count + " " + L.uses : ""))))))));
