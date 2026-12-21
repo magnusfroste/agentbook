@@ -42,7 +42,7 @@ import sie
 import tools
 from ledger import Refused
 
-SERVER_NAME, SERVER_VERSION = "agentbook", "0.7.0"
+SERVER_NAME, SERVER_VERSION = "agentbook", "0.7.1"
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 SECRET = (os.environ.get("LINK_SECRET") or secrets.token_hex(32)).encode()
 OPERATOR = os.environ.get("OPERATOR_TOKEN", "")
@@ -615,6 +615,9 @@ def main():
         ("public", PUBLIC_URL or "(PUBLIC_URL not set: links are relative)"),
         ("agents", "may also: " + ", ".join(sorted(tools.UNLOCK)) + " (AGENT_UNLOCK)" if tools.UNLOCK
                    else "the person's choices stay the person's (AGENT_UNLOCK not set)"),
+        ("creative", "every book (CREATIVE_MODE): posted entries can change" if ledger.CREATIVE
+                     else f"books {', '.join(sorted(ledger.CREATIVE_BOOKS))} (CREATIVE_MODE): posted entries can change"
+                     if ledger.CREATIVE_BOOKS else "off: posted entries are final"),
         ("people", "book page on: each book's link is at /health/books (Authorization: Bearer <OPERATOR_TOKEN>)" if OPERATOR
                    else "book page off (OPERATOR_TOKEN not set)"),
         *books,
