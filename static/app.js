@@ -63,6 +63,17 @@
       confirmDelete: "Ta bort utkastet?", confirmPost: "Bokför utkastet? Bokfört kan inte ändras, bara rättas.",
       error: "Det gick inte", closeX: "Stäng", noDocs: "Inget underlag bifogat.", removed: "borttaget",
       page: "Sida", prev: "Föregående", next: "Nästa", byAgent: "agent", byPerson: "du", bySie: "SIE-import",
+      agentCol: "Agent", agents: "Agenter", connectTitle: "Anslut en agent", connectHint: "Alla agenter som talar MCP: Hermes, Claude Code, Cursor och andra.",
+      step1: "1. Adressen", step2: "2. En nyckel för agenten", step3: "3. Lägg in den i agenten",
+      agentName: "Agentens namn", agentNamePh: "t.ex. claude eller hermes-anna", makeKey: "Skapa nyckel",
+      keyOnce: "Kopiera nyckeln nu. Den sparas bara som ett fingeravtryck och kan inte visas igen.", copy: "Kopiera", copied: "Kopierat.",
+      keyPh: "<nyckel>", withAccess: "Agenter med åtkomst", source: "Nyckel", lastUsed: "Senast använd", never: "aldrig",
+      byOperator: "från driften (MCP_KEYS)", madeHere: "skapad här", revoke: "Spärra", confirmRevoke: "Spärra nyckeln för {n}? Agenten når inte boken längre.",
+      revoked: "Spärrad.", operatorNote: "Nycklar från driften ändras under Environment i AgentHotel.",
+      rulesTitle: "Vad agenten får göra", rulesKey: "Nyckeln når bara den här boken, inget annat på servern.",
+      rulesDirect: "Agentens bokningar bokförs direkt.", rulesDraft: "Agentens bokningar blir utkast som du bokför, och den kan inte utfärda fakturor.",
+      rulesPerson: "Agenten förbereder fakturamejl; du skickar dem.", rulesAgent: "Agenten skickar fakturamejl själv.",
+      rulesChange: "Du ändrar det under Inställningar.", rulesTools: "verktyg över MCP", testIt: "Testa",
       menu: "Meny", activity: "Aktivitet", showActivity: "Visa aktivitet", hideActivity: "Dölj aktivitet", logout: "Logga ut",
       you: "Du", owner: "Bokens ägare · personlig länk", today: "Idag", yesterday: "Igår", noActivity: "Ingen aktivitet ännu.",
       system: "AgentBook",
@@ -77,7 +88,8 @@
         opening_balance_deleted: "tog bort en ingående balans", filing_recorded: "registrerade en inlämnad deklaration",
         filing_deleted: "tog bort en registrerad deklaration", fiscal_year_set: "lade upp räkenskapsår", fiscal_year_deleted: "tog bort räkenskapsår",
         book_created: "boken skapades", tax_box_map_updated: "momsrutorna uppdaterades", template_created: "skapade konteringsmallen",
-        template_updated: "ändrade en konteringsmall", account_added: "lade till konto", account_updated: "ändrade konto" },
+        template_updated: "ändrade en konteringsmall", account_added: "lade till konto", account_updated: "ändrade konto",
+        agent_key_created: "gav en nyckel till agenten", agent_key_revoked: "spärrade nyckeln för agenten" },
       setup: "Boken är ny. Fyll i företagsuppgifterna och importera förra årets SIE-fil, eller låt agenten lägga in ingående balanser.",
       nobank: "inga bankkonton bokförda",
       f: {
@@ -148,6 +160,17 @@
       confirmDelete: "Delete the draft?", confirmPost: "Post the draft? What is posted cannot change, only be corrected.",
       error: "That did not work", closeX: "Close", noDocs: "No document attached.", removed: "removed",
       page: "Page", prev: "Previous", next: "Next", byAgent: "agent", byPerson: "you", bySie: "SIE import",
+      agentCol: "Agent", agents: "Agents", connectTitle: "Connect an agent", connectHint: "Any agent that speaks MCP: Hermes, Claude Code, Cursor and others.",
+      step1: "1. The address", step2: "2. A key for the agent", step3: "3. Put it in the agent",
+      agentName: "The agent's name", agentNamePh: "e.g. claude or hermes-anna", makeKey: "Make a key",
+      keyOnce: "Copy the key now. It is kept only as a fingerprint and cannot be shown again.", copy: "Copy", copied: "Copied.",
+      keyPh: "<key>", withAccess: "Agents with access", source: "Key", lastUsed: "Last used", never: "never",
+      byOperator: "from the operator (MCP_KEYS)", madeHere: "made here", revoke: "Revoke", confirmRevoke: "Revoke the key of {n}? The agent no longer reaches the books.",
+      revoked: "Revoked.", operatorNote: "Keys from the operator are changed under Environment in AgentHotel.",
+      rulesTitle: "What the agent may do", rulesKey: "The key reaches these books only, nothing else on the server.",
+      rulesDirect: "The agent's bookings are posted at once.", rulesDraft: "The agent's bookings wait as drafts for you to post, and it cannot issue invoices.",
+      rulesPerson: "The agent prepares invoice mail; you send it.", rulesAgent: "The agent sends invoice mail itself.",
+      rulesChange: "You change this under Settings.", rulesTools: "tools over MCP", testIt: "Test",
       menu: "Menu", activity: "Activity", showActivity: "Show activity", hideActivity: "Hide activity", logout: "Sign out",
       you: "You", owner: "Owner of the books · personal link", today: "Today", yesterday: "Yesterday", noActivity: "No activity yet.",
       system: "AgentBook",
@@ -162,7 +185,8 @@
         opening_balance_deleted: "deleted an opening balance", filing_recorded: "recorded a filed return",
         filing_deleted: "deleted a recorded return", fiscal_year_set: "set up fiscal year", fiscal_year_deleted: "deleted fiscal year",
         book_created: "the book was created", tax_box_map_updated: "the VAT boxes were updated", template_created: "created the posting template",
-        template_updated: "changed a posting template", account_added: "added account", account_updated: "changed account" },
+        template_updated: "changed a posting template", account_added: "added account", account_updated: "changed account",
+        agent_key_created: "gave a key to the agent", agent_key_revoked: "revoked the key of the agent" },
       setup: "The book is new. Fill in the company, then import last year's SIE file or let the agent set the opening balances.",
       nobank: "no bank accounts booked",
       f: {
@@ -176,7 +200,7 @@
       },
     },
   }[LANG];
-  const TABS = ["overview", "invoices", "entries", "ledger", "reports", "vat", "periods", "accounts", "settings"];
+  const TABS = ["overview", "invoices", "entries", "ledger", "reports", "vat", "periods", "accounts", "agents", "settings"];
   const S = { ctx: null, years: [], fy: null, tab: "overview", sub: {}, drafts: 0 };
 
   // --- helpers ---------------------------------------------------------------------------------------
@@ -242,6 +266,7 @@
     periods: "M4.5 6h15v14h-15zM4.5 10h15M8.5 3.5v4M15.5 3.5v4",
     accounts: "M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z",
     settings: "M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1M15 5v4M9 10v4M17 15v4",
+    agents: "M9 3.5v4M15 3.5v4M6.5 7.5h11v3.5a5.5 5.5 0 0 1-11 0zM12 16.5v4",
     panel: "M4 5h16v14H4zM14.5 5v14", burger: "M4 7h16M4 12h16M4 17h16", close: "M6 6l12 12M18 6 6 18",
     logout: "M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10",
   };
@@ -336,7 +361,7 @@
     const extra = [];
     if (d.voucher) extra.push(d.voucher);
     if (d.number) extra.push(String(d.number));
-    if (d.name && (key === "customer_created" || key === "template_created" || key === "account_added")) extra.push(d.name);
+    if (d.name && (key === "customer_created" || key === "template_created" || key === "account_added" || key.startsWith("agent_key"))) extra.push(d.name);
     if (d.code && key.startsWith("account_")) extra.unshift(d.code);
     if (d.month) extra.push(monthName(d.month));
     if (d.fiscal_year && key.startsWith("fiscal_year")) extra.push(String(d.fiscal_year));
@@ -975,6 +1000,75 @@
     for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
     return btoa(s);
   }
+
+  // --- agents: how an agent outside reaches the books, and who already does --------------------------
+  function copyBox(text, cls) {
+    const pre = h("pre", { class: "snippet" + (cls ? " " + cls : "") }, text);
+    return h("div", { class: "copybox" }, pre, h("button", {
+      class: "btn small copy", onclick: async () => {
+        try { await navigator.clipboard.writeText(text); toast(L.copied); }
+        catch (_) { const r = document.createRange(); r.selectNodeContents(pre); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+      },
+    }, L.copy));
+  }
+  const SNIPPETS = {
+    "Hermes": (u, k) => "# config.yaml\nmcp_servers:\n  book:\n    url: " + u + "\n    headers:\n      Authorization: Bearer " + k,
+    "Claude Code": (u, k) => "claude mcp add --transport http book " + u + " \\\n  --header \"Authorization: Bearer " + k + "\"",
+    "JSON": (u, k) => JSON.stringify({ mcpServers: { book: { type: "http", url: u, headers: { Authorization: "Bearer " + k } } } }, null, 2),
+    "curl": (u, k) => "curl -s " + u + " \\\n  -H \"Authorization: Bearer " + k + "\" -H \"Content-Type: application/json\" \\\n  -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}'",
+  };
+  VIEWS.agents = async () => {
+    const r = await api("agent_keys", { action: "list" });
+    const url = r.mcp_url;
+    let key = null, kind = S.sub.snippet || "Hermes";
+    const howTo = h("div");
+    const keyBox = h("div");
+    const drawHow = () => fill(howTo,
+      h("div", { class: "seg section-gap" }, Object.keys(SNIPPETS).map((n) => h("button", {
+        "aria-pressed": n === kind ? "true" : "false", onclick: () => { kind = n; S.sub.snippet = n; drawHow(); },
+      }, n))),
+      copyBox(SNIPPETS[kind](url, key || L.keyPh), key ? "" : "placeholder"));
+    const name = h("input", { type: "text", placeholder: L.agentNamePh, maxlength: "32", "aria-label": L.agentName });
+    const make = h("form", { class: "row", onsubmit: async (e) => {
+      e.preventDefault();
+      const made = await act(() => api("agent_keys", { action: "create", name: name.value }));
+      if (!made) return;
+      key = made.key;
+      fill(keyBox, h("div", { class: "note warn section-gap" }, h("strong", null, made.name), " · ", L.keyOnce), copyBox(key, "key"));
+      name.value = "";
+      drawHow(); drawList(await api("agent_keys", { action: "list" }));
+    } }, name, h("button", { class: "btn primary", type: "submit" }, L.makeKey));
+    const listCard = h("div");
+    const when = (t) => (t ? t.replace("T", " ").slice(0, 16) : L.never);
+    const drawList = (x) => fill(listCard, card(L.withAccess, String(x.operator_keys.length + x.keys.length),
+      h("div", { class: "table-wrap" }, h("table", null, h("thead", null, h("tr", null, h("th", null, L.agentCol), h("th", null, L.source), h("th", null, L.lastUsed), h("th", null, ""))),
+        h("tbody", null,
+          x.operator_keys.map((k) => h("tr", null, h("td", null, h("strong", null, k.name)), h("td", { class: "small muted" }, L.byOperator),
+            h("td", { class: "code small" }, when(k.last_used)), h("td", null))),
+          x.keys.map((k) => h("tr", null, h("td", null, h("strong", null, k.name)),
+            h("td", { class: "small muted" }, L.madeHere + " " + k.created_at.slice(0, 10), h("div", { class: "code small" }, k.hint)),
+            h("td", { class: "code small" }, when(k.last_used)),
+            h("td", { class: "num" }, h("button", { class: "btn small danger", onclick: async () => {
+              if (!confirm(L.confirmRevoke.replace("{n}", k.name))) return;
+              if (await act(() => api("agent_keys", { action: "revoke", key_id: k.id }), L.revoked)) drawList(await api("agent_keys", { action: "list" }));
+            } }, L.revoke))))))),
+      x.operator_keys.length ? h("p", { class: "small muted" }, L.operatorNote) : null));
+    drawHow(); drawList(r);
+    fill(main,
+      h("div", { class: "grid two" },
+        card(L.connectTitle, L.connectHint,
+          h("h3", { class: "step" }, L.step1), copyBox(url),
+          h("h3", { class: "step" }, L.step2), make, keyBox,
+          h("h3", { class: "step" }, L.step3), howTo),
+        h("div", { class: "grid" },
+          card(L.rulesTitle, null, h("ul", { class: "rules" },
+            h("li", null, L.rulesKey),
+            h("li", null, r.policy.agent_posting === "draft" ? L.rulesDraft : L.rulesDirect),
+            h("li", null, r.policy.invoice_sending === "agent" ? L.rulesAgent : L.rulesPerson),
+            h("li", null, r.tools + " " + L.rulesTools)),
+            h("p", { class: "small muted" }, L.rulesChange)),
+          listCard)));
+  };
 
   VIEWS.settings = async () => {
     const [st, tpl] = await Promise.all([api("manage_book_settings", { action: "get" }),

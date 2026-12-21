@@ -198,6 +198,10 @@ CREATE TABLE IF NOT EXISTS filings(
   kind TEXT NOT NULL, period_from TEXT, period_to TEXT NOT NULL, due_date TEXT, filed_at TEXT NOT NULL,
   reference TEXT, amount_cents INTEGER, notes TEXT, recorded_by TEXT NOT NULL, recorded_at TEXT NOT NULL,
   UNIQUE (kind, period_to));
+CREATE TABLE IF NOT EXISTS agent_keys(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, hint TEXT NOT NULL,
+  created_at TEXT NOT NULL, created_by TEXT NOT NULL, revoked_at TEXT, revoked_by TEXT);
+CREATE TABLE IF NOT EXISTS agent_seen(name TEXT PRIMARY KEY, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS history(
   id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, by TEXT NOT NULL, action TEXT NOT NULL,
   entry_id INTEGER, detail TEXT);
@@ -1234,6 +1238,63 @@ class Book:
         return {"entries": r[0], "posted": r[1] or 0, "drafts": r[2] or 0, "first_date": r[3], "last_date": r[4],
                 "accounts_active": self.q1("SELECT COUNT(*) FROM accounts WHERE active=1")[0],
                 "templates": self.q1("SELECT COUNT(*) FROM templates WHERE active=1")[0]}
+
+    # --- agent keys made on the book page ---------------------------------------------------------
+    # A key is ab_<book>_<48 hex>: the book is in it, so a request finds its book without trying every
+    # one; only its SHA-256 is kept, and the person sees it once. Keys in MCP_KEYS stay the operator's.
+    KEY_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,31}")
+
+    def agent_keys(self):
+        seen = {r["name"]: r["at"] for r in self.q("SELECT name, at FROM agent_seen")}
+        return [dict(r) | {"last_used": seen.get(r["name"])} for r in
+                self.q("SELECT id, name, hint, created_at, created_by FROM agent_keys WHERE revoked_at IS NULL ORDER BY id")]
+
+    def seen_at(self, name):
+        r = self.q1("SELECT at FROM agent_seen WHERE name=?", (name,))
+        return r[0] if r else None
+
+    def create_agent_key(self, name, by, taken=()):
+        import hashlib
+        import secrets
+        name = (name or "").strip()
+        if not self.KEY_NAME.fullmatch(name):
+            raise Refused("BAD_NAME", "An agent's name is 1-32 letters, digits, space, dot, - or _, starting with a letter or digit.")
+        if name.lower() in {t.lower() for t in taken} or self.q1(
+                "SELECT 1 FROM agent_keys WHERE lower(name)=lower(?) AND revoked_at IS NULL", (name,)):
+            raise Refused("NAME_TAKEN", f"An agent called {name!r} already has a key here. Choose another name.")
+        key = f"ab_{self.slug}_{secrets.token_hex(24)}"
+        with self.tx() as db:
+            db.execute("INSERT INTO agent_keys(name, hash, hint, created_at, created_by) VALUES (?,?,?,?,?)",
+                       (name, hashlib.sha256(key.encode()).hexdigest(), key[:len(self.slug) + 8] + "…" + key[-4:], now_utc(), by))
+            self.note(db, by, "agent_key_created", name=name)
+        return key
+
+    def revoke_agent_key(self, kid, by):
+        r = self.q1("SELECT name FROM agent_keys WHERE id=? AND revoked_at IS NULL", (int(kid),))
+        if not r:
+            raise Refused("NOT_FOUND", "No such key, or it is already revoked.")
+        with self.tx() as db:
+            db.execute("UPDATE agent_keys SET revoked_at=?, revoked_by=? WHERE id=?", (now_utc(), by, int(kid)))
+            self.note(db, by, "agent_key_revoked", name=r[0])
+        return r[0]
+
+    def agent_of_key(self, key):
+        """The name of the agent a page-made key belongs to, or None."""
+        import hashlib
+        import hmac
+        digest = hashlib.sha256(key.encode()).hexdigest()
+        r = self.q1("SELECT name, hash FROM agent_keys WHERE hash=? AND revoked_at IS NULL", (digest,))
+        return r[0] if r and hmac.compare_digest(r[1], digest) else None
+
+    def mark_seen(self, name):
+        """When an agent last called, kept at most once every five minutes."""
+        import time
+        seen = self.__dict__.setdefault("_seen", {})
+        if time.monotonic() - seen.get(name, -1e9) < 300:
+            return
+        seen[name] = time.monotonic()
+        with self.tx() as db:
+            db.execute("INSERT INTO agent_seen(name, at) VALUES (?,?) ON CONFLICT(name) DO UPDATE SET at=excluded.at", (name, now_utc()))
 
     def history(self, limit=50, entry_id=None):
         rows = self.q("SELECT * FROM history" + (" WHERE entry_id=?" if entry_id else "") + " ORDER BY id DESC LIMIT ?",

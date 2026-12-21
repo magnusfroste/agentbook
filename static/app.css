@@ -122,6 +122,7 @@ textarea { width: 100%; min-height: 4rem; }
 
 /* cards */
 .grid { display: grid; gap: 1rem; }
+.grid > * { min-width: 0; }
 .kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .two { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem; }
@@ -232,3 +233,17 @@ ul.books code { font-size: .72rem; color: var(--muted); word-break: break-all; }
 .landing .links a { color: var(--accent); font-weight: 600; }
 .doorway { border-top: 1px solid var(--line); margin-top: 1.6rem; padding-top: 1.2rem; }
 .doorway h2 { font-size: 1rem; margin: 0 0 .3rem; }
+
+/* agents */
+h3.step { font-size: .85rem; margin: 1.1rem 0 .45rem; color: var(--muted); font-weight: 600; }
+.copybox { position: relative; }
+pre.snippet { margin: 0; padding: .65rem 5.6rem .65rem .75rem; background: var(--soft); border: 1px solid var(--line); border-radius: 8px;
+  font: .8rem/1.5 var(--mono); white-space: pre-wrap; word-break: break-all; }
+pre.snippet.placeholder { color: var(--muted); }
+pre.snippet.key { background: var(--warn-soft); border-color: var(--warn); color: var(--ink); font-weight: 600; }
+.copybox .copy { position: absolute; top: .4rem; right: .4rem; }
+.copybox + .copybox { margin-top: .5rem; }
+form.row input[type=text] { flex: 1; min-width: 12rem; }
+ul.rules { margin: 0 0 .6rem; padding-left: 1.1rem; }
+ul.rules li { margin: .3rem 0; }
+.note.warn.section-gap { margin-bottom: .5rem; }
