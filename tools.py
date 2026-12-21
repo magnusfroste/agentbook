@@ -2,6 +2,7 @@
 accounting skills, so what an agent learned there works here."""
 import json
 
+import expenses
 import invoicing
 import mailer
 import reports
@@ -18,7 +19,10 @@ RULES = ("Double-entry bookkeeping, amounts as integer öre/cents (125,50 kr = 1
          "current one. Prefer a template (manage_accounting_template action=list search=...) over inventing accounts. "
          "Opening balances are set once, for the first year the book carries; every later year's is derived (UB becomes IB). "
          "Invoices: fill in manage_invoice and let AgentBook calculate, number, book and render them; never write an "
-         "invoice yourself. An issued invoice is final: correct it with create_credit_note.")
+         "invoice yourself. An issued invoice is final: correct it with create_credit_note. "
+         "Expenses (utlägg) a person paid out of their own pocket: record each with manage_expenses, from its receipt, "
+         "never as a verification of your own; generate_monthly_expense_report gathers them, and approving the report "
+         "books what the company owes the person.")
 
 
 def need(args, *keys):
@@ -56,6 +60,15 @@ def posting_policy(book, caller):
 
 def sending_held(book, caller):
     return caller != PERSON and book.setting("invoice_sending") == "person"
+
+
+def expenses_context(book):
+    s = expenses.summary(book)
+    return {"approval": book.setting("expense_approval") + (" (you gather a report; the person approves it on the book page)"
+                                                            if book.setting("expense_approval") == "person" else " (agents approve reports)"),
+            "people": book.q1("SELECT COUNT(*) FROM expense_people WHERE active=1")[0],
+            "mileage_rates_cents_per_mil": expenses.rates(book),
+            **{k: v for k, v in s.items() if k != "ledger_2820_cents"}}
 
 
 def invoicing_context(book):
@@ -100,6 +113,7 @@ def t_context(book, a, caller):
         "counts": book.counts(),
         "next_deadlines": [d for d in cal["deadlines"] if d["status"] != "filed"][:4],
         "invoicing": invoicing_context(book),
+        "expenses": expenses_context(book),
         "rules": RULES, "you_are": caller,
     }
     if not book.books_start():
@@ -458,6 +472,93 @@ def t_payment(book, a, caller):
                                     a.get("account_code"), a.get("reference"))
 
 
+def t_expense_person(book, a, caller):
+    action = a.get("action") or "list"
+    fields = {k: a[k] for k in ("name", "email", "kind") if k in a}
+    if action == "list":
+        rows = expenses.people(book, bool(a.get("include_inactive")))
+        return {"total": len(rows), "people": rows}
+    if action == "get":
+        return expenses.find_person(book, a)
+    if action == "create":
+        return expenses.save_person(book, caller, None, **fields)
+    if action == "update":
+        need(a, "person_id")
+        return expenses.save_person(book, caller, int(a["person_id"]), **fields)
+    if action in ("activate", "deactivate"):
+        need(a, "person_id")
+        return expenses.set_person_active(book, caller, int(a["person_id"]), action == "activate")
+    raise Refused("BAD_ACTION", "action is list, get, create, update, activate or deactivate.")
+
+
+def t_expenses(book, a, caller):
+    action = a.get("action") or "list"
+    if action == "create":
+        return expenses.save(book, caller, a)
+    if action == "update":
+        need(a, "expense_id")
+        return expenses.save(book, caller, a, int(a["expense_id"]))
+    if action == "delete":
+        need(a, "expense_id")
+        return expenses.delete(book, caller, int(a["expense_id"]))
+    if action == "get":
+        need(a, "expense_id")
+        return expenses.out(book, int(a["expense_id"]))
+    if action == "list":
+        pid = expenses.find_person(book, a)["id"] if (a.get("person_id") or a.get("person")) else None
+        return expenses.rows(book, pid, a.get("status"), a.get("date_from"), a.get("date_to"), a.get("search"),
+                             a.get("limit") or 100, a.get("offset") or 0)
+    raise Refused("BAD_ACTION", "action is list, get, create, update or delete.")
+
+
+def t_expense_report_make(book, a, caller):
+    return expenses.generate(book, caller, a)
+
+
+def t_expense_reports(book, a, caller):
+    if a.get("report_id") not in (None, ""):
+        return expenses.report_out(book, int(a["report_id"]))
+    pid = expenses.find_person(book, a)["id"] if (a.get("person_id") or a.get("person")) else None
+    rows = expenses.reports(book, pid, a.get("status"), a.get("limit") or 100)
+    return {"total": len(rows), "reports": rows, "summary": expenses.summary(book)}
+
+
+def t_expense_approve(book, a, caller):
+    need(a, "report_id")
+    decision = a.get("decision") or "approve"
+    if decision == "reject":
+        return expenses.reject(book, caller, int(a["report_id"]), a.get("reason"))
+    if decision != "approve":
+        raise Refused("BAD_DECISION", "decision is approve or reject.")
+    if caller != PERSON and book.setting("expense_approval") == "person":
+        raise Refused("HELD_FOR_PERSON", "In this book a person approves expense reports, on the book page: the report is "
+                      "there for them. Tell the person it waits.")
+    held_issue(book, caller, "approving an expense report")
+    return expenses.approve(book, caller, int(a["report_id"]))
+
+
+def t_expense_paid(book, a, caller):
+    need(a, "report_id")
+    via = a.get("via") or "bank"
+    if via == "bank":
+        held_issue(book, caller, "paying an expense report back")
+    return expenses.mark_paid(book, caller, int(a["report_id"]), a.get("paid_on"), via, a.get("account_code"))
+
+
+def t_expense_rate(book, a, caller):
+    action = a.get("action") or "list"
+    if action == "list":
+        return {"rates_cents_per_mil": expenses.rates(book),
+                "note": "Öre per mil (10 km). Skatteverket's tax-free rate for one's own car is 25 kr/mil (2500); a company "
+                        "car 12 kr/mil (1200) on fossil fuel, 9.50 (950) electric. Above the tax-free rate is salary."}
+    if action == "set":
+        if caller != PERSON:
+            raise Refused("PERSON_ONLY", "Mileage rates decide what a person is paid: the person sets them on the book page.")
+        need(a, "key")
+        return {"rates_cents_per_mil": expenses.set_rate(book, caller, a["key"], a.get("cents_per_mil"))}
+    raise Refused("BAD_ACTION", "action is list or set.")
+
+
 def t_overdue(book, a, caller):
     return invoicing.overdue(book, a.get("as_of"))
 
@@ -711,6 +812,54 @@ TOOLS = [
      "Payment reminders by the book's plan (reminder_days, default 7 and 14 days after the due date): dry_run (default true) "
      "lists what is due; dry_run=false sends them, or prepares them for the person when invoice_sending is person. No fee "
      "or interest is added.", schema({"dry_run": B})),
+    ("manage_expense_person", t_expense_person, False,
+     "The people who pay for the company out of their own pocket and are paid back: employees, or the owner (kind=owner; "
+     "in an enskild firma the owner's expenses are their own money put in, 2018, nothing to pay back). list shows what "
+     "the company owes each and what they have not yet reported.",
+     schema({"action": {"type": "string", "enum": ["list", "get", "create", "update", "activate", "deactivate"]},
+             "person_id": I, "person": {"type": "string", "description": "get: the name"}, "name": S, "email": S,
+             "kind": {"type": "string", "enum": ["employee", "owner"]}, "include_inactive": B}, ["action"])),
+    ("manage_expenses", t_expenses, False,
+     "An expense (utlägg): something a person paid for the company themselves, one per receipt. Give person (or person_id), "
+     "spent_on, merchant, purpose (what for), account_code (the cost account), total_cents (VAT included), vat_cents and "
+     "vat_rate from the receipt, and document: the receipt ({ref: 'scan:412'} or {url}). Representation (6071/6072) also "
+     "needs attendees. Mileage in one's own car: kind=mileage, distance_km, purpose (the trip), rate_key (default own_car): "
+     "AgentBook computes it and books it on 7331. Nothing is booked until the person's report is approved. An expense in a "
+     "report cannot change; reject the report to correct it. list: status unreported, submitted, approved or paid.",
+     schema({"action": {"type": "string", "enum": ["list", "get", "create", "update", "delete"]}, "expense_id": I,
+             "person_id": I, "person": {"type": "string", "description": "The name of the person who paid"},
+             "kind": {"type": "string", "enum": ["receipt", "mileage"]}, "spent_on": DATE, "merchant": S, "purpose": S,
+             "account_code": S, "total_cents": I, "vat_cents": I, "vat_rate": {"type": "integer", "enum": [25, 12, 6, 0]},
+             "attendees": {"type": "string", "description": "Representation: who took part"},
+             "distance_km": {"type": "number"}, "rate_key": S,
+             "document": {"type": "object", "properties": {"label": S, "url": S, "ref": S}},
+             "status": {"type": "string", "enum": ["unreported", "submitted", "approved", "paid"]},
+             "search": S, "date_from": DATE, "date_to": DATE, "limit": I, "offset": I}, ["action"])),
+    ("generate_monthly_expense_report", t_expense_report_make, False,
+     "Gather a person's unreported expenses of a month (month='YYYY-MM'), a year (year), or a span (date_from, date_to) "
+     "into an expense report that waits for approval. Nothing is booked yet; warnings name receipts missing and "
+     "representation without attendees.",
+     schema({"person_id": I, "person": S, "month": {"type": "string", "description": "YYYY-MM"}, "year": I,
+             "date_from": DATE, "date_to": DATE, "title": S})),
+    ("list_expense_reports", t_expense_reports, True,
+     "Expense reports, those waiting for approval first: who, period, total, VAT, status (submitted, approved = to pay, "
+     "paid), the verification. report_id gives one with its expenses. status=to_pay lists what the company owes.",
+     schema({"report_id": I, "person_id": I, "person": S,
+             "status": {"type": "string", "enum": ["submitted", "approved", "paid", "to_pay"]}, "limit": I})),
+    ("approve_expense_report", t_expense_approve, False,
+     "Approve an expense report and book it (U series): each cost account and the input VAT (2641) against what the "
+     "company owes the person (2820), with the receipts as documents. Final once approved. decision=reject (with reason) "
+     "sends its expenses back to unreported, to correct and report again. When the book's expense_approval is person, "
+     "only the person approves, on the book page; an agent may still reject.",
+     schema({"report_id": I, "decision": {"type": "string", "enum": ["approve", "reject"]}, "reason": S}, ["report_id"])),
+    ("mark_expense_report_paid", t_expense_paid, False,
+     "The person has been paid back: via=bank books 2820 against the bank (account_code, default 1930) on paid_on; "
+     "via=salary marks it paid with the salary (the payroll books it).",
+     schema({"report_id": I, "paid_on": DATE, "via": {"type": "string", "enum": ["bank", "salary"]}, "account_code": S},
+            ["report_id"])),
+    ("manage_expense_rate", t_expense_rate, False,
+     "Mileage rates, öre per mil (10 km), by key (own_car ...). list for agents; the person sets them.",
+     schema({"action": {"type": "string", "enum": ["list", "set"]}, "key": S, "cents_per_mil": I})),
     ("book_history", t_history, True,
      "What was done in the book, newest first: who created, posted, voided, closed, imported or changed what.",
      schema({"limit": I, "entry_id": I})),

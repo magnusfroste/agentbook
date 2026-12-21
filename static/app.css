@@ -247,3 +247,10 @@ form.row input[type=text] { flex: 1; min-width: 12rem; }
 ul.rules { margin: 0 0 .6rem; padding-left: 1.1rem; }
 ul.rules li { margin: .3rem 0; }
 .note.warn.section-gap { margin-bottom: .5rem; }
+
+/* expenses */
+.chip.warn { background: var(--accent-soft, #e3efe9); color: var(--accent, #1f5f4a); }
+.warn-dot { color: var(--warn); font-weight: 700; cursor: help; }
+.drawer .note.warn ul.rules { margin: 0; padding-left: 1.1rem; }
+.drawer .table-wrap { margin-top: .75rem; }
+.nowrap { white-space: nowrap; }

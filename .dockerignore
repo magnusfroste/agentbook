@@ -9,6 +9,7 @@
 !invoicing.py
 !mailer.py
 !pdf.py
+!expenses.py
 !entrypoint.sh
 !static
 !data

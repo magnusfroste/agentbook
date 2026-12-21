@@ -87,6 +87,30 @@ Agent:   manage_customer(action="list", search="Nordbygg")
 
 ![The PDF](docs/invoice-pdf.png)
 
+## Expenses
+
+What someone paid for the company out of their own pocket (utlägg). The agent records one expense per receipt, often straight from AgentScan, and gathers them per person and month; the person approves.
+
+```text
+Person:  Here are Anna's receipts from October. Do her expense report.
+Agent:   manage_expenses(action="create", person="Anna Ek", spent_on="2026-10-14", merchant="SJ",
+              purpose="Tåg till Göteborg, möte Nordbygg", account_code="5810", total_cents=84800,
+              vat_cents=4800, vat_rate=6, document={"ref": "scan:101"})              … one per receipt
+         manage_expenses(action="create", person="Anna Ek", kind="mileage", distance_km=146,
+              purpose="Bil till kund i Uppsala t/r")                   → 365,00 kr on 7331 (25 kr/mil)
+         generate_monthly_expense_report(person="Anna Ek", month="2026-10")
+                                                     → report 1, 2 512,00 kr, waiting for you to approve
+```
+
+![An expense report waiting for approval](docs/expenses.png)
+
+- **People** who are paid back are a small register (`manage_expense_person`): employees, or the owner. In an enskild firma the owner's expenses are booked as their own money put in (2018), with nothing to pay back.
+- **Approving is booking**, in series U: each cost account and the input VAT (2641) against what the company owes the person (2820), with every receipt attached to the verification. An approved report is final, kept so by the database; a report not yet approved can be sent back with a reason, and its expenses are unreported again to correct.
+- **Paying back** books 2820 against the bank, or is marked paid with the salary, which the payroll books.
+- **Mileage** in one's own car needs no receipt: kilometres times the book's rate (`manage_expense_rate`; Skatteverket's tax-free 25 kr/mil by default), booked on 7331.
+- **Who approves** is the person's choice: by default the person does, on the page (`expense_approval=person`); the person can let the agent approve.
+- AgentBook warns about a receipt missing and about representation without attendees, and `check_books` names reports waiting, money owed, expenses unreported after 45 days and receipts missing.
+
 ## Run it
 
 ```bash
