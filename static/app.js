@@ -91,11 +91,13 @@
         book_created: "boken skapades", tax_box_map_updated: "momsrutorna uppdaterades", template_created: "skapade konteringsmallen",
         template_updated: "ändrade en konteringsmall", account_added: "lade till konto", account_updated: "ändrade konto",
         agent_key_created: "gav en nyckel till agenten", agent_key_revoked: "spärrade nyckeln för agenten",
-        expense_created: "förde in ett utlägg för", expense_created_n: "förde in utlägg för", expense_updated: "ändrade ett utlägg för", expense_deleted: "tog bort ett utlägg",
+        posted_deleted: "raderade (testläge)", expense_created: "förde in ett utlägg för", expense_created_n: "förde in utlägg för", expense_updated: "ändrade ett utlägg för", expense_deleted: "tog bort ett utlägg",
         expense_report_submitted: "sammanställde utlägg för", expense_report_approved: "godkände och bokförde utlägg för",
         expense_report_rejected: "skickade tillbaka utlägg för", expense_report_paid: "betalade ut utlägg till",
         expense_person_created: "lade till", expense_person_updated: "ändrade uppgifter för", expense_person_activated: "aktiverade",
         expense_person_deactivated: "inaktiverade" },
+      testMode: "Testläge: bokförda verifikationer kan raderas (ALLOW_DELETE_POSTED). Det här är ingen bok enligt bokföringslagen; stäng av det innan boken används på riktigt.",
+      delTest: "Radera (testläge)", confirmDelTest: "Radera den bokförda verifikationen? Den försvinner helt och numret blir en lucka i serien. Bara i testläge.",
       expenses: "Utlägg", toApprove: "Att godkänna", toPayBack: "Att betala ut", allReports: "Alla rapporter", unreported: "Ej redovisade",
       people: "Personer", person: "Person", period: "Period", nExp: "utlägg", owedTo: "Bolaget är skyldigt", owedHint: "godkända, ej utbetalda",
       unrepHint: "utlägg som inte är med i någon rapport", l2820: "2820 i bokföringen", l2820Hint: "skulder till anställda",
@@ -207,11 +209,13 @@
         book_created: "the book was created", tax_box_map_updated: "the VAT boxes were updated", template_created: "created the posting template",
         template_updated: "changed a posting template", account_added: "added account", account_updated: "changed account",
         agent_key_created: "gave a key to the agent", agent_key_revoked: "revoked the key of the agent",
-        expense_created: "recorded an expense for", expense_created_n: "recorded expenses for", expense_updated: "changed an expense for", expense_deleted: "deleted an expense",
+        posted_deleted: "deleted (test mode)", expense_created: "recorded an expense for", expense_created_n: "recorded expenses for", expense_updated: "changed an expense for", expense_deleted: "deleted an expense",
         expense_report_submitted: "gathered expenses for", expense_report_approved: "approved and booked expenses for",
         expense_report_rejected: "sent back expenses for", expense_report_paid: "paid back expenses to",
         expense_person_created: "added", expense_person_updated: "changed the details of", expense_person_activated: "activated",
         expense_person_deactivated: "deactivated" },
+      testMode: "Test mode: posted verifications can be deleted (ALLOW_DELETE_POSTED). This is not a book under the Swedish Bookkeeping Act; turn it off before the book is used for real.",
+      delTest: "Delete (test mode)", confirmDelTest: "Delete the posted verification? It is gone entirely and its number becomes a gap in the series. Test mode only.",
       expenses: "Expenses", toApprove: "To approve", toPayBack: "To pay back", allReports: "All reports", unreported: "Unreported",
       people: "People", person: "Person", period: "Period", nExp: "expenses", owedTo: "The company owes", owedHint: "approved, not paid back",
       unrepHint: "expenses in no report", l2820: "2820 in the ledger", l2820Hint: "owed to employees",
@@ -352,6 +356,7 @@
         h("header", { class: "bar" },
           h("button", { class: "icon-btn burger", "aria-label": L.menu, onclick: () => shell.classList.toggle("side-open") }, ico("burger")),
           bar, h("div", { class: "grow" }), actBtn),
+        S.ctx.test_mode ? h("div", { class: "testmode", role: "alert" }, L.testMode) : null,
         main),
       h("aside", { class: "activity", "aria-label": L.activity },
         h("header", null, h("h2", null, L.activity),
@@ -516,6 +521,11 @@
         const r = await act(() => api("manage_journal_entry", { action: "void", entry_id: e.id, reason }));
         if (r) { await refreshCtx(); openEntry(r.id); show(); }
       } }, L.correct));
+    }
+    if (e.status === "posted" && S.ctx.test_mode && !e.reversed_by) {
+      actions.append(h("button", { class: "btn danger", onclick: async () => {
+        if (confirm(L.confirmDelTest) && await act(() => api("manage_journal_entry", { action: "delete", entry_id: e.id }), L.removed)) after();
+      } }, L.delTest));
     }
     const link = (x) => h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); openEntry(x.id); } }, x.voucher || ("#" + x.id));
     drawer(

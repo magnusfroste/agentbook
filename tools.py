@@ -4,6 +4,7 @@ import json
 
 import expenses
 import invoicing
+import ledger
 import mailer
 import reports
 import sie
@@ -116,6 +117,9 @@ def t_context(book, a, caller):
         "expenses": expenses_context(book),
         "rules": RULES, "you_are": caller,
     }
+    if ledger.DELETE_POSTED:
+        out["test_mode"] = ("ALLOW_DELETE_POSTED is on: posted verifications can be deleted (manage_journal_entry "
+                            "action=delete). For development and testing only; this is not a book under Bokföringslagen.")
     if not book.books_start():
         out["setup"] = ("This book is new: set company_name, org_number, legal_form, vat_period and fiscal_start_month "
                         "(manage_book_settings), then the first year's opening balances (manage_opening_balances) or "
@@ -203,7 +207,10 @@ def t_entry(book, a, caller):
             out["waiting_for"] = "a person to post the correction on the book page"
         return out
     if action == "delete":
-        return book.delete_draft(entry_id_arg(book, a), caller, a.get("reason"))
+        eid = entry_id_arg(book, a)
+        if ledger.DELETE_POSTED and book.entry(eid)["status"] == "posted":
+            return book.delete_posted(eid, caller, a.get("reason"))
+        return book.delete_draft(eid, caller, a.get("reason"))
     raise Refused("BAD_ACTION", "action is create, list, get, void or delete.")
 
 

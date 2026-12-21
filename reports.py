@@ -214,6 +214,11 @@ def check_books(book, as_of=None):
     def add(sev, code, text, fix=None, **more):
         findings.append({"severity": sev, "code": code, "finding": text, **({"fix": fix} if fix else {}), **more})
 
+    import ledger
+    if ledger.DELETE_POSTED:
+        n = book.q1("SELECT COUNT(*) FROM history WHERE action='posted_deleted'")[0]
+        add("high", "TEST_MODE", "The service runs with ALLOW_DELETE_POSTED: posted verifications can be deleted"
+            + (f", and {n} have been" if n else "") + ". Fine for development and testing; a real book needs it off.", count=n)
     start = book.books_start()
     if start is None:
         add("low", "EMPTY_BOOK", "The book is empty. Set the company (manage_book_settings), then the opening balances of the "

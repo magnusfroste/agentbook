@@ -134,6 +134,8 @@ Open `https://<domain>/` and paste `OPERATOR_TOKEN`: with one book it opens, wit
 
 ![Connecting an agent on the book page](docs/agents.png)
 
+**Test mode.** While developing or testing, `ALLOW_DELETE_POSTED=true` lets a posted verification be deleted, by an agent (`manage_journal_entry action=delete`) or on the page, as if it had never been booked; the number becomes a gap. It is logged in the history, and it still refuses what would leave something pointing at nothing (an invoice's or expense report's booking, a verification with a reversal) and closed months. The page shows a red banner, `agent_context` says `test_mode`, and `check_books` gives a high finding. A book run this way is not a book under Bokföringslagen: leave it off for a real company.
+
 One service holds several books: a key names its book (`name:key:book`) and reaches nothing else. Each book is `/data/books/<book>/book.sqlite`; back up `/data`.
 
 ### Moving in from another system
