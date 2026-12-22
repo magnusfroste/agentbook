@@ -1,0 +1,374 @@
+[
+ {
+  "old_name": "Försäljning tjänster 25% moms",
+  "old_accounts": [
+   "1510",
+   "3010",
+   "2610"
+  ],
+  "index": 0
+ },
+ {
+  "old_name": "Försäljning 12% moms (livsmedel)",
+  "old_accounts": [
+   "1510",
+   "3010",
+   "2620"
+  ],
+  "index": 2
+ },
+ {
+  "old_name": "Försäljning 6% moms (böcker/kultur)",
+  "old_accounts": [
+   "1510",
+   "3010",
+   "2630"
+  ],
+  "index": 3
+ },
+ {
+  "old_name": "Försäljning inom EU (omvänd moms)",
+  "old_accounts": [
+   "1510",
+   "3310"
+  ],
+  "index": 4
+ },
+ {
+  "old_name": "Försäljning utanför EU",
+  "old_accounts": [
+   "1510",
+   "3380"
+  ],
+  "index": 5
+ },
+ {
+  "old_name": "Leverantörsfaktura med 25% moms",
+  "old_accounts": [
+   "4010",
+   "2640",
+   "2440"
+  ],
+  "index": 8
+ },
+ {
+  "old_name": "Kontorsfika & frukt",
+  "old_accounts": [
+   "7290",
+   "2640",
+   "1930"
+  ],
+  "index": 13
+ },
+ {
+  "old_name": "Utbildning & facklitteratur",
+  "old_accounts": [
+   "7310",
+   "2640",
+   "1930"
+  ],
+  "index": 22
+ },
+ {
+  "old_name": "Löneutbetalning",
+  "old_accounts": [
+   "7010",
+   "2710",
+   "1930",
+   "7210",
+   "2730"
+  ],
+  "index": 23
+ },
+ {
+  "old_name": "Utbetalning personalskatt",
+  "old_accounts": [
+   "2710",
+   "2730",
+   "1930"
+  ],
+  "index": 24
+ },
+ {
+  "old_name": "Avskrivning inventarier",
+  "old_accounts": [
+   "7510",
+   "1229"
+  ],
+  "index": 29
+ },
+ {
+  "old_name": "Upplupna intäkter",
+  "old_accounts": [
+   "1790",
+   "3010"
+  ],
+  "index": 30
+ },
+ {
+  "old_name": "Kreditfaktura",
+  "old_accounts": [
+   "3010",
+   "2610",
+   "1510"
+  ],
+  "index": 35
+ },
+ {
+  "old_name": "Arbetsgivaravgifter (avsättning)",
+  "old_accounts": [
+   "7210",
+   "2731"
+  ],
+  "index": 36
+ },
+ {
+  "old_name": "Semesterlöneskuld (avsättning)",
+  "old_accounts": [
+   "7080",
+   "7210",
+   "2890",
+   "2891"
+  ],
+  "index": 38
+ },
+ {
+  "old_name": "Tjänstepension (premie)",
+  "old_accounts": [
+   "7220",
+   "2440"
+  ],
+  "index": 39
+ },
+ {
+  "old_name": "Friskvårdsbidrag",
+  "old_accounts": [
+   "7399",
+   "1930"
+  ],
+  "index": 40
+ },
+ {
+  "old_name": "Utlägg anställd (med moms)",
+  "old_accounts": [
+   "6900",
+   "2640",
+   "1930"
+  ],
+  "index": 41
+ },
+ {
+  "old_name": "Personalfest",
+  "old_accounts": [
+   "7350",
+   "1930"
+  ],
+  "index": 42
+ },
+ {
+  "old_name": "Styrelsearvode",
+  "old_accounts": [
+   "7082",
+   "7210",
+   "2920",
+   "2731"
+  ],
+  "index": 43
+ },
+ {
+  "old_name": "Inköp varor inom EU (omvänd moms)",
+  "old_accounts": [
+   "4020",
+   "2645",
+   "2614",
+   "2440"
+  ],
+  "index": 44
+ },
+ {
+  "old_name": "Inköp tjänster inom EU (omvänd moms)",
+  "old_accounts": [
+   "6550",
+   "2645",
+   "2614",
+   "2440"
+  ],
+  "index": 45
+ },
+ {
+  "old_name": "Molntjänst/SaaS utländsk leverantör (omvänd moms)",
+  "old_accounts": [
+   "5420",
+   "2645",
+   "2614",
+   "2440"
+  ],
+  "index": 46
+ },
+ {
+  "old_name": "Annonsering Google/Meta (omvänd moms)",
+  "old_accounts": [
+   "5910",
+   "2645",
+   "2614",
+   "2440"
+  ],
+  "index": 47
+ },
+ {
+  "old_name": "Import varor utanför EU",
+  "old_accounts": [
+   "4000",
+   "2440"
+  ],
+  "index": 48
+ },
+ {
+  "old_name": "Importmoms (tullräkning)",
+  "old_accounts": [
+   "2640",
+   "2440"
+  ],
+  "index": 49
+ },
+ {
+  "old_name": "Hyresintäkt (momsfri)",
+  "old_accounts": [
+   "1510",
+   "3040"
+  ],
+  "index": 50
+ },
+ {
+  "old_name": "Provisionsintäkt 25% moms",
+  "old_accounts": [
+   "1510",
+   "3050",
+   "2610"
+  ],
+  "index": 51
+ },
+ {
+  "old_name": "Leasing personbil (halv moms)",
+  "old_accounts": [
+   "5600",
+   "2640",
+   "2440"
+  ],
+  "index": 62
+ },
+ {
+  "old_name": "Porto & frakt",
+  "old_accounts": [
+   "6230",
+   "2640",
+   "1930"
+  ],
+  "index": 64
+ },
+ {
+  "old_name": "Amortering banklån",
+  "old_accounts": [
+   "2310",
+   "1930"
+  ],
+  "index": 70
+ },
+ {
+  "old_name": "Nytt banklån utbetalt",
+  "old_accounts": [
+   "1930",
+   "2310"
+  ],
+  "index": 71
+ },
+ {
+  "old_name": "Valutakursförlust",
+  "old_accounts": [
+   "8420",
+   "1930"
+  ],
+  "index": 74
+ },
+ {
+  "old_name": "Överavskrivningar",
+  "old_accounts": [
+   "8830",
+   "2150"
+  ],
+  "index": 79
+ },
+ {
+  "old_name": "Varulager ökning",
+  "old_accounts": [
+   "1410",
+   "4990"
+  ],
+  "index": 80
+ },
+ {
+  "old_name": "Varulager minskning",
+  "old_accounts": [
+   "4990",
+   "1410"
+  ],
+  "index": 81
+ },
+ {
+  "old_name": "Avskrivning byggnad",
+  "old_accounts": [
+   "7810",
+   "1119"
+  ],
+  "index": 82
+ },
+ {
+  "old_name": "Avskrivning fordon",
+  "old_accounts": [
+   "7832",
+   "1159"
+  ],
+  "index": 83
+ },
+ {
+  "old_name": "Avskrivning immateriella tillgångar",
+  "old_accounts": [
+   "7830",
+   "1088"
+  ],
+  "index": 84
+ },
+ {
+  "old_name": "Nyemission",
+  "old_accounts": [
+   "1930",
+   "2010"
+  ],
+  "index": 85
+ },
+ {
+  "old_name": "Aktieägartillskott",
+  "old_accounts": [
+   "1930",
+   "2091"
+  ],
+  "index": 86
+ },
+ {
+  "old_name": "Koncernbidrag (lämnat)",
+  "old_accounts": [
+   "8810",
+   "1930"
+  ],
+  "index": 87
+ },
+ {
+  "old_name": "Kortbetalning försäljning 25% moms",
+  "old_accounts": [
+   "1580",
+   "3010",
+   "2610"
+  ],
+  "index": 88
+ }
+]
