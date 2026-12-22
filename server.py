@@ -42,7 +42,7 @@ import sie
 import tools
 from ledger import Refused
 
-SERVER_NAME, SERVER_VERSION = "agentbook", "0.8.0"
+SERVER_NAME, SERVER_VERSION = "agentbook", "0.8.1"
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 SECRET = (os.environ.get("LINK_SECRET") or secrets.token_hex(32)).encode()
 OPERATOR = os.environ.get("OPERATOR_TOKEN", "")
@@ -249,7 +249,7 @@ def t_agent_keys(b, a, caller):
     """The person's view of who reaches this book over MCP, and the keys they make and revoke. An agent's tool
     only where the operator opened it (AGENT_UNLOCK agent_keys): otherwise an agent cannot give itself or
     another agent a key."""
-    if not tools.may(caller, "agent_keys"):
+    if not tools.may(caller, "agent_keys", b):
         raise Refused("PERSON_ONLY", "Only the person whose books they are manages the agents' keys, on the book page.")
     who_ = "the person" if caller == tools.PERSON else f"agent {caller!r}"
     operators = sorted(n for n, s in KEYS.values() if s == b.slug)
@@ -268,10 +268,10 @@ def t_agent_keys(b, a, caller):
             "keys": b.agent_keys(),
             "policy": {"agent_posting": b.setting("agent_posting"), "invoice_sending": b.setting("invoice_sending"),
                        "expense_approval": b.setting("expense_approval")},
-            "unlocked": sorted(tools.UNLOCK)}
+            "unlocked": sorted(tools.unlocked(b))}
 
 
-if "agent_keys" in tools.UNLOCK:
+if tools.unlocked_anywhere("agent_keys"):
     TOOLS.append(("manage_agent_keys", t_agent_keys, False,
                   "Keys for other agents to reach this book over MCP, opened to agents by the operator (AGENT_UNLOCK "
                   "agent_keys): list (the address, every agent with access, when each last called), create (name: a key "
@@ -662,7 +662,10 @@ def main():
     if not os.environ.get("LINK_SECRET"):
         log("LINK_SECRET not set: sessions and download links stop working at every restart")
     if tools.UNLOCK_UNKNOWN:
-        log(f"AGENT_UNLOCK: ignored {', '.join(tools.UNLOCK_UNKNOWN)}; the locks are {', '.join(tools.LOCKS)} or all")
+        log(f"AGENT_UNLOCK: ignored {', '.join(tools.UNLOCK_UNKNOWN)}; the locks are {', '.join(tools.LOCKS)} or all, "
+            "for every book or as book:locks")
+    for slug in sorted(set(tools.UNLOCK_BOOKS) - set(ledger.BOOKS) - {s for _, s in KEYS.values()}):
+        log(f"AGENT_UNLOCK: no book {slug!r} (yet)")
     for _, slug in KEYS.values():
         ledger.book(slug)
     port = int(os.environ.get("PORT", "8000"))
@@ -673,8 +676,9 @@ def main():
     banner(f"agentbook {SERVER_VERSION}", "Bookkeeping for agents, a page for people", [
         ("mcp", f"POST :{port}/mcp, {len(TOOLS)} tools"),
         ("public", PUBLIC_URL or "(PUBLIC_URL not set: links are relative)"),
-        ("agents", "may also: " + ", ".join(sorted(tools.UNLOCK)) + " (AGENT_UNLOCK)" if tools.UNLOCK
-                   else "the person's choices stay the person's (AGENT_UNLOCK not set)"),
+        ("agents", "the person's choices stay the person's (AGENT_UNLOCK not set)" if not (tools.UNLOCK or tools.UNLOCK_BOOKS) else
+                   "; ".join(([f"every book: {', '.join(sorted(tools.UNLOCK)) or 'nothing'}"] if tools.UNLOCK or not tools.UNLOCK_BOOKS else [])
+                             + [f"{s}: {', '.join(sorted(v)) or 'nothing'}" for s, v in sorted(tools.UNLOCK_BOOKS.items())]) + " (AGENT_UNLOCK)"),
         ("creative", "every book (CREATIVE_MODE): posted entries can change" if ledger.CREATIVE
                      else f"books {', '.join(sorted(ledger.CREATIVE_BOOKS))} (CREATIVE_MODE): posted entries can change"
                      if ledger.CREATIVE_BOOKS else "off: posted entries are final"),

@@ -20,6 +20,7 @@ class Unlock(unittest.TestCase):
     def setUp(self):
         self.b = ledger.Book("ul", path=os.path.join(tempfile.mkdtemp(), "book.sqlite"))
         self.addCleanup(setattr, tools, "UNLOCK", set(tools.UNLOCK))
+        self.addCleanup(setattr, tools, "UNLOCK_BOOKS", dict(tools.UNLOCK_BOOKS))
 
     def test_true_and_false_read_as_all_and_none(self):
         self.assertEqual(tools.parse_unlock("true"), (set(tools.LOCKS), []))
@@ -62,6 +63,27 @@ class Unlock(unittest.TestCase):
         self.assertEqual(self.b.q1("SELECT created_by FROM agent_keys WHERE name='helper'")[0], "hermes")
         self.assertEqual(server.t_agent_keys(self.b, {"action": "list"}, "hermes")["unlocked"], ["agent_keys"])
 
+    def test_per_book(self):
+        A = set(tools.LOCKS)
+        self.assertEqual(tools.parse_unlock_env("all"), (A, {}, []))
+        self.assertEqual(tools.parse_unlock_env("mileage_rates,reopen_month"), ({"mileage_rates", "reopen_month"}, {}, []))
+        self.assertEqual(tools.parse_unlock_env("main:all; liteit:reopen_month,agent_posting"),
+                         (set(), {"main": A, "liteit": {"reopen_month", "agent_posting"}}, []))
+        self.assertEqual(tools.parse_unlock_env("all liteit:none"), (A, {"liteit": set()}, []))
+        self.assertEqual(tools.parse_unlock_env("main:everything"), (set(), {"main": set()}, ["everything"]))
+
+    def test_a_book_of_its_own_gets_exactly_its_list(self):
+        other = ledger.Book("real", path=os.path.join(tempfile.mkdtemp(), "book.sqlite"))
+        tools.UNLOCK, tools.UNLOCK_BOOKS = set(tools.LOCKS), {"real": set()}  # AGENT_UNLOCK="all; real:none"
+        T["manage_expense_rate"](self.b, {"action": "set", "key": "own_car", "cents_per_mil": 1800}, "hermes")
+        with self.assertRaises(Refused):
+            T["manage_expense_rate"](other, {"action": "set", "key": "own_car", "cents_per_mil": 1800}, "hermes")
+        with self.assertRaises(Refused):
+            T["manage_book_settings"](other, {"action": "set", "agent_posting": "draft"}, "hermes")
+        self.assertNotIn("unlocked_for_agents", T["agent_context"](other, {}, "hermes"))
+        self.assertEqual(len(T["agent_context"](self.b, {}, "hermes")["unlocked_for_agents"]), len(tools.LOCKS))
+        T["manage_expense_rate"](other, {"action": "set", "key": "own_car", "cents_per_mil": 1800}, tools.PERSON)  # the person still may
+
     def test_the_server_offers_the_tools_only_when_opened(self):
         code = "import server; print(sorted(t[0] for t in server.TOOLS if t[0] in ('manage_agent_keys', 'reopen_accounting_period')))"
         def run(v):
@@ -70,6 +92,7 @@ class Unlock(unittest.TestCase):
         self.assertEqual(run(""), "[]")
         self.assertEqual(run("reopen_month"), "['reopen_accounting_period']")
         self.assertEqual(run("all"), "['manage_agent_keys', 'reopen_accounting_period']")
+        self.assertEqual(run("liteit:reopen_month"), "['reopen_accounting_period']")  # offered; refused in other books
 
 
 if __name__ == "__main__":
