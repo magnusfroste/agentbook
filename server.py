@@ -42,7 +42,7 @@ import sie
 import tools
 from ledger import Refused
 
-SERVER_NAME, SERVER_VERSION = "agentbook", "0.7.2"
+SERVER_NAME, SERVER_VERSION = "agentbook", "0.8.0"
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 SECRET = (os.environ.get("LINK_SECRET") or secrets.token_hex(32)).encode()
 OPERATOR = os.environ.get("OPERATOR_TOKEN", "")
@@ -185,6 +185,34 @@ def session_book(handler):
                 if hmac.compare_digest(parts[2].encode(), book_code(parts[1])[:12].encode()):
                     return ledger.BOOKS.get(parts[1])
     return None
+
+
+def known_books(handler):
+    """The books this browser may switch between: '*' (opened with OPERATOR_TOKEN) or a set of names, from
+    the signed books cookie, and always the book it has open now."""
+    known = set()
+    for part in (handler.headers.get("Cookie") or "").split(";"):
+        name, _, value = part.strip().partition("=")
+        if name == "books":
+            parts = verify(value)
+            if parts and len(parts) == 2 and parts[0] == "k":
+                if parts[1] == "*":
+                    return "*"
+                known |= {s for s in parts[1].split(",") if s}
+    b = session_book(handler)
+    if b:
+        known.add(b.slug)
+    return known
+
+
+def cookie(name, value, seconds):
+    return (f"{name}={value}; Path=/; Max-Age={seconds}; HttpOnly; SameSite=Lax"
+            + ("; Secure" if PUBLIC_URL.startswith("https") else ""))
+
+
+def books_cookie(known):
+    keep = "*" if known == "*" else ",".join(sorted(s for s in known if s in ledger.BOOKS))
+    return cookie("books", sign("k", keep, seconds=SESSION_DAYS * 86400), SESSION_DAYS * 86400)
 
 
 def invoice_mac(slug, iid):
@@ -373,7 +401,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         for k, v in {**SECURITY, "Cache-Control": "no-store", **(extra or {})}.items():
-            self.send_header(k, v)
+            for one in (v if isinstance(v, list) else [v]):
+                self.send_header(k, one)
         self.end_headers()
         try:
             self.wfile.write(body)
@@ -386,12 +415,38 @@ class Handler(BaseHTTPRequestHandler):
     def lang(self):
         return page.language(self.headers.get("Accept-Language"), PAGE_LANG)
 
-    def open_book(self, b):
-        """The person's session for book b, then the book page."""
-        cookie = (f"book={sign('s', b.slug, book_code(b.slug)[:12], seconds=SESSION_DAYS * 86400)}; Path=/; "
-                  f"Max-Age={SESSION_DAYS * 86400}; HttpOnly; SameSite=Lax" + ("; Secure" if PUBLIC_URL.startswith("https") else ""))
+    def session_cookie(self, b):
+        return cookie("book", sign("s", b.slug, book_code(b.slug)[:12], seconds=SESSION_DAYS * 86400), SESSION_DAYS * 86400)
+
+    def open_book(self, b, operator=False):
+        """The person's session for book b, then the book page. The browser remembers the book, so the page
+        can switch back to it later (with OPERATOR_TOKEN: every book)."""
+        known = known_books(self)
+        known = "*" if operator or known == "*" else known | {b.slug}
         log(f"{b.slug}: book page opened from {client_ip(self)}")
-        return self.send(303, b"", extra={"Location": "/book", "Set-Cookie": cookie})
+        return self.send(303, b"", extra={"Location": "/book", "Set-Cookie": [self.session_cookie(b), books_cookie(known)]})
+
+    def book_list(self):
+        """POST /books from the book page: the books this browser can switch to."""
+        b = session_book(self)
+        known = known_books(self)
+        slugs = sorted(ledger.BOOKS) if known == "*" else sorted(s for s in known if s in ledger.BOOKS)
+        return self.send(200, json.dumps({"current": b.slug if b else None, "books": [
+            {"book": s, "company": ledger.BOOKS[s].setting("company_name") or s, "org_number": ledger.BOOKS[s].setting("org_number")}
+            for s in slugs]}, ensure_ascii=False).encode())
+
+    def switch_book(self, size):
+        """POST /switch {book}: open another book this browser already has."""
+        try:
+            slug = str(json.loads(self.rfile.read(size) or b"{}").get("book") or "")
+        except (ValueError, AttributeError):
+            slug = ""
+        known = known_books(self)
+        if slug not in ledger.BOOKS or (known != "*" and slug not in known):
+            return self.say(404, error="not a book this browser has opened")
+        b = ledger.BOOKS[slug]
+        log(f"{b.slug}: switched to from {client_ip(self)}")
+        return self.send(200, b'{"ok":true}', extra={"Set-Cookie": [self.session_cookie(b), books_cookie(known)]})
 
     def front_door(self, size):
         """POST /open from the home page: a link, its code, or OPERATOR_TOKEN (one book opens, several are listed)."""
@@ -408,8 +463,8 @@ class Handler(BaseHTTPRequestHandler):
                 books = overview()["books"]
                 log(f"operator opened the book list from {client_ip(self)}")
                 if len(books) == 1:
-                    return self.open_book(ledger.BOOKS[books[0]["book"]])
-                return self.html(200, page.books_page(self.lang(), books))
+                    return self.open_book(ledger.BOOKS[books[0]["book"]], operator=True)
+                return self.html(200, page.books_page(self.lang(), books), {"Set-Cookie": books_cookie("*")})
         if refused(self, "front door code"):
             return self.send(429, b'{"error":"too many tries"}', extra={"Retry-After": "60"})
         return self.html(401, page.home_page(self.lang(), wrong=True))
@@ -524,8 +579,13 @@ class Handler(BaseHTTPRequestHandler):
             b = session_book(self)
             if b:
                 log(f"{b.slug}: signed out from {client_ip(self)}")
-            gone = "book=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax" + ("; Secure" if PUBLIC_URL.startswith("https") else "")
-            return self.send(200, b'{"ok":true}', extra={"Set-Cookie": gone})
+            return self.send(200, b'{"ok":true}', extra={"Set-Cookie": [cookie("book", "", 0), cookie("books", "", 0)]})
+        if path in ("/books", "/switch"):  # the book page's book switcher
+            if not session_book(self):
+                return self.say(401, error="no session")
+            if self.headers.get("X-Book") != "1":
+                return self.say(403, error="not from the book page")
+            return self.book_list() if path == "/books" else self.switch_book(size)
         if path.startswith("/api/"):  # the person, from the book page
             b = session_book(self)
             if not b:

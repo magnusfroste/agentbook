@@ -81,6 +81,7 @@
         agent_keys: "skapa och spärra nycklar för andra agenter" },
       rulesExpPerson: "Agenten för in utlägg; du godkänner rapporterna.", rulesExpAgent: "Agenten godkänner och bokför utlägg själv.",
       rulesChange: "Du ändrar det under Inställningar.", rulesTools: "verktyg över MCP", testIt: "Testa",
+      switchBook: "Byt bolag", otherBooks: "Bolag du har öppnat här",
       menu: "Meny", activity: "Aktivitet", showActivity: "Visa aktivitet", hideActivity: "Dölj aktivitet", logout: "Logga ut",
       you: "Du", owner: "Bokens ägare · personlig länk", today: "Idag", yesterday: "Igår", noActivity: "Ingen aktivitet ännu.",
       system: "AgentBook",
@@ -206,6 +207,7 @@
         agent_keys: "make and revoke keys for other agents" },
       rulesExpPerson: "The agent records expenses; you approve the reports.", rulesExpAgent: "The agent approves and books expenses itself.",
       rulesChange: "You change this under Settings.", rulesTools: "tools over MCP", testIt: "Test",
+      switchBook: "Switch company", otherBooks: "Companies opened here",
       menu: "Menu", activity: "Activity", showActivity: "Show activity", hideActivity: "Hide activity", logout: "Sign out",
       you: "You", owner: "Owner of the books · personal link", today: "Today", yesterday: "Yesterday", noActivity: "No activity yet.",
       system: "AgentBook",
@@ -356,9 +358,7 @@
     shell = h("div", { class: "shell" },
       h("aside", { class: "side" },
         h("div", { class: "side-top" },
-          h("div", { class: "brand" }, h("div", { class: "mark" }, "AB"),
-            h("div", { class: "brand-text" }, h("div", { class: "company" }, company),
-              h("div", { class: "sub" }, [S.ctx.org_number, S.ctx.legal_form].filter(Boolean).join(" · ") || "AgentBook"))),
+          brand(company),
           h("label", { class: "fy" }, h("span", null, L.fy), fySel)),
         nav,
         h("div", { class: "side-foot" }, menuPop,
@@ -380,6 +380,32 @@
     document.addEventListener("click", () => { menuPop.hidden = true; });
     drawNav();
     setActivity(S.activity, true);
+  }
+  // The company at the top: with more than one book opened in this browser, a menu to switch between them.
+  function brand(company) {
+    const inner = [h("div", { class: "mark" }, "AB"),
+      h("div", { class: "brand-text" }, h("div", { class: "company" }, company),
+        h("div", { class: "sub" }, [S.ctx.org_number, S.ctx.legal_form].filter(Boolean).join(" · ") || "AgentBook"))];
+    const others = (S.books || []);
+    if (others.length < 2) return h("div", { class: "brand" }, ...inner);
+    const pop = h("div", { class: "profile-menu book-menu", role: "menu", hidden: true },
+      h("div", { class: "pm-head small muted" }, L.otherBooks),
+      others.map((b) => h("button", { class: "pm-item", role: "menuitemradio", "aria-checked": b.book === S.ctx.book ? "true" : "false",
+        onclick: async (e) => {
+          e.stopPropagation();
+          if (b.book === S.ctx.book) { pop.hidden = true; return; }
+          const r = await fetch("/switch", { method: "POST", credentials: "same-origin",
+            headers: { "Content-Type": "application/json", "X-Book": "1" }, body: JSON.stringify({ book: b.book }) });
+          if (r.ok) { location.hash = "overview"; location.reload(); } else toast(L.error);
+        } },
+        h("span", { class: "avatar small" }, (b.company || "?").trim().charAt(0).toUpperCase()),
+        h("span", { class: "who" }, h("span", { class: "name" }, b.company), h("span", { class: "role" }, [b.org_number, b.book].filter(Boolean).join(" · "))),
+        b.book === S.ctx.book ? h("span", { class: "check", "aria-hidden": "true" }, "✓") : null)));
+    document.addEventListener("click", () => { pop.hidden = true; });
+    return h("div", { class: "brand-wrap" },
+      h("button", { class: "brand switch", "aria-haspopup": "menu", title: L.switchBook,
+                    onclick: (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; } }, ...inner, h("span", { class: "chev", "aria-hidden": "true" }, "▾")),
+      pop);
   }
   function drawNav() {
     fill(nav, ...TABS.map((t) => h("button", {
@@ -1382,6 +1408,8 @@
     try {
       await refreshCtx();
       S.years = (await api("list_fiscal_years")).fiscal_years;
+      S.books = await fetch("/books", { method: "POST", credentials: "same-origin", headers: { "X-Book": "1" } })
+        .then((r) => (r.ok ? r.json() : null)).then((d) => (d ? d.books : []), () => []);
       S.fy = S.ctx.fiscal_year.key;
       frame();
       window.addEventListener("hashchange", show);

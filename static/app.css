@@ -259,3 +259,12 @@ ul.rules li { margin: .3rem 0; }
 .side-foot .creative { display: grid; gap: .15rem; margin: 0 .5rem .6rem; padding: .55rem .7rem; border-radius: 8px;
   background: var(--warn-soft); color: var(--warn); font-size: .8rem; line-height: 1.35; cursor: help; }
 .side-foot .creative strong { font-size: .85rem; }
+
+/* book switcher: the company at the top of the left panel */
+.brand-wrap { position: relative; }
+.brand.switch { width: 100%; border: 0; background: none; border-radius: 8px; cursor: pointer; text-align: left; font: inherit; color: inherit; padding: .3rem .35rem; }
+.brand.switch:hover, .brand.switch[aria-expanded="true"] { background: var(--line); }
+.brand .chev { margin-left: auto; color: var(--muted); font-size: .8rem; }
+.book-menu { top: calc(100% + .3rem); bottom: auto; }
+.book-menu .pm-item[aria-checked="true"] { background: var(--soft); }
+.book-menu .check { margin-left: auto; color: var(--accent); font-weight: 700; }

@@ -130,6 +130,8 @@ mcp_servers:
 
 Open `https://<domain>/` and paste `OPERATOR_TOKEN`: with one book it opens, with several it lists each book with the **link for its owner**. `curl -H "Authorization: Bearer $OPERATOR_TOKEN" https://<domain>/health/books` gives the same list as JSON. The owner opens their link, or pastes it or its code on the same front page; it sets a session cookie for 30 days and takes the code out of the address bar.
 
+**Switching company.** The browser remembers every book it has opened (in a signed cookie, 30 days); with `OPERATOR_TOKEN` it may open every book. With more than one, the company name at the top of the left panel is a menu to switch between them without a new link. Signing out forgets them all. A browser with only one company's link never sees the others.
+
 **Connecting another agent is the person's to do**, on the page under *Agenter*: it shows the MCP address, makes a key for a named agent (shown once, kept only as its SHA-256, `ab_<book>_…`), gives the lines to paste into Hermes, Claude Code or any MCP client's JSON, lists every agent with access and when it last called, and revokes a key. A key made there reaches that book only, and only books the service already keeps. Keys in `MCP_KEYS` stay the operator's and are listed there but changed under Environment.
 
 ![Connecting an agent on the book page](docs/agents.png)
