@@ -62,6 +62,7 @@
       voidPrompt: "Varför rättas verifikationen? Den finns kvar; en spegelverifikation daterad i dag tar ut den.",
       confirmDelete: "Ta bort utkastet?", confirmPost: "Bokför utkastet? Bokfört kan inte ändras, bara rättas.",
       error: "Det gick inte", closeX: "Stäng", noDocs: "Inget underlag bifogat.", removed: "borttaget",
+      newestTop: "Nyast överst", oldestTop: "Äldst överst", sortBy: "Sortering",
       page: "Sida", prev: "Föregående", next: "Nästa", byAgent: "agent", byPerson: "du", bySie: "SIE-import",
       agentCol: "Agent", agents: "Agenter", connectTitle: "Anslut en agent", connectHint: "Alla agenter som talar MCP: Hermes, Claude Code, Cursor och andra.",
       step1: "1. Adressen", step2: "2. En nyckel för agenten", step3: "3. Lägg in den i agenten",
@@ -186,6 +187,7 @@
       voidPrompt: "Why is the verification corrected? It stays; a mirror entry dated today cancels it.",
       confirmDelete: "Delete the draft?", confirmPost: "Post the draft? What is posted cannot change, only be corrected.",
       error: "That did not work", closeX: "Close", noDocs: "No document attached.", removed: "removed",
+      newestTop: "Newest first", oldestTop: "Oldest first", sortBy: "Order",
       page: "Page", prev: "Previous", next: "Next", byAgent: "agent", byPerson: "you", bySie: "SIE import",
       agentCol: "Agent", agents: "Agents", connectTitle: "Connect an agent", connectHint: "Any agent that speaks MCP: Hermes, Claude Code, Cursor and others.",
       step1: "1. The address", step2: "2. A key for the agent", step3: "3. Put it in the agent",
@@ -1010,6 +1012,18 @@
       card({ submitted: L.toApprove, to_pay: L.toPayBack, all: L.allReports }[st], r.total + "", empty ? h("p", { class: "empty" }, L.expEmpty) : reportTable(r.reports)));
   };
 
+  // Date order, newest or oldest on top: kept per list in the browser.
+  function newestFirst(list, dflt) {
+    const v = localStorage.getItem("ab.sort." + list);
+    return v === null ? dflt : v === "newest";
+  }
+  function sortSeg(list, dflt, redraw) {
+    const newest = newestFirst(list, dflt);
+    return h("div", { class: "seg", role: "group", "aria-label": L.sortBy }, [[true, L.newestTop], [false, L.oldestTop]].map(([v, label]) =>
+      h("button", { "aria-pressed": newest === v ? "true" : "false",
+                    onclick: () => { localStorage.setItem("ab.sort." + list, v ? "newest" : "oldest"); redraw(); } }, label)));
+  }
+
   VIEWS.entries = async () => {
     const st = S.sub.entries || "all";
     let page = 0;
@@ -1018,7 +1032,7 @@
     const seg = h("div", { class: "seg" }, [["all", L.all], ["posted", L.onlyPosted], ["draft", L.onlyDrafts], ["nodocs", L.withoutDocs]].map(([k, label]) =>
       h("button", { "aria-pressed": st === k ? "true" : "false", onclick: () => { location.hash = "entries/" + k; } }, label)));
     async function load() {
-      const args = { action: "list", limit: 100, offset: page * 100, newest_first: true, search: search.value || null };
+      const args = { action: "list", limit: 100, offset: page * 100, newest_first: newestFirst("entries", true), search: search.value || null };
       if (st !== "draft") args.fiscal_year = S.fy;
       if (st === "posted" || st === "draft") args.status = st;
       if (st === "nodocs") args.without_documents = true;
@@ -1031,7 +1045,7 @@
     }
     let timer;
     search.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { page = 0; load(); }, 250); });
-    fill(main, h("div", { class: "toolbar" }, search, seg), card(L.entries, null, list));
+    fill(main, h("div", { class: "toolbar" }, search, seg, sortSeg("entries", true, VIEWS.entries)), card(L.entries, null, list));
     await load();
   };
 
@@ -1043,17 +1057,18 @@
       tb.accounts.map((a) => h("option", { value: a.account_code, selected: a.account_code === chosen }, a.account_code + " " + a.account_name)));
     const gl = await api("accounting_reports", { type: "general_ledger", fiscal_year: S.fy, account_code: chosen });
     const a = gl.accounts[0];
-    fill(main, h("div", { class: "toolbar" }, sel),
+    const newest = newestFirst("ledger", false);
+    const opening = h("tr", { class: "sub" }, h("td"), h("td"), h("td", null, L.opening), h("td"), h("td"), numTd(a.opening_cents));
+    const closing = h("tr", { class: "sum" }, h("td"), h("td"), h("td", null, L.closing), numTd(a.debit_cents), numTd(a.credit_cents), numTd(a.closing_cents));
+    const txs = a.transactions.map((t) => h("tr", { class: "click", onclick: () => openEntry(t.entry_id) },
+      h("td", { class: "code" }, t.voucher), h("td", { class: "code" }, t.date), h("td", null, t.description),
+      h("td", { class: "num" }, t.debit_cents ? money(t.debit_cents) : ""), h("td", { class: "num" }, t.credit_cents ? money(t.credit_cents) : ""),
+      numTd(t.balance_cents)));
+    fill(main, h("div", { class: "toolbar" }, sel, sortSeg("ledger", false, VIEWS.ledger)),
       card(a.account_code + " " + a.account_name, gl.from_date + " – " + gl.to_date, h("div", { class: "table-wrap" }, h("table", null,
         h("thead", null, h("tr", null, h("th", null, L.voucher), h("th", null, L.date), h("th", null, L.text),
           h("th", { class: "num" }, L.debit), h("th", { class: "num" }, L.credit), h("th", { class: "num" }, L.balance))),
-        h("tbody", null,
-          h("tr", { class: "sub" }, h("td"), h("td"), h("td", null, L.opening), h("td"), h("td"), numTd(a.opening_cents)),
-          a.transactions.map((t) => h("tr", { class: "click", onclick: () => openEntry(t.entry_id) },
-            h("td", { class: "code" }, t.voucher), h("td", { class: "code" }, t.date), h("td", null, t.description),
-            h("td", { class: "num" }, t.debit_cents ? money(t.debit_cents) : ""), h("td", { class: "num" }, t.credit_cents ? money(t.credit_cents) : ""),
-            numTd(t.balance_cents))),
-          h("tr", { class: "sum" }, h("td"), h("td"), h("td", null, L.closing), numTd(a.debit_cents), numTd(a.credit_cents), numTd(a.closing_cents)))))));
+        h("tbody", null, newest ? [closing, ...txs.reverse(), opening] : [opening, ...txs, closing])))));
   };
 
   VIEWS.reports = async () => {
