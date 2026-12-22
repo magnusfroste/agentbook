@@ -2,6 +2,7 @@
 accounting skills, so what an agent learned there works here."""
 import json
 import os
+import re
 
 import expenses
 import invoicing
@@ -27,7 +28,9 @@ RULES = ("Double-entry bookkeeping, amounts as integer öre/cents (125,50 kr = 1
          "books what the company owes the person.")
 
 
-# What is the person's alone, unless the operator opens it to agents with AGENT_UNLOCK (a comma list, or all).
+# What is the person's alone, unless the operator opens it to agents with AGENT_UNLOCK: a comma list of locks
+# (or all) for every book, and/or book:locks for one book, separated by ; or spaces. A book named on its own
+# gets exactly its list, not the shared one: "all; liteit:none" opens everything except in liteit.
 # Each one decides what an agent may do without the person, so each is opened by name.
 LOCKS = {
     "agent_posting": "change agent_posting: whether what agents book posts directly or waits as a draft",
@@ -48,12 +51,38 @@ def parse_unlock(value):
     return words & set(LOCKS), sorted(words - set(LOCKS) - none)
 
 
-UNLOCK, UNLOCK_UNKNOWN = parse_unlock(os.environ.get("AGENT_UNLOCK", ""))
+def parse_unlock_env(value):
+    """AGENT_UNLOCK as (the shared set, {book: its own set}, words not known)."""
+    shared, per_book, unknown = set(), {}, []
+    for item in re.split(r"[;\s]+", str(value or "").strip()):
+        if not item:
+            continue
+        slug, sep, locks = item.partition(":")
+        got, bad = parse_unlock(locks if sep else item)
+        unknown += bad
+        if sep:
+            per_book[slug.strip().lower()] = per_book.get(slug.strip().lower(), set()) | got
+        else:
+            shared |= got
+    return shared, per_book, sorted(set(unknown))
 
 
-def may(caller, lock):
-    """The person may always; an agent only where the operator opened the lock."""
-    return caller == PERSON or lock in UNLOCK
+UNLOCK, UNLOCK_BOOKS, UNLOCK_UNKNOWN = parse_unlock_env(os.environ.get("AGENT_UNLOCK", ""))
+
+
+def unlocked(book):
+    """The locks the operator opened to agents in this book."""
+    slug = getattr(book, "slug", book)
+    return set(UNLOCK_BOOKS[slug]) if slug in UNLOCK_BOOKS else set(UNLOCK)
+
+
+def unlocked_anywhere(lock):
+    return lock in UNLOCK or any(lock in s for s in UNLOCK_BOOKS.values())
+
+
+def may(caller, lock, book):
+    """The person may always; an agent only where the operator opened the lock for this book."""
+    return caller == PERSON or lock in unlocked(book)
 
 
 def need(args, *keys):
@@ -145,7 +174,7 @@ def t_context(book, a, caller):
         "next_deadlines": next_deadlines(cal["deadlines"]),
         "invoicing": invoicing_context(book),
         "expenses": expenses_context(book),
-        "unlocked_for_agents": {k: LOCKS[k] for k in sorted(UNLOCK)} or None,
+        "unlocked_for_agents": {k: LOCKS[k] for k in sorted(unlocked(book))} or None,
         "rules": RULES, "you_are": caller,
     }
     if book.creative:
@@ -181,7 +210,7 @@ def t_settings(book, a, caller):
         if not changes:
             raise Refused("MISSING", "Give one or more settings to change: " + ", ".join(SETTINGS) + ".")
         for k in PERSON_SETTINGS:
-            if k in changes and not may(caller, k) and str(changes[k]) != book.setting(k):
+            if k in changes and not may(caller, k, book) and str(changes[k]) != book.setting(k):
                 raise Refused("PERSON_ONLY", f"{k} decides what agents may do without the person: it is the person's to "
                               "change, on the book page.")
         return {"changed": book.set_settings(changes, caller), "settings": book.settings()}
@@ -370,7 +399,7 @@ def t_close(book, a, caller):
 
 
 def t_reopen(book, a, caller):
-    if not (may(caller, "reopen_month") or book.creative):
+    if not (may(caller, "reopen_month", book) or book.creative):
         raise Refused("PERSON_ONLY", "Reopening a month is a person's act, on the book page. A correction is booked in "
                       "an open month instead.")
     need(a, "reason")
@@ -619,7 +648,7 @@ def t_expense_rate(book, a, caller):
                 "note": "Öre per mil (10 km). Skatteverket's tax-free rate for one's own car is 25 kr/mil (2500); a company "
                         "car 12 kr/mil (1200) on fossil fuel, 9.50 (950) electric. Above the tax-free rate is salary."}
     if action == "set":
-        if not may(caller, "mileage_rates"):
+        if not may(caller, "mileage_rates", book):
             raise Refused("PERSON_ONLY", "Mileage rates decide what a person is paid: the person sets them on the book page.")
         need(a, "key")
         return {"rates_cents_per_mil": expenses.set_rate(book, caller, a["key"], a.get("cents_per_mil"))}
@@ -941,7 +970,7 @@ REOPEN = ("reopen_accounting_period", t_reopen, False,
           "operator (AGENT_UNLOCK reopen_month). Prefer a correction in an open month: a month already declared stays "
           "as declared.", schema({"month": MONTH, "reason": S}, ["month", "reason"]))
 PERSON_TOOLS = [REOPEN]
-if "reopen_month" in UNLOCK or ledger.CREATIVE or ledger.CREATIVE_BOOKS:
+if unlocked_anywhere("reopen_month") or ledger.CREATIVE or ledger.CREATIVE_BOOKS:
     TOOLS.append(REOPEN)
 
 
