@@ -82,6 +82,12 @@
       rulesExpPerson: "Agenten för in utlägg; du godkänner rapporterna.", rulesExpAgent: "Agenten godkänner och bokför utlägg själv.",
       rulesChange: "Du ändrar det under Inställningar.", rulesTools: "verktyg över MCP", testIt: "Testa",
       switchBook: "Byt bolag", otherBooks: "Bolag du har öppnat här",
+      vatWarn: {
+        REVERSE_CHARGE_WITHOUT_BASE: "Ruta 30–32 har moms men ruta 20–24 är tom: inköpet ligger på ett konto som ingen ruta läser (t.ex. ett kostnadskonto i stället för 4535 tjänst från EU, 4531 utanför EU, 4515 varor från EU). Deklarationen saknar belopp.",
+        REVERSE_CHARGE_BASE_MISMATCH: "Ruta 30 är inte 25 % av ruta 20–24: en del av ett inköp eller dess moms ligger på ett konto som ingen ruta läser.",
+        IMPORT_VAT_WITHOUT_BASE: "Ruta 60–62 har importmoms men ruta 50 är tom: bokför varorna på 4545–4547.",
+        SALES_WITHOUT_VAT_UNBOXED: "Försäljning utan moms på konton som ingen ruta läser. Är det försäljning till EU eller export hör den hemma i ruta 35–40 (3308, 3305, 3106/3108, 3105).",
+      },
       menu: "Meny", activity: "Aktivitet", showActivity: "Visa aktivitet", hideActivity: "Dölj aktivitet", logout: "Logga ut",
       you: "Du", owner: "Bokens ägare · personlig länk", today: "Idag", yesterday: "Igår", noActivity: "Ingen aktivitet ännu.",
       system: "AgentBook",
@@ -95,7 +101,7 @@
         settings: "ändrade inställningar", sie_imported: "importerade en SIE-fil", opening_balances_set: "satte ingående balanser",
         opening_balance_deleted: "tog bort en ingående balans", filing_recorded: "registrerade en inlämnad deklaration",
         filing_deleted: "tog bort en registrerad deklaration", fiscal_year_set: "lade upp räkenskapsår", fiscal_year_deleted: "tog bort räkenskapsår",
-        book_created: "boken skapades", tax_box_map_updated: "momsrutorna uppdaterades", template_created: "skapade konteringsmallen",
+        book_created: "boken skapades", tax_box_map_updated: "momsrutorna uppdaterades", templates_updated: "konteringsmallarna rättades", template_created: "skapade konteringsmallen",
         template_updated: "ändrade en konteringsmall", account_added: "lade till konto", account_updated: "ändrade konto",
         agent_key_created: "gav en nyckel till agenten", agent_key_revoked: "spärrade nyckeln för agenten",
         posted_deleted: "raderade (kreativt läge)", posted_edited: "ändrade (kreativt läge)", book_started_over: "tömde boken för ny import", expense_created: "förde in ett utlägg för", expense_created_n: "förde in utlägg för", expense_updated: "ändrade ett utlägg för", expense_deleted: "tog bort ett utlägg",
@@ -208,6 +214,7 @@
       rulesExpPerson: "The agent records expenses; you approve the reports.", rulesExpAgent: "The agent approves and books expenses itself.",
       rulesChange: "You change this under Settings.", rulesTools: "tools over MCP", testIt: "Test",
       switchBook: "Switch company", otherBooks: "Companies opened here",
+      vatWarn: {},
       menu: "Menu", activity: "Activity", showActivity: "Show activity", hideActivity: "Hide activity", logout: "Sign out",
       you: "You", owner: "Owner of the books · personal link", today: "Today", yesterday: "Yesterday", noActivity: "No activity yet.",
       system: "AgentBook",
@@ -221,7 +228,7 @@
         settings: "changed the settings", sie_imported: "imported a SIE file", opening_balances_set: "set the opening balances",
         opening_balance_deleted: "deleted an opening balance", filing_recorded: "recorded a filed return",
         filing_deleted: "deleted a recorded return", fiscal_year_set: "set up fiscal year", fiscal_year_deleted: "deleted fiscal year",
-        book_created: "the book was created", tax_box_map_updated: "the VAT boxes were updated", template_created: "created the posting template",
+        book_created: "the book was created", tax_box_map_updated: "the VAT boxes were updated", templates_updated: "the posting templates were corrected", template_created: "created the posting template",
         template_updated: "changed a posting template", account_added: "added account", account_updated: "changed account",
         agent_key_created: "gave a key to the agent", agent_key_revoked: "revoked the key of the agent",
         posted_deleted: "deleted (creative mode)", posted_edited: "changed (creative mode)", book_started_over: "emptied the book to import again", expense_created: "recorded an expense for", expense_created_n: "recorded expenses for", expense_updated: "changed an expense for", expense_deleted: "deleted an expense",
@@ -1165,10 +1172,10 @@
     if (!ps.length) { fill(main, card(L.vat, null, h("p", { class: "empty" }, "vat_period = none"))); return; }
     const today = S.ctx.today;
     const done = ps.filter((p) => p.to < today);
-    let cur = ps.find((p) => p.from + "/" + p.to === S.sub.vat) || done[done.length - 1] || ps[0];
+    let cur = ps.find((p) => p.from + "_" + p.to === S.sub.vat) || done[done.length - 1] || ps[0];
     let showAll = false;
     const sel = h("select", { onchange: (e) => { location.hash = "vat/" + e.target.value; } },
-      ps.map((p) => h("option", { value: p.from + "/" + p.to, selected: p === cur }, p.label)));
+      ps.map((p) => h("option", { value: p.from + "_" + p.to, selected: p === cur }, p.label)));
     const allBtn = h("label", { class: "row small muted" }, h("input", { type: "checkbox", onchange: (e) => { showAll = e.target.checked; load(); } }), L.showAll);
     const body = h("div");
     async function load() {
@@ -1187,6 +1194,8 @@
             dl.status !== "filed" ? h("button", { class: "btn small", onclick: () => markFiled(dl, load) }, L.markFiled) : null)) : null),
         r.coverage.unmapped_vat_accounts.length ? h("div", { class: "note bad section-gap" }, L.unmapped + " " +
           r.coverage.unmapped_vat_accounts.map((a) => a.account_code + " " + a.account_name).join(", ")) : null,
+        (r.coverage.warnings || []).map((w) => h("div", { class: "note bad section-gap" }, L.vatWarn[w.code] || w.text,
+          w.accounts ? " (" + w.accounts.map((a) => a.account_code + " " + a.account_name).join(", ") + ")" : "")),
         r.drafts_in_period ? h("div", { class: "note warn section-gap" }, r.drafts_in_period + " " + L.drafts.toLowerCase()) : null,
         h("div", { class: "section-gap" }, card("SKV 4700 · " + cur.label, r.period.from + " – " + r.period.to, h("table", null,
           h("thead", null, h("tr", null, h("th", null, L.box), h("th", null, ""), h("th", { class: "num" }, L.amount))),

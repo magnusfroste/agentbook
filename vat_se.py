@@ -15,6 +15,9 @@ BOXES = [
     {"code": "21", "label": "Inköp av tjänster från annat EU-land enligt huvudregeln", "kind": "base_debit",
      "accounts": ["4535", "4536", "4537", "4538"]},
     {"code": "22", "label": "Inköp av tjänster från land utanför EU", "kind": "base_debit", "accounts": ["4531", "4532", "4533", "4534"]},
+    {"code": "23", "label": "Inköp av varor i Sverige som köparen är skattskyldig för", "kind": "base_debit",
+     "accounts": ["4415", "4416", "4417"]},
+    {"code": "24", "label": "Övriga inköp av tjänster", "kind": "base_debit", "accounts": ["4425", "4426", "4427"]},
     {"code": "50", "label": "Beskattningsunderlag vid import", "kind": "base_debit", "accounts": ["4545", "4546", "4547"]},
     {"code": "35", "label": "Försäljning av varor till annat EU-land", "kind": "base_credit", "accounts": ["3106", "3108"]},
     {"code": "36", "label": "Försäljning av varor utanför EU", "kind": "base_credit", "accounts": ["3105"]},
@@ -30,19 +33,25 @@ BOXES = [
      "accounts": ["2620", "2621", "2622", "2623", "2626", "2627", "2628", "2629"]},
     {"code": "12", "label": "Utgående moms 6%", "kind": "output_vat",
      "accounts": ["2630", "2631", "2632", "2633", "2636", "2637", "2638", "2639"]},
-    {"code": "30", "label": "Utgående moms 25% på EU-förvärv / omvänd skattskyldighet", "kind": "output_vat", "accounts": ["2614", "2615"]},
-    {"code": "31", "label": "Utgående moms 12% på EU-förvärv / omvänd skattskyldighet", "kind": "output_vat", "accounts": ["2624", "2625"]},
-    {"code": "32", "label": "Utgående moms 6% på EU-förvärv / omvänd skattskyldighet", "kind": "output_vat", "accounts": ["2634", "2635"]},
+    {"code": "30", "label": "Utgående moms 25% på inköp i ruta 20–24", "kind": "output_vat", "accounts": ["2614"]},
+    {"code": "31", "label": "Utgående moms 12% på inköp i ruta 20–24", "kind": "output_vat", "accounts": ["2624"]},
+    {"code": "32", "label": "Utgående moms 6% på inköp i ruta 20–24", "kind": "output_vat", "accounts": ["2634"]},
+    {"code": "60", "label": "Utgående moms 25% på import (ruta 50)", "kind": "output_vat", "accounts": ["2615"]},
+    {"code": "61", "label": "Utgående moms 12% på import (ruta 50)", "kind": "output_vat", "accounts": ["2625"]},
+    {"code": "62", "label": "Utgående moms 6% på import (ruta 50)", "kind": "output_vat", "accounts": ["2635"]},
     {"code": "48", "label": "Ingående moms att dra av", "kind": "input_vat",
      "accounts": ["2640", "2641", "2642", "2643", "2644", "2645", "2646", "2647", "2648", "2649"]},
     {"code": "49", "label": "Moms att betala (+) / få tillbaka (−)", "kind": "computed",
-     "formula": {"10": 1, "11": 1, "12": 1, "30": 1, "31": 1, "32": 1, "48": -1}},
+     "formula": {"10": 1, "11": 1, "12": 1, "30": 1, "31": 1, "32": 1, "60": 1, "61": 1, "62": 1, "48": -1}},
 ]
 BOX_CODES = [b["code"] for b in BOXES]
 MAPPABLE = [b["code"] for b in BOXES if "accounts" in b]
-# Rows of the first map (FlowWink's) that put export in the wrong box: moved in books made with it.
-MAP_FIXES = [("35", "3105", "36"), ("41", "3305", "40"), ("41", "3306", "40")]
-MAP_VERSION = "2"
+# Rows of earlier maps that put an account in the wrong box, moved in books made with them: export (v2), and
+# import VAT, which has its own boxes 60–62 since 2015, not 30–32 with reverse charge (v3).
+MAP_FIXES = [("35", "3105", "36"), ("41", "3305", "40"), ("41", "3306", "40"),
+             ("30", "2615", "60"), ("31", "2625", "61"), ("32", "2635", "62")]
+MAP_VERSION = "3"
+OUTPUT = ("10", "11", "12", "30", "31", "32", "60", "61", "62")
 SETTLEMENT = "2650"  # Redovisningskonto för moms: where the return is settled, never a box
 
 
@@ -112,7 +121,7 @@ def vat_return(book, frm, to):
             amounts[b["code"]] = sum(round(amounts.get(src, 0) / rate) for src, rate in b["derive_from"])
         elif b["kind"] == "computed":
             amounts[b["code"]] = sum(sign * amounts.get(src, 0) for src, sign in b["formula"].items())
-    out_vat = sum(amounts[c] for c in ("10", "11", "12", "30", "31", "32"))
+    out_vat = sum(amounts[c] for c in OUTPUT)
     net = amounts["49"]
     mapped = set().union(*mapping.values()) if mapping else set()
     names = {r[0]: r[1] for r in book.q("SELECT code, name FROM accounts")}
@@ -120,6 +129,7 @@ def vat_return(book, frm, to):
                 for acc, (d, c) in sorted(per.items())
                 if acc.startswith("26") and acc != SETTLEMENT and acc not in mapped and (d or c)]
     drafts = book.q1("SELECT COUNT(*) FROM entries WHERE status='draft' AND entry_date BETWEEN ? AND ?", (frm, to))[0]
+    warnings = checks(book, frm, to, amounts, mapped, names, settled)
     return {
         "form": "SKV 4700", "version": "2026", "period": {"from": frm, "to": to},
         "boxes": [{"code": b["code"], "label": b["label"], "amount_cents": amounts.get(b["code"], 0)} for b in BOXES],
@@ -127,9 +137,12 @@ def vat_return(book, frm, to):
         "direction": "pay_to_skatteverket" if net >= 0 else "refund_from_skatteverket",
         "verification": {"output_vat_cents": out_vat, "input_vat_cents": amounts["48"],
                          "matches_box_49": out_vat - amounts["48"] == net},
-        "coverage": {"unmapped_vat_accounts": unmapped,
-                     "note": "VAT accounts (26xx) that moved in the period but belong to no box: their amounts are NOT in "
-                             "this return. Point each at its box with manage_account_tax_boxes." if unmapped else "Every VAT account that moved is in a box."},
+        "coverage": {"unmapped_vat_accounts": unmapped, "warnings": warnings,
+                     "complete": not unmapped and not warnings,
+                     "note": ("VAT accounts (26xx) that moved in the period but belong to no box: their amounts are NOT in "
+                              "this return. Point each at its box with manage_account_tax_boxes. " if unmapped else "")
+                             + ("Read the warnings before filing: the return is probably missing amounts." if warnings else "")
+                             or "Every VAT account that moved is in a box, and every box with VAT has its base."},
         **({"settlements_excluded": settlements, "settlements_note": "Verifications against 2650 (the VAT settlement or "
             "its payment) are left out of the boxes."} if settlements else {}),
         **({"drafts_in_period": drafts, "drafts_note": "Drafts are not in the return until posted."} if drafts else {}),
@@ -137,6 +150,42 @@ def vat_return(book, frm, to):
                        "by its box amount, against 2650 (template 'Momsredovisning' if the book has one), then record the "
                        "filing with manage_statutory_filing.",
     }
+
+
+def checks(book, frm, to, amounts, mapped, names, settled):
+    """What makes a return look complete when it is not: VAT on a purchase whose base is in no box, and sales
+    without VAT on an account no box reads."""
+    out = []
+    rc = sum(amounts.get(c, 0) for c in ("30", "31", "32"))
+    base = sum(amounts.get(c, 0) for c in ("20", "21", "22", "23", "24"))
+    if rc and not base:
+        out.append({"code": "REVERSE_CHARGE_WITHOUT_BASE", "boxes": ["30-32", "20-24"],
+                    "text": f"Box 30–32 has {rc / 100:.2f} kr of VAT on purchases where the buyer pays it, but boxes 20–24 "
+                            "are empty: the purchase itself is booked on an account no box reads (a cost account instead of "
+                            "4515 goods from the EU, 4535 services from the EU, 4531 services from outside the EU, 4415/4425 "
+                            "reverse charge in Sweden). Correct the bookings, or point that account at its box."})
+    elif rc and abs(rc - round(base * 0.25)) > max(100, abs(rc) // 20) and not (amounts.get("31") or amounts.get("32")):
+        out.append({"code": "REVERSE_CHARGE_BASE_MISMATCH", "boxes": ["30", "20-24"],
+                    "text": f"Box 30 ({rc / 100:.2f} kr) is not 25 % of boxes 20–24 ({base / 100:.2f} kr): part of a purchase "
+                            "or its VAT is on an account no box reads."})
+    imp = sum(amounts.get(c, 0) for c in ("60", "61", "62"))
+    if imp and not amounts.get("50"):
+        out.append({"code": "IMPORT_VAT_WITHOUT_BASE", "boxes": ["60-62", "50"],
+                    "text": f"Box 60–62 has {imp / 100:.2f} kr of import VAT but box 50 (the import base) is empty: book the "
+                            "goods on 4545–4547."})
+    # Sales without VAT on an account no box reads: EU or export sales that would be missing from 35–42.
+    rows = book.q(
+        "SELECT l.account_code, SUM(l.credit_cents) - SUM(l.debit_cents) FROM lines l JOIN entries e ON e.id=l.entry_id "
+        "WHERE e.status='posted' AND e.entry_date BETWEEN ? AND ? AND l.account_code >= '3000' AND l.account_code < '3800' "
+        f"AND {settled} AND NOT EXISTS (SELECT 1 FROM lines v WHERE v.entry_id=e.id AND v.account_code LIKE '26%') "
+        "GROUP BY l.account_code", (frm, to, SETTLEMENT))
+    loose = [{"account_code": a, "account_name": names.get(a, ""), "amount_cents": s} for a, s in rows if s and a not in mapped]
+    if loose:
+        out.append({"code": "SALES_WITHOUT_VAT_UNBOXED", "boxes": ["35-42"], "accounts": loose,
+                    "text": "Sales booked without VAT on accounts no box reads. If they are sales to another EU country or "
+                            "outside the EU they belong in box 35–40 (3308 services to the EU, 3305 services outside the EU, "
+                            "3106/3108 goods to the EU, 3105 export); point the account at its box or rebook."})
+    return out
 
 
 # --- the filing calendar ----------------------------------------------------------------------------

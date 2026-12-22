@@ -41,7 +41,7 @@ class Ledger(Base):
         e = self.sale()
         self.assertEqual(e["voucher"], "A1")
         self.assertEqual({(l["account_code"], l["debit_cents"], l["credit_cents"]) for l in e["lines"]},
-                         {("1510", 125000, 0), ("3010", 0, 100000), ("2610", 0, 25000)})
+                         {("1510", 125000, 0), ("3001", 0, 100000), ("2610", 0, 25000)})
         self.assertEqual(self.sale()["voucher"], "A2")
 
     def test_template_rounding(self):

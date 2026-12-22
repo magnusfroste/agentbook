@@ -388,6 +388,9 @@ BEGIN SELECT RAISE(ABORT, 'HISTORY_IS_KEPT'); END;
 """
 
 
+TEMPLATES_VERSION = "2"
+
+
 def _load(name):
     with open(os.path.join(HERE, "data", name), encoding="utf-8") as f:
         return json.load(f)
@@ -427,6 +430,56 @@ class Book:
 
     def migrate(self):
         """Bring a book made by an earlier version up to date."""
+        self._migrate_boxes()
+        self._migrate_templates()
+
+    def _migrate_templates(self):
+        """Version 2 of the templates: 43 that booked on the wrong account (written against a chart whose names
+        were later corrected to BAS), 3 new. A template a person or agent changed is left as it is."""
+        if self.setting("templates_version") == TEMPLATES_VERSION:
+            return
+        new = _load("bas2024_templates.json")
+        fixes = _load("template_fixes_v2.json")
+        fixed, kept = [], []
+        with self.tx() as db:
+            for f in fixes:
+                row = db.execute("SELECT id, lines FROM templates WHERE origin='bas' AND name=?", (f["old_name"],)).fetchone()
+                if not row:
+                    continue
+                t = new[f["index"]]
+                have_codes = [ln["account_code"] for ln in json.loads(row[1])]
+                if have_codes == [ln["account_code"] for ln in t["lines"]] and f["old_name"] == t["name"]:
+                    continue  # already right
+                if have_codes != f["old_accounts"]:
+                    kept.append(f["old_name"])
+                    continue
+                db.execute("UPDATE templates SET name=?, description=?, category=?, keywords=?, lines=? WHERE id=?",
+                           (t["name"], t.get("description") or "", t.get("category") or "general",
+                            json.dumps(t.get("keywords") or [], ensure_ascii=False),
+                            json.dumps([{k: ln[k] for k in ("account_code", "account_name", "debit_pct", "credit_pct")}
+                                        for ln in t["lines"]], ensure_ascii=False), row[0]))
+                fixed.append(t["name"])
+            have = {r[0] for r in db.execute("SELECT name FROM templates")}
+            added = []
+            for t in new[max(f["index"] for f in fixes) + 1:]:
+                if t["name"] in have or t["name"] in {x["old_name"] for x in fixes}:
+                    continue
+                db.execute("INSERT INTO templates(name, description, category, keywords, lines, origin, created_at) "
+                           "VALUES (?,?,?,?,?, 'bas', ?)",
+                           (t["name"], t.get("description") or "", t.get("category") or "general",
+                            json.dumps(t.get("keywords") or [], ensure_ascii=False),
+                            json.dumps([{k: ln[k] for k in ("account_code", "account_name", "debit_pct", "credit_pct")}
+                                        for ln in t["lines"]], ensure_ascii=False), now_utc()))
+                added.append(t["name"])
+            db.execute("UPDATE accounts SET category='Sociala avgifter' WHERE code LIKE '75%' AND origin='bas' AND category='Avskrivningar'")
+            db.execute("UPDATE accounts SET category='Nedskrivningar' WHERE code LIKE '77%' AND origin='bas' AND category='Av- och nedskrivningar'")
+            db.execute("INSERT INTO settings(key, value) VALUES ('templates_version', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                       (TEMPLATES_VERSION,))
+            if fixed or added or kept:
+                self.note(db, "agentbook", "templates_updated", fixed=len(fixed), added=added,
+                          **({"kept_as_changed": kept} if kept else {}))
+
+    def _migrate_boxes(self):
         import vat_se
         if self.setting("box_map") == vat_se.MAP_VERSION:
             return
@@ -497,6 +550,8 @@ class Book:
                            [(b["code"], a) for b in vat_se.BOXES for a in b.get("accounts", ()) if a in known])
             for k, (v, _, _) in SETTINGS.items():
                 db.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?,?)", (k, v))
+            db.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('templates_version', ?)", (TEMPLATES_VERSION,))
+            db.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('box_map', ?)", (vat_se.MAP_VERSION,))
             self.note(db, "agentbook", "book_created", chart="BAS 2024", accounts=len(accounts), templates=len(templates))
 
     # --- settings ---------------------------------------------------------------------------------

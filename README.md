@@ -29,6 +29,7 @@ The tools carry FlowWink's names and arguments, so an agent that has booked in o
 | `manage_journal_entry`, `post_journal_entry`, `manage_journal_entry_document` | the same: create / list / void (a mirror entry, never an edit) / delete drafts, template booking with `template_id` + `amount_cents` |
 | `manage_accounting_template`, `suggest_accounting_template` | the same, with FlowWink's 98 BAS templates |
 | `manage_chart_of_accounts` | the same, with the whole BAS 2024 chart (1 262 accounts, the common 460 active) |
+| `manage_accounting_template`, `suggest_accounting_template` | 101 templates, each checked against the official BAS 2024 workbook (`data/bas2024_official.json`, from FlowWink): every account is a BAS account and books what the template's name says |
 | `accounting_reports` | balance sheet, income statement, trial balance, general ledger |
 | `manage_opening_balances` | the same rule: only the first year is stored, every later year is derived (UB becomes IB) |
 | `list_fiscal_years`, `manage_fiscal_year`, `list_accounting_periods`, `month_close_checklist`, `close_accounting_period` | the same; reopening is the person's, on the page |
@@ -51,7 +52,7 @@ These hold in the database (SQLite triggers), not only in the code, so no other 
 - **Voucher numbers are given at posting**, per series and fiscal year, so AgentBook makes no gaps.
 - **The history is written once**: who created, posted, voided, closed, imported or changed what.
 
-And in the code: an unknown account is refused with its neighbours named; an opening balance for a later year is refused (`IB_IS_DERIVED`); the VAT return lists any VAT account that moved but belongs to no box, and leaves verifications against 2650 (the settlement) out of the boxes; a SIE file read as text somewhere (å ä ö destroyed) is refused at import.
+And in the code: an unknown account is refused with its neighbours named; an opening balance for a later year is refused (`IB_IS_DERIVED`); the VAT return lists any VAT account that moved but belongs to no box, warns when box 30–32 has VAT but 20–24 no base (a purchase booked on a cost account), when 60–62 has import VAT but 50 no base, and when sales without VAT sit on an account no box reads, and leaves verifications against 2650 (the settlement) out of the boxes; a SIE file read as text somewhere (å ä ö destroyed) is refused at import.
 
 ## Agents' bookings as drafts
 
