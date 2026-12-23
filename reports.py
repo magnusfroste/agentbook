@@ -258,7 +258,20 @@ def check_books(book, as_of=None):
             (f", {n_old} older than a week" if n_old else "") +
             (". Agents' bookings wait for a person to post them on the book page." if policy else "."),
             {"tool": "manage_journal_entry", "args": {"action": "list", "status": "draft"}}, count=n_drafts)
+    # a year that opens with something else than its source said
+    for y in book.openings():
+        c = y.get("compared_with")
+        if c and not c["agrees"]:
+            add("high", "IB_DIFFERS", f"{y['label']} opens with other balances than {c['source']} says: "
+                + ", ".join(f"{d['account_code']} {d['book_cents'] / 100:.2f} against {d['file_cents'] / 100:.2f}" for d in c["differences"][:5])
+                + ". Something was booked or changed in an earlier year, or is missing there.",
+                {"tool": "manage_opening_balances", "args": {"action": "list", "fiscal_year": y["fiscal_year"]}}, fiscal_year=y["fiscal_year"])
+        if y["kind"] == "missing" and y["entries"]:
+            add("high", "IB_MISSING", f"{y['label']} has verifications but no opening balances: its balance sheet starts from zero. "
+                "Import that year's SIE file again (its #IB is read), or set them.",
+                {"tool": "manage_opening_balances", "args": {"action": "list", "fiscal_year": y["fiscal_year"]}}, fiscal_year=y["fiscal_year"])
     # months left open
+    start = book.kept_from()
     if start:
         m, late = start, []
         limit_month = (date.fromisoformat(today) - timedelta(days=45)).isoformat()[:7]
@@ -411,7 +424,7 @@ def month_close_checklist(book, month):
     vat_ends = vp == "monthly" or (vp == "quarterly" and mo % 3 == 0) or (vp == "yearly" and last == book.fy_range(book.fy_of(last))[1])
     if vat_ends:
         pf = first if vp == "monthly" else f"{m[:4]}-{mo - 2:02d}-01" if vp == "quarterly" else book.fy_range(book.fy_of(last))[0]
-        due = vat_se.vat_due(last, yearly=vp == "yearly", eu_trade=book.setting("eu_trade"), legal_form=book.setting("legal_form"))
+        due = vat_se.vat_due(last, yearly=vp == "yearly", eu_trade=vat_se.eu_trade(book, pf, last), legal_form=book.setting("legal_form"))
         check("vat_period_ends", True, f"A VAT period ends with the month ({pf} – {last}); its return is due {due}.",
               blocking=False)
         checks[-1]["fix"] = {"tool": "prepare_vat_return", "args": {"from": pf, "to": last}}

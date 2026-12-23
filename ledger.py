@@ -58,8 +58,9 @@ SETTINGS = {
     "currency": ("SEK", r"[A-Z]{3}", "Reporting currency"),
     "fiscal_start_month": ("1", r"([1-9]|1[0-2])", "Month 1-12 the fiscal year starts in"),
     "vat_period": ("quarterly", r"monthly|quarterly|yearly|none", "How often VAT is declared (none: not VAT-registered)"),
-    "eu_trade": ("", r"(yes|no)?", "Sells goods or services to or buys from other EU countries (yes/no): decides a "
-                 "yearly VAT filer's date; unset, the earliest date is shown"),
+    "eu_trade": ("", r"(yes|no)?", "Buys OR sells goods or services across a border to another EU country (yes/no); one "
+                 "purchase with reverse charge, like hosting from Germany, is enough. Decides a yearly VAT filer's date; "
+                 "unset, the earliest date is shown"),
     "legal_form": ("", r"(AB|EF|HB|KB|EK|IF)?", "AB aktiebolag, EF enskild firma, HB/KB bolag, EK förening, IF ideell förening"),
     "agent_posting": ("direct", r"direct|draft", "direct: agents post; draft: what an agent books waits for a person to post it"),
     "time_zone": ("Europe/Stockholm", None, "The business's time zone: decides what 'today' is"),
@@ -217,6 +218,10 @@ CREATE TABLE IF NOT EXISTS templates(
   created_by TEXT, created_at TEXT);
 CREATE TABLE IF NOT EXISTS opening_balances(
   account_code TEXT PRIMARY KEY REFERENCES accounts(code), amount_cents INTEGER NOT NULL);
+-- What a file (or an earlier start of the books) says a year opened with: kept to compare with, never used in a balance.
+CREATE TABLE IF NOT EXISTS stated_openings(
+  fiscal_year INTEGER NOT NULL, account_code TEXT NOT NULL, amount_cents INTEGER NOT NULL,
+  source TEXT NOT NULL, noted_at TEXT NOT NULL, PRIMARY KEY (fiscal_year, account_code));
 CREATE TABLE IF NOT EXISTS periods(
   month TEXT PRIMARY KEY, fiscal_year INTEGER NOT NULL, closed_by TEXT NOT NULL, closed_at TEXT NOT NULL,
   notes TEXT, debit_cents INTEGER, entry_count INTEGER);
@@ -448,6 +453,11 @@ class Book:
                 with self.tx() as db:
                     db.execute(f"ALTER TABLE {table} ADD COLUMN idempotency_key TEXT")
             self.q(f"CREATE UNIQUE INDEX IF NOT EXISTS {table}_idempotency ON {table}(idempotency_key) WHERE idempotency_key IS NOT NULL")
+        have = {r[1] for r in self.q("PRAGMA table_info(expenses)")}
+        for col, typ in (("reverse_charge", "TEXT"), ("foreign_vat_cents", "INTEGER NOT NULL DEFAULT 0")):
+            if col not in have:
+                with self.tx() as db:
+                    db.execute(f"ALTER TABLE expenses ADD COLUMN {col} {typ}")
         self._migrate_boxes()
         self._migrate_templates()
 
@@ -1105,7 +1115,8 @@ class Book:
             db.execute("UPDATE entries SET reversed_by_id=NULL, reverses_id=NULL")
             db.execute("DELETE FROM entries")
             db.execute("DELETE FROM opening_balances")
-            db.execute("DELETE FROM settings WHERE key='bridge_year'")
+            db.execute("DELETE FROM stated_openings")
+            db.execute("DELETE FROM settings WHERE key IN ('bridge_year', 'kept_from')")
             self.note(db, by, "book_started_over", None, verifications=n, **({"reason": reason} if reason else {}))
         return {"started_over": True, "verifications_removed": n}
 
@@ -1391,6 +1402,46 @@ class Book:
                 result -= net
         return {k: v for k, v in out.items() if v}, result
 
+    def state_opening(self, db, key, amounts, source):
+        """Keep what a source says the year opened with, to compare the book's own figure with."""
+        db.execute("DELETE FROM stated_openings WHERE fiscal_year=?", (key,))
+        db.executemany("INSERT INTO stated_openings(fiscal_year, account_code, amount_cents, source, noted_at) VALUES (?,?,?,?,?)",
+                       [(key, c, v, source, now_utc()) for c, v in sorted(amounts.items()) if v])
+
+    def compare_opening(self, stated, derived, unclosed):
+        """(accounts where stated and derived differ, whether the year before only lacks its closing entry): many
+        systems show last year's result on 2099 in the next year's IB before 8999/2099 is booked."""
+        diffs = [{"account_code": c, "file_cents": stated.get(c, 0), "book_cents": derived.get(c, 0)}
+                 for c in sorted(set(stated) | set(derived)) if stated.get(c, 0) != derived.get(c, 0)]
+        only_result = bool(unclosed and len(diffs) == 1 and diffs[0]["account_code"].startswith("20")
+                           and diffs[0]["file_cents"] - diffs[0]["book_cents"] == -unclosed)
+        return diffs, only_result
+
+    def openings(self):
+        """Every year's opening balance: where it comes from, its accounts, and whether it agrees with what a SIE
+        file (or the book's earlier start) said the year opened with."""
+        bridge, names, out = self.bridge_year(), {r[0]: r[1] for r in self.q("SELECT code, name FROM accounts")}, []
+        years = [y for y in self.fiscal_years() if y["status"] != "upcoming"]
+        for i, y in enumerate(years):
+            key = y["fiscal_year"]
+            ob, unclosed = self.opening(key)
+            rows = self.q("SELECT account_code, amount_cents, source, noted_at FROM stated_openings WHERE fiscal_year=?", (key,))
+            stated = {r[0]: r[1] for r in rows}
+            kind = "stored" if key == bridge else "missing" if bridge and key < bridge else "none" if i == 0 else "derived"
+            total = sum(ob.values()) - unclosed
+            item = {"fiscal_year": key, "label": y["label"], "date": y["date_from"], "kind": kind, "entries": y["entries"],
+                    "from_year": years[i - 1]["fiscal_year"] if kind == "derived" else None,
+                    "accounts": [{"account_code": c, "account_name": names.get(c, ""), "amount_cents": v,
+                                  **({"stated_cents": stated.get(c, 0)} if rows else {})}
+                                 for c, v in sorted((dict.fromkeys(stated, 0) | ob).items())],
+                    "result_not_closed_cents": unclosed, "balanced": total == 0, "difference_cents": total}
+            if rows:
+                diffs, only_result = self.compare_opening(stated, ob, unclosed)
+                item["compared_with"] = {"source": rows[0][2], "noted_at": rows[0][3], "agrees": not diffs or only_result,
+                                         "differences": diffs, **({"only_result_not_closed": True} if only_result else {})}
+            out.append(item)
+        return out
+
     def opening_report(self, key):
         bridge = self.bridge_year()
         stored = self.q("SELECT o.account_code, a.name, o.amount_cents FROM opening_balances o JOIN accounts a ON a.code=o.account_code ORDER BY 1")
@@ -1399,12 +1450,17 @@ class Book:
                "bridge": [{"account_code": r[0], "account_name": r[1], "amount_cents": abs(r[2]),
                            "balance_type": "debit" if r[2] >= 0 else "credit"} for r in stored],
                "bridge_balanced": total == 0, **({"bridge_difference_cents": total} if total else {})}
+        if not key:
+            out["years"] = [{k: v for k, v in y.items() if k != "accounts"} for y in self.openings()]
         if key:
             ob, unclosed = self.opening(int(key))
             names = {r[0]: r[1] for r in self.q("SELECT code, name FROM accounts")}
             out["fiscal_year"] = int(key)
             out["derived_opening_balances"] = [{"account_code": k, "account_name": names.get(k, ""), "net_cents": v}
                                                for k, v in sorted(ob.items())]
+            year = next((y for y in self.openings() if y["fiscal_year"] == int(key)), None)
+            if year:
+                out |= {k: year[k] for k in ("kind", "from_year", "date", "balanced", "compared_with") if year.get(k) is not None}
             if unclosed:
                 out["earlier_result_not_closed_cents"] = unclosed
                 out["note"] = ("Earlier years' result has not been moved to equity (no closing entry): the balance sheet "
@@ -1420,6 +1476,12 @@ class Book:
         if r[0]:
             firsts.append(r[0][:7])
         return min(firsts) if firsts else None
+
+    def kept_from(self):
+        """The first month kept in this book itself. Earlier years imported afterwards were closed and filed in the
+        system they came from: no open months, no deadlines."""
+        start, kept = self.books_start(), self.setting("kept_from")
+        return max(start, kept) if start and kept else start
 
     def first_day(self):
         """The first day of the book's first fiscal year (of its opening balances or first posted verification);

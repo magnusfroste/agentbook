@@ -38,6 +38,19 @@
       voucher: "Ver", date: "Datum", text: "Text", amount: "Belopp", docs: "Underlag", status: "Status",
       draft: "utkast", posted: "bokförd", search: "Sök text eller referens", all: "Alla", onlyDrafts: "Utkast",
       onlyPosted: "Bokförda", withoutDocs: "Utan underlag", account: "Konto", debit: "Debet", credit: "Kredit",
+      openingPage: "Ingående balans", obWhere: "Kommer från", obAccounts: "Ingående balans per konto", obYears: "Alla år",
+      obNoMeet: (y, b, d) => y + " stänger inte med det som " + b + " öppnar med i boken, så inget importeras. Skillnad på " + d + ". Något saknas i filen, eller så öppnade boken med andra belopp. Saknas åren emellan importerar du dem först, senaste året först.",
+      obAgainst: "mot",
+      expWarn: [["No receipt", "Kvitto saknas. Utan kvitto går varken kostnaden eller momsen att dra av."],
+        ["Representation needs", "Representation: skriv vilka som deltog och varför. Skatteverket frågar efter det."],
+        ["Representation: input VAT", "Representation: momsen får bara dras av inom Skatteverkets gräns per person och tillfälle. Kontrollera momsen före godkännande."],
+        ["The supplier charged VAT", "Säljaren har lagt på moms fast bolaget ska redovisa den själv. Den bokas som kostnad på 6991 och dras inte av. Ge säljaren bolagets momsnummer så kommer nästa faktura utan moms."]], obStated: "Enligt filen", obDiff: "Skillnad",
+      obKind: { stored: "bokens start", derived: "utgående balans", missing: "saknas", none: "börjar på noll" },
+      obAgrees: "stämmer med", obDiffers: "skiljer sig från", obNoCompare: "inget att jämföra med", obNotClosed: "Tidigare års resultat, inte fört till eget kapital",
+      obHint: "Bokens första år har en lagrad ingående balans. Varje senare år öppnar med det som året före stängde med, så en rättelse följer med framåt. För att lägga till ett tidigare år importerar du dess SIE-fil under Inställningar: det går om året stänger med exakt det som boken öppnar med.",
+      obMissing: "Året har verifikationer men ingen ingående balans. Importera årets SIE-fil igen.",
+      obMeets: "Året stänger med det som boken öppnar med. Bokens start flyttas till", obBlocked: "Kan inte importeras:",
+      revCharge: "omvänd moms", revChargeVat: "moms som bolaget redovisar", foreignVat: "utländsk moms, kostnad",
       balance: "Saldo", opening: "Ingående", closing: "Utgående", movement: "Period", sum: "Summa",
       income: "Resultaträkning", balanceSheet: "Balansräkning", trial: "Råbalans", from: "Från", to: "Till",
       asOf: "Per", assets: "Tillgångar", eqLiab: "Eget kapital och skulder", operating: "Rörelseresultat",
@@ -52,7 +65,7 @@
       ready: "Klar att stänga.", notReady: "Inte klar att stänga:", code: "Konto", name: "Namn", type: "Typ",
       active: "Aktiv", inactive: "Inaktiv", includeInactive: "Visa hela BAS-kontoplanen", activate: "Aktivera",
       deactivate: "Inaktivera", save: "Spara", saved: "Sparat.", company: "Företagsnamn", orgnr: "Organisationsnummer",
-      legal: "Bolagsform", vatp: "Momsperiod", euTrade: "Handel med andra EU-länder (styr datum för helårsmoms)", yes: "Ja", no: "Nej", startMonth: "Räkenskapsårets första månad", tz: "Tidszon",
+      legal: "Bolagsform", vatp: "Momsperiod", euTrade: "Köper eller säljer från/till andra EU-länder, t.ex. en molntjänst (styr datum för helårsmoms)", yes: "Ja", no: "Nej", startMonth: "Räkenskapsårets första månad", tz: "Tidszon",
       agentPosting: "Agentens bokningar", direct: "Bokförs direkt", asDraft: "Blir utkast som du bokför",
       sieImport: "Importera SIE-fil", sieImportHint: "Från Fortnox, Visma, Bokio m.fl. — kontoplan, ingående balanser och verifikationer. Du ser först vad som skulle hända.",
       sieExport: "Exportera SIE 4", sieExportHint: "Hela året för revisorn eller nästa system.", download: "Ladda ner",
@@ -84,7 +97,9 @@
       switchBook: "Byt bolag", otherBooks: "Bolag du har öppnat här",
       vatWarn: {
         REVERSE_CHARGE_WITHOUT_BASE: "Ruta 30–32 har moms men ruta 20–24 är tom: inköpet ligger på ett konto som ingen ruta läser (t.ex. ett kostnadskonto i stället för 4535 tjänst från EU, 4531 utanför EU, 4515 varor från EU). Deklarationen saknar belopp.",
-        REVERSE_CHARGE_BASE_MISMATCH: "Ruta 30 är inte 25 % av ruta 20–24: en del av ett inköp eller dess moms ligger på ett konto som ingen ruta läser.",
+        REVERSE_CHARGE_BASE_MISMATCH: "Momsen i ruta 30–32 stämmer inte med inköpen i ruta 20–24: en del av ett inköp eller dess moms ligger på ett konto som ingen ruta läser.",
+        BASE_WITHOUT_REVERSE_CHARGE: "Ruta 20–24 har inköp där köparen redovisar momsen, men ruta 30–32 är tom. Momsen ska bokas åt båda håll: debet 2645, kredit 2614. Deklarationen saknar belopp.",
+        IMPORT_BASE_WITHOUT_VAT: "Ruta 50 har importerade varor men ruta 60–62 är tom: boka importmomsen åt båda håll, debet 2645 och kredit 2615.",
         IMPORT_VAT_WITHOUT_BASE: "Ruta 60–62 har importmoms men ruta 50 är tom: bokför varorna på 4545–4547.",
         SALES_WITHOUT_VAT_UNBOXED: "Försäljning utan moms på konton som ingen ruta läser. Är det försäljning till EU eller export hör den hemma i ruta 35–40 (3308, 3305, 3106/3108, 3105).",
       },
@@ -132,7 +147,7 @@
         DRAFTS: "Utkast som inte är bokförda", MONTHS_OPEN: "Månader som borde vara stängda",
         NO_DOCUMENT: "Verifikationer utan underlag", VAT_ACCOUNT_UNMAPPED: "Momskonto utanför deklarationen",
         VOUCHER_GAPS: "Luckor i verifikationsnummer (importerad historik)", YEAR_NOT_CLOSED: "Året är inte bokslutat",
-        BRIDGE_UNBALANCED: "Ingående balanser balanserar inte", NO_COMPANY: "Företagsnamn saknas", EMPTY_BOOK: "Boken är tom",
+        BRIDGE_UNBALANCED: "Ingående balanser balanserar inte", IB_DIFFERS: "Ingående balans skiljer sig från SIE-filen", IB_MISSING: "Ingående balans saknas", NO_COMPANY: "Företagsnamn saknas", EMPTY_BOOK: "Boken är tom",
         INVOICES_OVERDUE: "Förfallna kundfakturor", INVOICES_TO_SEND: "Fakturamejl att skicka", INVOICES_NOT_SENT: "Utfärdade fakturor som inte skickats",
         REMINDERS_DUE: "Påminnelser att skicka",
       },
@@ -170,6 +185,13 @@
       voucher: "No.", date: "Date", text: "Text", amount: "Amount", docs: "Docs", status: "Status",
       draft: "draft", posted: "posted", search: "Search text or reference", all: "All", onlyDrafts: "Drafts",
       onlyPosted: "Posted", withoutDocs: "Without document", account: "Account", debit: "Debit", credit: "Credit",
+      openingPage: "Opening balances", obWhere: "Comes from", obAccounts: "Opening balance per account", obYears: "Every year", obNoMeet: null, obAgainst: "against", expWarn: [], obStated: "According to the file", obDiff: "Difference",
+      obKind: { stored: "the book's start", derived: "closing balance", missing: "missing", none: "starts at zero" },
+      obAgrees: "agrees with", obDiffers: "differs from", obNoCompare: "nothing to compare with", obNotClosed: "Earlier years' result, not moved to equity",
+      obHint: "The book's first year has a stored opening balance. Every later year opens with what the year before closed with, so a correction follows along. To add an earlier year, import its SIE file under Settings: it works if the year closes with exactly what the book opens with.",
+      obMissing: "The year has verifications but no opening balance. Import the year's SIE file again.",
+      obMeets: "The year closes with what the book opens with. The book's start moves to", obBlocked: "Cannot be imported:",
+      revCharge: "reverse charge", revChargeVat: "VAT the company accounts for", foreignVat: "foreign VAT, a cost",
       balance: "Balance", opening: "Opening", closing: "Closing", movement: "Period", sum: "Total",
       income: "Income statement", balanceSheet: "Balance sheet", trial: "Trial balance", from: "From", to: "To",
       asOf: "As of", assets: "Assets", eqLiab: "Equity and liabilities", operating: "Operating result",
@@ -184,7 +206,7 @@
       ready: "Ready to close.", notReady: "Not ready to close:", code: "Account", name: "Name", type: "Type",
       active: "Active", inactive: "Inactive", includeInactive: "Show the whole BAS chart", activate: "Activate",
       deactivate: "Deactivate", save: "Save", saved: "Saved.", company: "Company name", orgnr: "Organisation number",
-      legal: "Legal form", vatp: "VAT period", euTrade: "Trade with other EU countries (decides the yearly VAT date)", yes: "Yes", no: "No", startMonth: "First month of the fiscal year", tz: "Time zone",
+      legal: "Legal form", vatp: "VAT period", euTrade: "Buys from or sells to other EU countries, e.g. a cloud service (decides the yearly VAT date)", yes: "Yes", no: "No", startMonth: "First month of the fiscal year", tz: "Time zone",
       agentPosting: "The agent's bookings", direct: "Posted directly", asDraft: "Drafts that you post",
       sieImport: "Import a SIE file", sieImportHint: "From Fortnox, Visma, Bokio and others — chart, opening balances and verifications. You see what would happen first.",
       sieExport: "Export SIE 4", sieExportHint: "The whole year, for the accountant or the next system.", download: "Download",
@@ -259,14 +281,16 @@
         DRAFTS: "Drafts not posted", MONTHS_OPEN: "Months that should be closed",
         NO_DOCUMENT: "Verifications without a document", VAT_ACCOUNT_UNMAPPED: "VAT account outside the return",
         VOUCHER_GAPS: "Gaps in voucher numbers (imported history)", YEAR_NOT_CLOSED: "The year is not closed",
-        BRIDGE_UNBALANCED: "Opening balances do not balance", NO_COMPANY: "Company name missing", EMPTY_BOOK: "The book is empty",
+        BRIDGE_UNBALANCED: "Opening balances do not balance", IB_DIFFERS: "Opening balance differs from the SIE file", IB_MISSING: "Opening balance missing", NO_COMPANY: "Company name missing", EMPTY_BOOK: "The book is empty",
         INVOICES_OVERDUE: "Overdue customer invoices", INVOICES_TO_SEND: "Invoice emails to send", INVOICES_NOT_SENT: "Issued invoices not sent",
         REMINDERS_DUE: "Reminders to send",
       },
     },
   }[LANG];
-  const TABS = ["overview", "invoices", "expenses", "entries", "ledger", "reports", "vat", "periods", "accounts", "agents", "settings"];
+  const TABS = ["overview", "invoices", "expenses", "entries", "ledger", "opening", "reports", "vat", "periods", "accounts", "agents", "settings"];
   const S = { ctx: null, years: [], fy: null, tab: "overview", sub: {}, drafts: 0 };
+
+  const tabName = (t) => (t === "opening" ? L.openingPage : L[t]);  // L.opening is the column "Ingående"
 
   // --- helpers ---------------------------------------------------------------------------------------
   function h(tag, attrs, ...kids) {
@@ -327,6 +351,7 @@
     expenses: "M6 3.5h12v17l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5zM9 8h6M9 11.5h6M9 15h3.5",
     entries: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
     ledger: "M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19",
+    opening: "M4 4.5v15M20 12H8M12.5 7.5 8 12l4.5 4.5",
     reports: "M4 20h16M7 16.5v-5M12 16.5V6M17 16.5v-8",
     vat: "M18 6 6 18M8 6.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM19 17.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z",
     periods: "M4.5 6h15v14h-15zM4.5 10h15M8.5 3.5v4M15.5 3.5v4",
@@ -418,10 +443,10 @@
     fill(nav, ...TABS.map((t) => h("button", {
       "aria-current": S.tab === t ? "page" : null,
       onclick: () => { location.hash = t; shell.classList.remove("side-open"); },
-    }, ico(t), h("span", { class: "label" }, L[t]), t === "entries" && S.drafts ? h("span", { class: "count" }, S.drafts) : null,
+    }, ico(t), h("span", { class: "label" }, tabName(t)), t === "entries" && S.drafts ? h("span", { class: "count" }, S.drafts) : null,
       t === "invoices" && S.toSend ? h("span", { class: "count" }, S.toSend) : null,
       t === "expenses" && S.toApprove ? h("span", { class: "count" }, S.toApprove) : null)));
-    if (bar) bar.textContent = L[S.tab];
+    if (bar) bar.textContent = tabName(S.tab);
   }
   async function logout() {
     await fetch("/logout", { method: "POST", credentials: "same-origin", headers: { "X-Book": "1" } }).catch(() => null);
@@ -648,7 +673,7 @@
     return [title, detail];
   }
   const FINDING_TAB = { DRAFTS: "entries/draft", NO_DOCUMENT: "entries/nodocs", MONTHS_OPEN: "periods", FILING_OVERDUE: "vat",
-    FILING_DUE_SOON: "vat", VAT_ACCOUNT_UNMAPPED: "vat", BRIDGE_UNBALANCED: "reports/balance", NO_COMPANY: "settings",
+    FILING_DUE_SOON: "vat", VAT_ACCOUNT_UNMAPPED: "vat", BRIDGE_UNBALANCED: "opening", IB_DIFFERS: "opening", IB_MISSING: "opening", NO_COMPANY: "settings",
     EMPTY_BOOK: "settings", YEAR_NOT_CLOSED: "reports/income", VOUCHER_GAPS: "entries",
     INVOICES_OVERDUE: "invoices/overdue", INVOICES_TO_SEND: "invoices/to_send", INVOICES_NOT_SENT: "invoices/to_send", REMINDERS_DUE: "invoices/overdue" };
 
@@ -913,6 +938,7 @@
   // --- expenses: what people paid themselves, gathered in reports, approved, paid back ---------------------
   const exChip = (st) => chip(L.exst[st] || st, st === "submitted" ? "draft" : st === "paid" ? "good" : st === "approved" ? "warn" : "");
   const kmText = (x) => (x.kind === "mileage" ? L.mileage + " " + String(x.distance_km).replace(".", LANG === "sv" ? "," : ".") + " " + L.km : x.merchant || "");
+  const expWarn = (w) => { const t = L.expWarn.find(([start]) => w.startsWith(start)); return t ? t[1] : w; };
   function receiptCell(x) {
     const d = x.document;
     if (!d) return h("td", { class: "muted small" }, x.kind === "mileage" ? "" : "—");
@@ -926,7 +952,7 @@
       h("tbody", null, rows.map((r) => h("tr", { class: "click", onclick: () => openReport(r.id) },
         h("td", { class: "hide-sm" }, r.person), h("td", null, r.title, h("div", { class: "small muted" }, r.expenses + " " + L.nExp)),
         h("td", { class: "code hide-sm" }, r.period_from + " – " + r.period_to), h("td", { class: "num hide-sm" }, money(r.vat_cents)),
-        h("td", { class: "num" }, money(r.total_cents)), h("td", { class: "nowrap" }, exChip(r.status), r.warnings ? h("span", { class: "warn-dot", title: r.warnings.join("\n") }, " !") : null))))));
+        h("td", { class: "num" }, money(r.total_cents)), h("td", { class: "nowrap" }, exChip(r.status), r.warnings ? h("span", { class: "warn-dot", title: r.warnings.map(expWarn).join("\n") }, " !") : null))))));
   }
   function expenseTable(rows, withPerson) {
     if (!rows.length) return h("p", { class: "empty" }, L.none);
@@ -935,7 +961,9 @@
         h("th", { class: "hide-sm" }, L.account), h("th", { class: "num hide-sm" }, L.vatAmt), h("th", { class: "num" }, L.amount), h("th", { class: "hide-sm" }, L.receipt))),
       h("tbody", null, rows.map((x) => h("tr", null,
         h("td", { class: "code" }, x.spent_on), withPerson ? h("td", null, x.person) : null,
-        h("td", null, kmText(x), h("div", { class: "small muted" }, x.purpose + (x.attendees ? " · " + x.attendees : ""))),
+        h("td", null, kmText(x), h("div", { class: "small muted" }, x.purpose + (x.attendees ? " · " + x.attendees : "")),
+          x.reverse_charge ? h("div", { class: "small muted" }, L.revCharge + ": " + L.revChargeVat + " " + money(x.reverse_charge_vat_cents)
+            + (x.foreign_vat_cents ? " · " + L.foreignVat + " " + money(x.foreign_vat_cents) : "")) : null),
         h("td", { class: "code hide-sm", title: x.account_name || "" }, x.account_code), h("td", { class: "num hide-sm" }, x.vat_cents ? money(x.vat_cents) : ""),
         h("td", { class: "num" }, money(x.total_cents)), receiptCell(x)))),
       h("tfoot", null, h("tr", { class: "sum" }, h("td", { colspan: withPerson ? 4 : 3 }, L.sum),
@@ -968,7 +996,7 @@
     drawer(
       h("h2", null, r.title),
       h("div", { class: "row" }, exChip(r.status), h("span", { class: "muted" }, r.period_from + " – " + r.period_to)),
-      r.warnings ? h("div", { class: "note warn section-gap" }, h("ul", { class: "rules" }, r.warnings.map((w) => h("li", null, w)))) : null,
+      r.warnings ? h("div", { class: "note warn section-gap" }, h("ul", { class: "rules" }, r.warnings.map((w) => h("li", null, expWarn(w))))) : null,
       h("dl", { class: "facts" },
         h("dt", null, L.person), h("dd", null, r.person),
         h("dt", null, L.amount), h("dd", null, money(r.total_cents) + " kr" + (r.vat_cents ? " (" + L.vatAmt.toLowerCase() + " " + money(r.vat_cents) + ")" : "")),
@@ -1102,6 +1130,38 @@
         h("thead", null, h("tr", null, h("th", null, L.voucher), h("th", null, L.date), h("th", null, L.text),
           h("th", { class: "num" }, L.debit), h("th", { class: "num" }, L.credit), h("th", { class: "num" }, L.balance))),
         h("tbody", null, newest ? [closing, ...txs.reverse(), opening] : [opening, ...txs, closing])))));
+  };
+
+  // --- opening balances: where each year's comes from, and whether it agrees with the file it came with -------
+  VIEWS.opening = async () => {
+    const [all, r] = await Promise.all([api("manage_opening_balances", { action: "list" }), api("manage_opening_balances", { action: "list", fiscal_year: S.fy })]);
+    const from = (y) => L.obKind[y.kind] + (y.kind === "derived" ? " " + y.from_year : "");
+    const cmp = (y) => (y.compared_with
+      ? chip((y.compared_with.agrees ? L.obAgrees : L.obDiffers) + " " + y.compared_with.source, y.compared_with.agrees ? "good" : "bad")
+      : h("span", { class: "muted small" }, L.obNoCompare));
+    const c = r.compared_with, diff = {};
+    ((c && !c.agrees && c.differences) || []).forEach((d) => { diff[d.account_code] = d; });
+    const rows = (r.derived_opening_balances || []).slice();
+    Object.keys(diff).forEach((k) => { if (!rows.some((x) => x.account_code === k)) rows.push({ account_code: k, account_name: "", net_cents: 0 }); });
+    rows.sort((a, b) => (a.account_code < b.account_code ? -1 : 1));
+    const bad = Object.keys(diff).length > 0, unclosed = r.earlier_result_not_closed_cents || 0;
+    const sum = rows.reduce((s, x) => s + x.net_cents, 0) - unclosed;
+    fill(main, h("div", { class: "note gap-below" }, L.obHint),
+      h("div", { class: "gap-below" }, card(L.obYears, null, h("div", { class: "table-wrap" }, h("table", null,
+        h("thead", null, h("tr", null, h("th", null, L.fy), h("th", { class: "hide-sm" }, L.date), h("th", null, L.obWhere), h("th", null, L.status))),
+        h("tbody", null, all.years.slice().reverse().map((y) => h("tr", null,
+          h("td", null, y.label), h("td", { class: "code hide-sm" }, y.date), h("td", null, from(y)), h("td", null, cmp(y))))))))),
+      card(L.obAccounts, String(S.fy), r.kind === "missing" ? h("div", { class: "note bad" }, L.obMissing) : null,
+        rows.length ? h("div", { class: "table-wrap" }, h("table", null,
+          h("thead", null, h("tr", null, h("th", null, L.code), h("th", null, L.name), h("th", { class: "num" }, L.opening),
+            bad ? h("th", { class: "num" }, L.obStated) : null, bad ? h("th", { class: "num" }, L.obDiff) : null)),
+          h("tbody", null, rows.map((x) => {
+            const d = diff[x.account_code], said = d ? d.file_cents : x.net_cents;
+            return h("tr", { class: "click", onclick: () => { location.hash = "ledger/" + x.account_code; } }, h("td", { class: "code" }, x.account_code),
+              h("td", { class: "wrap" }, x.account_name), numTd(x.net_cents), bad ? numTd(said) : null, bad ? numTd(d ? x.net_cents - said : null) : null);
+          }),
+          unclosed ? h("tr", { class: "sub" }, h("td"), h("td", null, L.obNotClosed), numTd(-unclosed), bad ? h("td") : null, bad ? h("td") : null) : null,
+          h("tr", { class: "total" }, h("td", { colspan: 2 }, L.sum), numTd(sum), bad ? h("td") : null, bad ? h("td") : null)))) : h("p", { class: "empty" }, L.none)));
   };
 
   VIEWS.reports = async () => {
@@ -1371,9 +1431,13 @@
         h("dt", null, L.company), h("dd", null, (p.company.name || "—") + (p.company.org_number ? " · " + p.company.org_number : "")),
         h("dt", null, "Encoding"), h("dd", null, p.encoding),
         h("dt", null, L.accounts), h("dd", null, "+" + (ac.to_add_count || 0)),
-        h("dt", null, L.opening), h("dd", null, ob.skipped ? ob.skipped : (ob.rows || 0) + (ob.balanced === false ? " ⚠︎" : "")),
+        h("dt", null, L.openingPage), h("dd", null, ob.skipped ? ob.skipped : (ob.rows || 0) + (ob.balanced === false ? " ⚠︎" : "")),
         h("dt", null, L.entries), h("dd", null, (v.to_import || 0) + (v.dates ? " (" + v.dates.first + " – " + v.dates.last + ")" : "") +
           (v.skipped_already_in_book ? " · " + v.skipped_already_in_book + " redan i boken" : ""))),
+      ob.meets && ob.meets.agrees ? h("div", { class: "note good" }, L.obMeets + " " + ob.fiscal_year + ".") : null,
+      p.blocked ? h("div", { class: "note bad" }, L.obBlocked + " " + (L.obNoMeet && ob.meets && ob.meets.differences.length
+        ? L.obNoMeet(ob.fiscal_year, ob.meets.year, ob.meets.differences.slice(0, 8).map((d) => d.account_code + " (" + money(d.closes_with_cents) + " " + L.obAgainst + " " + money(d.book_opens_with_cents) + ")").join(", "))
+        : p.blocked.message)) :
       h("div", { class: "row section-gap" }, h("button", { class: "btn primary", onclick: async () => {
         const r = await act(() => api("import_sie_file", { content_base64: content, file_name: f.name, dry_run: false }));
         if (r) { toast(L.saved); S.years = (await api("list_fiscal_years")).fiscal_years; await refreshCtx(); frame(); show(); }

@@ -109,6 +109,7 @@ Agent:   manage_expenses(action="create", person="Anna Ek", spent_on="2026-10-14
 - **Approving is booking**, in series U: each cost account and the input VAT (2641) against what the company owes the person (2820), with every receipt attached to the verification. An approved report is final, kept so by the database; a report not yet approved can be sent back with a reason, and its expenses are unreported again to correct.
 - **Paying back** books 2820 against the bank, or is marked paid with the salary, which the payroll books.
 - **Mileage** in one's own car needs no receipt: kilometres times the book's rate (`manage_expense_rate`; Skatteverket's tax-free 25 kr/mil by default), booked on 7331.
+- **Bought from abroad** (hosting from Germany, a cloud service from the US): `reverse_charge=eu_services`, `non_eu_services` or `eu_goods`. AgentBook picks the account the VAT return reads (4535, 4531, 4515) and books the VAT both ways, 2645 against 2614. VAT the supplier charged anyway is given as `foreign_vat_cents` and becomes a cost (6991), never a deduction.
 - **Who approves** is the person's choice: by default the person does, on the page (`expense_approval=person`); the person can let the agent approve.
 - AgentBook warns about a receipt missing and about representation without attendees, and `check_books` names reports waiting, money owed, expenses unreported after 45 days and receipts missing.
 
@@ -159,7 +160,7 @@ Export SIE 4 from Fortnox, Visma or Bokio. On the page, *Inställningar → Impo
 curl -sS --data-binary @export.se -H "Authorization: Bearer <key>" "https://<domain>/import/sie?dry_run=true"
 ```
 
-The first file's `#IB 0` becomes the opening balances; a later file's `#IB` is compared with the derived balances instead. Verifications keep their series and numbers, and a second import of the same file imports nothing twice.
+The first file's `#IB 0` becomes the opening balances; a later file's `#IB` is compared with the derived balances instead. An **earlier** year can be added afterwards, one at a time with the latest first: if it closes with exactly what the book opens with, the book's start moves back and that year's months are closed; if not, nothing is imported and the accounts that differ are named. The page *Ingående balans* shows where every year's comes from and whether it agrees with its file. Verifications keep their series and numbers, and a second import of the same file imports nothing twice.
 
 ## Tests
 

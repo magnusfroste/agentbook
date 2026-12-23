@@ -129,7 +129,7 @@ def vat_return(book, frm, to):
                 for acc, (d, c) in sorted(per.items())
                 if acc.startswith("26") and acc != SETTLEMENT and acc not in mapped and (d or c)]
     drafts = book.q1("SELECT COUNT(*) FROM entries WHERE status='draft' AND entry_date BETWEEN ? AND ?", (frm, to))[0]
-    warnings = checks(book, frm, to, amounts, mapped, names, settled)
+    warnings = checks(book, frm, to, amounts, mapped, names, settled, per, mapping)
     return {
         "form": "SKV 4700", "version": "2026", "period": {"from": frm, "to": to},
         "boxes": [{"code": b["code"], "label": b["label"], "amount_cents": amounts.get(b["code"], 0)} for b in BOXES],
@@ -152,27 +152,43 @@ def vat_return(book, frm, to):
     }
 
 
-def checks(book, frm, to, amounts, mapped, names, settled):
-    """What makes a return look complete when it is not: VAT on a purchase whose base is in no box, and sales
-    without VAT on an account no box reads."""
+PURCHASE_BOXES = ("20", "21", "22", "23", "24")
+EXEMPT_PURCHASES = ("4518", "4534", "4538")  # bought without VAT also in Sweden: a base, no VAT to compute
+RATES = {"6": 0.12, "7": 0.06}               # BAS: 45x6 is 12 %, 45x7 is 6 %, the rest 25 %
+
+
+def checks(book, frm, to, amounts, mapped, names, settled, per, mapping):
+    """What makes a return look complete when it is not: VAT on a purchase whose base is in no box, a base without
+    its VAT, and sales without VAT on an account no box reads."""
     out = []
     rc = sum(amounts.get(c, 0) for c in ("30", "31", "32"))
-    base = sum(amounts.get(c, 0) for c in ("20", "21", "22", "23", "24"))
+    taxed = {a: per[a][0] - per[a][1] for b in PURCHASE_BOXES for a in mapping.get(b, ()) if a in per and a not in EXEMPT_PURCHASES}
+    base = sum(taxed.values())
+    expected = round(sum(n * (RATES.get(a[-1], 0.25) if a[:2] in ("44", "45") else 0.25) for a, n in taxed.items()))
     if rc and not base:
         out.append({"code": "REVERSE_CHARGE_WITHOUT_BASE", "boxes": ["30-32", "20-24"],
                     "text": f"Box 30–32 has {rc / 100:.2f} kr of VAT on purchases where the buyer pays it, but boxes 20–24 "
                             "are empty: the purchase itself is booked on an account no box reads (a cost account instead of "
                             "4515 goods from the EU, 4535 services from the EU, 4531 services from outside the EU, 4415/4425 "
                             "reverse charge in Sweden). Correct the bookings, or point that account at its box."})
-    elif rc and abs(rc - round(base * 0.25)) > max(100, abs(rc) // 20) and not (amounts.get("31") or amounts.get("32")):
-        out.append({"code": "REVERSE_CHARGE_BASE_MISMATCH", "boxes": ["30", "20-24"],
-                    "text": f"Box 30 ({rc / 100:.2f} kr) is not 25 % of boxes 20–24 ({base / 100:.2f} kr): part of a purchase "
-                            "or its VAT is on an account no box reads."})
+    elif base and not rc:
+        out.append({"code": "BASE_WITHOUT_REVERSE_CHARGE", "boxes": ["20-24", "30-32", "48"],
+                    "text": f"Boxes 20–24 have {base / 100:.2f} kr of purchases where the buyer accounts for the VAT, but box 30–32 "
+                            f"is empty: about {expected / 100:.2f} kr is missing in box 30–32, and as much in box 48. Book the VAT "
+                            "both ways: debit 2645, credit 2614 (12 %: 2624, 6 %: 2634)."})
+    elif rc and abs(rc - expected) > max(100, abs(expected) // 100):
+        out.append({"code": "REVERSE_CHARGE_BASE_MISMATCH", "boxes": ["30-32", "20-24"],
+                    "text": f"Box 30–32 has {rc / 100:.2f} kr, but the purchases in boxes 20–24 ({base / 100:.2f} kr) give "
+                            f"{expected / 100:.2f} kr: part of a purchase or its VAT is on an account no box reads."})
     imp = sum(amounts.get(c, 0) for c in ("60", "61", "62"))
     if imp and not amounts.get("50"):
         out.append({"code": "IMPORT_VAT_WITHOUT_BASE", "boxes": ["60-62", "50"],
                     "text": f"Box 60–62 has {imp / 100:.2f} kr of import VAT but box 50 (the import base) is empty: book the "
                             "goods on 4545–4547."})
+    elif amounts.get("50") and not imp:
+        out.append({"code": "IMPORT_BASE_WITHOUT_VAT", "boxes": ["50", "60-62", "48"],
+                    "text": f"Box 50 has {amounts['50'] / 100:.2f} kr of imported goods but box 60–62 is empty: book the import VAT "
+                            "both ways, debit 2645 and credit 2615 (12 %: 2625, 6 %: 2635)."})
     # Sales without VAT on an account no box reads: EU or export sales that would be missing from 35–42.
     rows = book.q(
         "SELECT l.account_code, SUM(l.credit_cents) - SUM(l.debit_cents) FROM lines l JOIN entries e ON e.id=l.entry_id "
@@ -194,6 +210,18 @@ def weekday(d):
     while d.weekday() >= 5:
         d += timedelta(days=1)
     return d
+
+
+def eu_trade(book, frm, to):
+    """The eu_trade setting, unless the books say otherwise: a purchase or sale across an EU border in the period
+    makes it yes, whatever the setting (skatteförfarandelagen 26 kap. 33 a and 33 b §§: one is enough)."""
+    m = box_map(book)
+    accs = sorted({a for b in ("20", "21", "35", "39") for a in m.get(b, ())})
+    if accs and book.q1(f"SELECT 1 FROM lines l JOIN entries e ON e.id=l.entry_id WHERE e.status='posted' AND e.entry_date "
+                        f"BETWEEN ? AND ? AND e.reverses_id IS NULL AND e.reversed_by_id IS NULL AND l.account_code IN "
+                        f"({','.join('?' * len(accs))}) LIMIT 1", (frm, to, *accs)):
+        return "yes"
+    return book.setting("eu_trade")
 
 
 def vat_due(period_end, yearly=False, eu_trade="", legal_form="", paper=False):
@@ -221,9 +249,10 @@ def deadlines(book, frm=None, days=90, today=None):
     frm = day(frm, "from") if frm else today
     end = (date.fromisoformat(frm) + timedelta(days=max(1, min(int(days or 90), 800)))).isoformat()
     # An empty book starts now: periods before it were kept somewhere else, if at all.
-    start_m = book.books_start() or today[:7]
+    start_m = book.kept_from() or today[:7]
     cand = []
     vp, form = book.setting("vat_period"), book.setting("legal_form")
+    contradicted = []
     first = add_months(frm[:7], -16)
     m = first
     while m <= end[:7]:
@@ -240,7 +269,9 @@ def deadlines(book, frm=None, days=90, today=None):
         except Refused:
             continue
         if vp == "yearly":
-            eu = book.setting("eu_trade")
+            eu = eu_trade(book, fy_from, fy_to)
+            if eu == "yes" and book.setting("eu_trade") == "no":
+                contradicted.append(fy)
             cand.append(("vat_return", f"Momsdeklaration helår {fy}", fy_from, fy_to,
                          vat_due(fy_to, yearly=True, eu_trade=eu, legal_form=form)))
         if form == "AB":
@@ -271,6 +302,9 @@ def deadlines(book, frm=None, days=90, today=None):
         notes.append("The yearly VAT date shown is the one with EU trade (26 February), the earliest. Without EU trade a "
                      "company's date is later (17 August digitally, 12 July on paper): set eu_trade yes or no with "
                      "manage_book_settings, after asking the person.")
+    if contradicted:
+        notes.append(f"eu_trade is no, but {', '.join(map(str, contradicted))} has purchases or sales across an EU border in the "
+                     "books, so its VAT return is due 26 February.")
     elif vp == "yearly" and book.setting("eu_trade") == "no" and form not in ("", "EF"):
         notes.append("Yearly VAT without EU trade: due 17 August when filed digitally, 12 July on paper.")
     if not form:
