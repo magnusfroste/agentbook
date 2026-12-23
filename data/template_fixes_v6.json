@@ -1,0 +1,48 @@
+[
+ {
+  "old_name": "Försäljning 12% moms (livsmedel)",
+  "old_accounts": [
+   "1510",
+   "3002",
+   "2620"
+  ],
+  "old_pcts": [
+   [
+    112,
+    0
+   ],
+   [
+    0,
+    100
+   ],
+   [
+    0,
+    12
+   ]
+  ],
+  "index": 2
+ },
+ {
+  "old_name": "Kontorsfika & frukt",
+  "old_accounts": [
+   "7690",
+   "2640",
+   "1930"
+  ],
+  "old_pcts": [
+   [
+    100,
+    0
+   ],
+   [
+    12,
+    0
+   ],
+   [
+    0,
+    112
+   ]
+  ],
+  "index": 13
+ }
+]
