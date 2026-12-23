@@ -28,7 +28,7 @@ The tools carry FlowWink's names and arguments, so an agent that has booked in o
 | --- | --- |
 | `manage_journal_entry`, `post_journal_entry`, `manage_journal_entry_document` | the same: create / list / void (a mirror entry, never an edit) / delete drafts, template booking with `template_id` + `amount_cents` |
 | `manage_chart_of_accounts` | the same, with the whole BAS 2024 chart (1 262 accounts, the common 460 active), searched with everyday words: *usb-hubb* finds 5410, *domän* 6540 (`data/account_words.json`; add words there) |
-| `manage_accounting_template`, `suggest_accounting_template` | 104 templates, each checked against the official BAS 2024 workbook (`data/bas2024_official.json`, from FlowWink): every account is a BAS account and books what the template's name says |
+| `manage_accounting_template`, `suggest_accounting_template` | 106 templates, each checked against the official BAS 2024 workbook (`data/bas2024_official.json`, from FlowWink): every account is a BAS account and books what the template's name says |
 | `accounting_reports` | balance sheet, income statement, trial balance, general ledger |
 | `manage_opening_balances` | the same rule: only the first year is stored, every later year is derived (UB becomes IB) |
 | `year_end_checklist` | new here: the year-end step by step, in order, with VAT settlement, tax and result ready to book, and questions only the person can answer |

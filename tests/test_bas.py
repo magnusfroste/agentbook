@@ -179,8 +179,45 @@ class Migration(unittest.TestCase):
         lines = lambda n: [ln["account_code"] for ln in json.loads(b.q1("SELECT lines FROM templates WHERE name=?", (n,))[0])]
         self.assertEqual(lines("Lån från ägare (aktiebolag)"), ["1930", "2893"])
         self.assertIsNone(b.q1("SELECT 1 FROM templates WHERE name='Ägarinsättning'"))
-        self.assertEqual(b.q1("SELECT COUNT(*) FROM templates")[0], 104)
+        self.assertEqual(b.q1("SELECT COUNT(*) FROM templates")[0], 106)
         self.assertEqual(b.q1("SELECT box FROM tax_boxes WHERE account_code='3911'")[0], "42")
+
+    def test_a_version_4_book_gets_meals_that_are_not_deducted(self):
+        b = ledger.Book("v4", path=os.path.join(tempfile.mkdtemp(), "book.sqlite"))
+        lines = lambda n: [ln["account_code"] for ln in json.loads(b.q1("SELECT lines FROM templates WHERE name=?", (n,))[0])]
+        right = {"Representation, måltid": ["6072", "2640", "1930"], "Personalfest, mat och dryck": ["7632", "1930"],
+                 "Representation, enklare förtäring": ["6071", "2640", "1930"],
+                 "Personalfest, lokal och underhållning": ["7631", "2640", "1930"]}
+        self.assertEqual({n: lines(n) for n in right}, right)  # a new book has them from the start
+
+        def as_version_4(rep, fest):
+            with b.tx() as db:
+                for old, new, codes in (("Representation", "Representation, måltid", rep),
+                                        ("Personalfest", "Personalfest, mat och dryck", fest)):
+                    db.execute("UPDATE templates SET name=?, lines=? WHERE name=?", (old, json.dumps(
+                        [{"account_code": c, "account_name": "", "debit_pct": 0, "credit_pct": 0} for c in codes]), new))
+                db.execute("DELETE FROM templates WHERE name IN ('Representation, enklare förtäring', "
+                           "'Personalfest, lokal och underhållning')")
+                db.execute("UPDATE settings SET value='4' WHERE key='templates_version'")
+        as_version_4(["6071", "2640", "1930"], ["7631", "1930"])
+        b.migrate()
+        self.assertEqual({n: lines(n) for n in right}, right)
+        self.assertEqual(b.q1("SELECT COUNT(*) FROM templates")[0], 106)
+        self.assertIsNone(b.q1("SELECT 1 FROM templates WHERE name IN ('Representation', 'Personalfest')"))
+        as_version_4(["6071", "2640", "1930"], ["7699", "1930"])  # one changed by hand: kept
+        b.migrate()
+        self.assertEqual(lines("Personalfest"), ["7699", "1930"])
+        self.assertEqual(lines("Representation, måltid"), ["6072", "2640", "1930"])
+
+    def test_every_template_balances_on_known_accounts(self):
+        b = ledger.Book("bal", path=os.path.join(tempfile.mkdtemp(), "book.sqlite"))
+        for name, raw in b.q("SELECT name, lines FROM templates"):
+            for ln in json.loads(raw):
+                self.assertTrue(b.q1("SELECT 1 FROM accounts WHERE code=?", (ln["account_code"],)), (name, ln))
+        for name in ("Representation, måltid", "Representation, enklare förtäring", "Personalfest, mat och dryck",
+                     "Personalfest, lokal och underhållning"):
+            ls = json.loads(b.q1("SELECT lines FROM templates WHERE name=?", (name,))[0])
+            self.assertEqual(sum(x["debit_pct"] for x in ls), sum(x["credit_pct"] for x in ls), name)
 
 
 if __name__ == "__main__":

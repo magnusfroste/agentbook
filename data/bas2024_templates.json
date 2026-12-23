@@ -535,35 +535,36 @@
   ]
  },
  {
-  "name": "Representation",
-  "description": "Kundmöte, lunch, representation (begränsad avdragsrätt)",
+  "name": "Representation, måltid",
+  "description": "Lunch eller middag med kund. Måltider är inte avdragsgilla vid inkomstskatten; momsen (12% på restaurang) får dras av på högst 300 kr per person exkl. moms. Skriv vilka som deltog och varför",
   "category": "expense",
   "keywords": [
    "representation",
    "lunch",
    "middag",
-   "kundmöte",
-   "entertainment",
-   "fika"
+   "kundlunch",
+   "kundmiddag",
+   "restaurang",
+   "entertainment"
   ],
   "lines": [
    {
-    "account_code": "6071",
-    "account_name": "Representation, avdragsgill",
+    "account_code": "6072",
+    "account_name": "Representation, ej avdragsgill",
     "debit_pct": 100,
     "credit_pct": 0
    },
    {
     "account_code": "2640",
     "account_name": "Ingående moms",
-    "debit_pct": 25,
+    "debit_pct": 12,
     "credit_pct": 0
    },
    {
     "account_code": "1930",
     "account_name": "Företagskonto/checkkonto/affärskonto",
     "debit_pct": 0,
-    "credit_pct": 125
+    "credit_pct": 112
    }
   ]
  },
@@ -1271,20 +1272,21 @@
   ]
  },
  {
-  "name": "Personalfest",
-  "description": "Personalfest/aktivitet (förenklad — momsavdrag begränsat, bokförs utan moms)",
+  "name": "Personalfest, mat och dryck",
+  "description": "Julbord, sommarfest, middag med personalen. Mat och dryck är inte avdragsgillt vid inkomstskatten. Förenklad: bokförs utan momsavdrag (moms får dras av på högst 300 kr per person exkl. moms)",
   "category": "payroll",
   "keywords": [
    "personalfest",
-   "kickoff",
    "julbord",
-   "aktivitet",
+   "sommarfest",
+   "personalmiddag",
+   "kickoff",
    "staff party"
   ],
   "lines": [
    {
-    "account_code": "7631",
-    "account_name": "Personalrepresentation, avdragsgill",
+    "account_code": "7632",
+    "account_name": "Personalrepresentation, ej avdragsgill",
     "debit_pct": 100,
     "credit_pct": 0
    },
@@ -3058,6 +3060,71 @@
     "account_name": "Årets resultat",
     "debit_pct": 0,
     "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Representation, enklare förtäring",
+  "description": "Kaffe, bulle eller smörgås vid kundmöte, som inte ersätter en måltid: avdragsgillt upp till 60 kr per person exkl. moms. 12% moms på kafé. Skriv vilka som deltog och varför",
+  "category": "expense",
+  "keywords": [
+   "kundfika",
+   "kundmöte",
+   "mötesfika",
+   "förtäring",
+   "representation"
+  ],
+  "lines": [
+   {
+    "account_code": "6071",
+    "account_name": "Representation, avdragsgill",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 12,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 112
+   }
+  ]
+ },
+ {
+  "name": "Personalfest, lokal och underhållning",
+  "description": "Lokalhyra, musik och aktiviteter vid personalfest, 25% moms: avdragsgillt upp till 180 kr per person exkl. moms, vid högst två fester per år. Maten bokförs för sig",
+  "category": "payroll",
+  "keywords": [
+   "personalfest",
+   "lokal",
+   "underhållning",
+   "musik",
+   "aktivitet",
+   "kickoff"
+  ],
+  "lines": [
+   {
+    "account_code": "7631",
+    "account_name": "Personalrepresentation, avdragsgill",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2640",
+    "account_name": "Ingående moms",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "1930",
+    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "debit_pct": 0,
+    "credit_pct": 125
    }
   ]
  }
