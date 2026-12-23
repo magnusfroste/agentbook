@@ -564,13 +564,22 @@ def t_customer(book, a, caller):
     raise Refused("BAD_ACTION", "action is list, get, create, update, activate or deactivate.")
 
 
+def issue_saved(book, caller, invoice_id):
+    """Issue what was just saved as a draft; if that is refused, the draft stays, and the refusal says so."""
+    try:
+        held_issue(book, caller, "issuing")
+        return invoicing.issue(book, caller, invoice_id)
+    except Refused as e:
+        raise Refused(e.code, f"{e.message} It is saved as a draft, invoice_id {invoice_id}: when this is put right, use "
+                      "manage_invoice action=issue on it, do not create it again.") from None
+
+
 def t_invoice(book, a, caller):
     action = a.get("action") or "list"
     if action == "create":
         out = invoicing.save_draft(book, caller, a)
         if a.get("issue") in (True, "true", 1):
-            held_issue(book, caller, "issuing")
-            out = invoicing.issue(book, caller, out["id"])
+            out = issue_saved(book, caller, out["id"])
         return out
     if action == "list":
         total, rows = invoicing.invoice_rows(book, a.get("status"), a.get("customer_id"), a.get("search"), a.get("date_from"),
@@ -600,7 +609,7 @@ def t_credit(book, a, caller):
     inv = invoicing.find(book, a)
     out = invoicing.credit_note(book, caller, inv["id"], a.get("lines"), a.get("reason"))
     if a.get("issue", True) not in (False, "false", 0) and not posting_policy(book, caller):
-        out = invoicing.issue(book, caller, out["id"])
+        out = issue_saved(book, caller, out["id"])
     elif posting_policy(book, caller):
         out["waiting_for"] = "the person to issue it on the book page (this book holds agents' bookings)"
     return out
@@ -813,7 +822,7 @@ TOOLS = [
     ("manage_accounting_template", t_templates, False,
      "Posting templates: list (search ranks by keywords, then use), create, update, activate, deactivate. Lines are "
      "PERCENT of the net amount: each line debit_pct OR credit_pct, Σ debit_pct = Σ credit_pct (25% VAT sale: 1510 "
-     "debit 125, 3001 credit 100, 2610 credit 25). The book starts with 101 BAS templates. Book one with "
+     "debit 125, 3001 credit 100, 2610 credit 25). The book starts with 104 BAS templates. Book one with "
      "manage_journal_entry template_id + amount_cents.",
      schema({"action": {"type": "string", "enum": ["list", "create", "update", "activate", "deactivate"]}, "search": S,
              "category": {"type": "string", "enum": list(TEMPLATE_CATEGORIES)}, "include_inactive": B, "limit": I, "id": I,
@@ -880,7 +889,8 @@ TOOLS = [
      "account's meaning, not its number; ask when unsure.",
      schema({"action": {"type": "string", "enum": ["list", "add", "remove"]}, "account_code": S, "box_code": S}, ["action"])),
     ("statutory_deadlines", t_deadlines, True,
-     "The Swedish filing calendar the settings imply: VAT returns (by vat_period), and with legal_form AB the income tax "
+     "The Swedish filing calendar the settings imply: VAT returns (by vat_period), the EC sales list (periodisk "
+     "sammanställning) when there are sales without VAT to EU companies, and with legal_form AB the income tax "
      "return (INK2) and the annual report, with EF the income tax return with NE. Each with its period, due date, days "
      "left and status from the filing register: filed, overdue (due and not recorded as filed: ask before concluding it "
      "is late), due_soon, upcoming. Pass an earlier from to look back.",

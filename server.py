@@ -42,7 +42,7 @@ import sie
 import tools
 from ledger import Refused
 
-SERVER_NAME, SERVER_VERSION = "agentbook", "0.11.0"
+SERVER_NAME, SERVER_VERSION = "agentbook", "0.12.0"
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 SECRET = (os.environ.get("LINK_SECRET") or secrets.token_hex(32)).encode()
 OPERATOR = os.environ.get("OPERATOR_TOKEN", "")
@@ -407,6 +407,10 @@ def overview():
     return {"ok": True, "version": SERVER_VERSION, "books": out}
 
 
+class Server(ThreadingHTTPServer):
+    request_queue_size = 128  # the default 5 resets connections when several agents call at the same moment
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version, sys_version, timeout = "agentbook", "", 300
     error_content_type, error_message_format = "application/json", '{"error":"%(message)s"}'
@@ -735,7 +739,7 @@ def main():
         *books,
         ("python", f"{platform.python_version()}, sqlite {sqlite3.sqlite_version}, started {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC"),
     ])
-    ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
+    Server(("0.0.0.0", port), Handler).serve_forever()
 
 
 if __name__ == "__main__":

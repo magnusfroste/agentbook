@@ -146,10 +146,35 @@ def vat_return(book, frm, to):
         **({"settlements_excluded": settlements, "settlements_note": "Verifications against 2650 (the VAT settlement or "
             "its payment) are left out of the boxes."} if settlements else {}),
         **({"drafts_in_period": drafts, "drafts_note": "Drafts are not in the return until posted."} if drafts else {}),
-        "settle_with": "When filed, book the settlement: debit each output VAT account and credit each input VAT account "
-                       "by its box amount, against 2650 (template 'Momsredovisning' if the book has one), then record the "
-                       "filing with manage_statutory_filing.",
+        **settlement(per, mapping, to, settlements),
     }
+
+
+def settlement(per, mapping, to, settlements):
+    """The entry that moves the period's VAT to 2650: each VAT account emptied, 2650 at what is filed (Skatteverket
+    drops the öre of every box) and the öre on 3740."""
+    if settlements:
+        return {"settle_with": f"The period is settled already ({', '.join(settlements)})."}
+    lines, filed, left = [], 0, 0
+    for box in OUTPUT + ("48",):
+        total = 0
+        for acc in sorted(mapping.get(box, ())):
+            d, c = per.get(acc, (0, 0))
+            if d != c:
+                lines.append({"account_code": acc, **({"debit_cents": c - d} if c > d else {"credit_cents": d - c})})
+                total += c - d
+        filed += int(total / 100) * 100
+        left += total
+    if not lines:
+        return {"settle_with": "No VAT to settle: file the return as it is and record it with manage_statutory_filing."}
+    for acc, n in ((SETTLEMENT, filed), ("3740", left - filed)):
+        if n:
+            lines.append({"account_code": acc, **({"credit_cents": n} if n > 0 else {"debit_cents": -n})})
+    return {"filed_net_cents": filed,
+            "settlement": {"entry_date": to, "description": f"Momsavräkning till och med {to}", "lines": lines},
+            "settle_with": "When filed, book settlement with manage_journal_entry action=create (whole kronor on 2650, as "
+                           "Skatteverket drops the öre, the rest on 3740), then record the filing with manage_statutory_filing. "
+                           "The payment is 2650 against the bank or the tax account."}
 
 
 PURCHASE_BOXES = ("20", "21", "22", "23", "24")
@@ -224,6 +249,30 @@ def eu_trade(book, frm, to):
     return book.setting("eu_trade")
 
 
+def summaries(book, frm, to):
+    """Periodisk sammanställning: sales without VAT to companies in other EU countries (boxes 35 and 39) are also
+    listed per customer, by the 25th of the month after: per quarter for services, per month when goods are sold."""
+    m, sold = box_map(book), {}
+    for box in ("35", "39"):
+        accs = sorted(m.get(box, ()))
+        if accs:
+            for (mo,) in book.q("SELECT DISTINCT substr(e.entry_date,1,7) FROM lines l JOIN entries e ON e.id=l.entry_id WHERE "
+                                "e.status='posted' AND e.reverses_id IS NULL AND e.reversed_by_id IS NULL AND substr(e.entry_date,1,7) "
+                                f"BETWEEN ? AND ? AND l.account_code IN ({','.join('?' * len(accs))})", (frm, to, *accs)):
+                sold.setdefault(mo, set()).add(box)
+    out, quarters = [], {}
+    for mo, boxes in sold.items():
+        quarters.setdefault((mo[:4], (int(mo[5:]) + 2) // 3), {})[mo] = boxes
+    for (y, q), months in sorted(quarters.items()):
+        monthly = any("35" in b for b in months.values())
+        spans = [(f"{mo}", f"{mo}-01", month_end(mo)) for mo in sorted(months)] if monthly else \
+            [(f"{y} kv{q}", f"{y}-{q * 3 - 2:02d}-01", month_end(f"{y}-{q * 3:02d}"))]
+        for name, a, b in spans:
+            due = weekday(date.fromisoformat(add_months(b[:7], 1) + "-25")).isoformat()
+            out.append(("periodic_summary", f"Periodisk sammanställning {name}", a, b, due))
+    return out
+
+
 def vat_due(period_end, yearly=False, eu_trade="", legal_form="", paper=False):
     """Skatteverket: the 12th of the second month after the period, the 17th when that is January or
     August; a yearly filer with EU trade the 26th of the second month after the year. A company (not a sole
@@ -282,6 +331,7 @@ def deadlines(book, frm=None, days=90, today=None):
             y2 = int(fy_to[:4]) + 1
             cand.append(("income_tax_return", f"Inkomstdeklaration 1 med NE-bilaga {fy}", fy_from, fy_to,
                          weekday(date(y2, 5, 2)).isoformat()))
+    cand += summaries(book, first, end[:7])
     filed = {(f["kind"], f["period_to"]): f for f in book.filings()}
     out = []
     for kind, label, pf, pt, due in cand:

@@ -316,14 +316,14 @@ def import_file(book, raw, sections, by, dry_run=True, series_from_file=True, co
             if sum(x["amount_cents"] for x in lines) != 0:
                 skipped["unbalanced"].append(f"{v['series']}{v['number']}")
                 continue
-            if book.q1("SELECT 1 FROM periods WHERE month=?", (v["date"][:7],)):
-                skipped["closed_month"].append(f"{v['series']}{v['number']}")
-                continue
             series = re.sub(r"[^A-Z]", "", str(v["series"]).upper())[:4] or "A"
             num = int(v["number"]) if str(v["number"]).isdigit() else None
             fy = book.fy_of(v["date"])
             if num is not None and book.q1("SELECT 1 FROM entries WHERE series=? AND fiscal_year=? AND number=?", (series, fy, num)):
                 skipped["already_in_book"] += 1
+                continue
+            if book.q1("SELECT 1 FROM periods WHERE month=?", (v["date"][:7],)):
+                skipped["closed_month"].append(f"{v['series']}{v['number']}")
                 continue
             vers_in.append((series, num, fy, v, lines))
         plan["verifications"] = {"to_import": len(vers_in),

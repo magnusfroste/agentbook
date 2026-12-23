@@ -2331,7 +2331,7 @@
  },
  {
   "name": "Bolagsskatt (årets skatt)",
-  "description": "Beräknad skatt på årets resultat",
+  "description": "Beräknad skatt på årets resultat, bokförs vid bokslutet (betalas via skattekontot 1630 när den dras)",
   "category": "tax",
   "keywords": [
    "bolagsskatt",
@@ -2347,8 +2347,8 @@
     "credit_pct": 0
    },
    {
-    "account_code": "1630",
-    "account_name": "Avräkning för skatter och avgifter (skattekonto)",
+    "account_code": "2512",
+    "account_name": "Beräknad inkomstskatt",
     "debit_pct": 0,
     "credit_pct": 100
    }
@@ -2857,14 +2857,16 @@
   ]
  },
  {
-  "name": "Resultatdisposition (vinst)",
-  "description": "Årets resultat förs till balanserad vinst vid bokslut",
+  "name": "Årets resultat (vinst)",
+  "description": "Bokslutets sista post: årets vinst förs till eget kapital",
   "category": "adjustment",
   "keywords": [
-   "resultatdisposition",
-   "årets resultat",
+   "bokslut",
    "bokslutsdisposition",
-   "vinstdisposition"
+   "resultatdisposition",
+   "vinst",
+   "vinstdisposition",
+   "årets resultat"
   ],
   "lines": [
    {
@@ -2874,8 +2876,8 @@
     "credit_pct": 0
    },
    {
-    "account_code": "2091",
-    "account_name": "Balanserad vinst eller förlust",
+    "account_code": "2099",
+    "account_name": "Årets resultat",
     "debit_pct": 0,
     "credit_pct": 100
    }
@@ -2980,6 +2982,80 @@
    {
     "account_code": "2440",
     "account_name": "Leverantörsskulder",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Årets resultat (förlust)",
+  "description": "Bokslutets sista post: årets förlust förs till eget kapital",
+  "category": "adjustment",
+  "keywords": [
+   "bokslut",
+   "förlust",
+   "årets resultat"
+  ],
+  "lines": [
+   {
+    "account_code": "2099",
+    "account_name": "Årets resultat",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "8999",
+    "account_name": "Årets resultat",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Föregående års resultat, vinst (nytt år)",
+  "description": "Första dagen på nya året: förra årets vinst lämnar 2099",
+  "category": "adjustment",
+  "keywords": [
+   "nytt år",
+   "omföring",
+   "vinst",
+   "årets resultat"
+  ],
+  "lines": [
+   {
+    "account_code": "2099",
+    "account_name": "Årets resultat",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2098",
+    "account_name": "Vinst eller förlust från föregående år",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Föregående års resultat, förlust (nytt år)",
+  "description": "Första dagen på nya året: förra årets förlust lämnar 2099",
+  "category": "adjustment",
+  "keywords": [
+   "förlust",
+   "nytt år",
+   "omföring",
+   "årets resultat"
+  ],
+  "lines": [
+   {
+    "account_code": "2098",
+    "account_name": "Vinst eller förlust från föregående år",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2099",
+    "account_name": "Årets resultat",
     "debit_pct": 0,
     "credit_pct": 100
    }

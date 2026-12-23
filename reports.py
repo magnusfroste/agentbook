@@ -302,6 +302,7 @@ def check_books(book, as_of=None):
                   "AND a.reversed_by_id IS NULL AND b.reversed_by_id IS NULL "
                   "UNION SELECT a.id, b.id, '' FROM attachments x JOIN attachments y ON y.ref = x.ref AND y.entry_id > x.entry_id "
                   "JOIN entries a ON a.id = x.entry_id JOIN entries b ON b.id = y.entry_id WHERE COALESCE(x.ref, '') <> '' "
+                  "AND x.ref NOT LIKE 'invoice:%' AND x.ref NOT LIKE 'expense_report:%' "
                   "AND x.removed_at IS NULL AND y.removed_at IS NULL AND a.status='posted' AND b.status='posted' "
                   "AND a.reversed_by_id IS NULL AND b.reversed_by_id IS NULL AND a.reverses_id IS NULL AND b.reverses_id IS NULL")
     if dups:
