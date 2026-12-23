@@ -359,7 +359,10 @@ def _save(book, by, a, eid=None):
             eid = db.execute(f"INSERT INTO expenses({', '.join(cols)}, created_by, created_at, idempotency_key) "
                              f"VALUES ({', '.join('?' * len(cols))},?,?,?)", (*vals, by, now_utc(), key)).lastrowid
             book.note(db, by, "expense_created", expense=eid, person=p["name"], total_cents=f["total_cents"])
-    return out(book, eid) | ({"warnings": warnings(f)} if warnings(f) else {})
+    hint = book.better_account(f["purpose"], f["account_code"]) if f["kind"] == "receipt" and not f.get("reverse_charge") else None
+    return out(book, eid) | ({"warnings": warnings(f)} if warnings(f) else {}) | (
+        {"account_hint": f"'{f['purpose']}' is usually booked on {hint}, not {f['account_code']}. If that is what was bought, change it: "
+                         f"manage_expenses action=update expense_id={eid} account_code={hint[:4]}."} if hint else {})
 
 
 def delete(book, by, eid):
