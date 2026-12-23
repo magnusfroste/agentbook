@@ -847,7 +847,7 @@ TOOLS = [
     ("manage_accounting_template", t_templates, False,
      "Posting templates: list (search ranks by keywords, then use), create, update, activate, deactivate. Lines are "
      "PERCENT of the net amount: each line debit_pct OR credit_pct, Σ debit_pct = Σ credit_pct (25% VAT sale: 1510 "
-     "debit 125, 3001 credit 100, 2610 credit 25). The book starts with 104 BAS templates. Book one with "
+     "debit 125, 3001 credit 100, 2610 credit 25). The book starts with 106 BAS templates. Book one with "
      "manage_journal_entry template_id + amount_cents.",
      schema({"action": {"type": "string", "enum": ["list", "create", "update", "activate", "deactivate"]}, "search": S,
              "category": {"type": "string", "enum": list(TEMPLATE_CATEGORIES)}, "include_inactive": B, "limit": I, "id": I,

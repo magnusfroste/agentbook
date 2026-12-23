@@ -398,12 +398,14 @@ BEGIN SELECT RAISE(ABORT, 'HISTORY_IS_KEPT'); END;
 """
 
 
-TEMPLATES_VERSION = "4"
+TEMPLATES_VERSION = "5"
 # Each version's corrections, as (old name, the accounts it had, its place in the shipped file): v2 put 43
 # templates on the BAS accounts their names promise, v3 makes "Ägarinsättning" (2010, a sole trader's equity)
-# an owner's loan to a company (2893), v4 puts the year-end entries right: tax on 2512, the result on 2099.
+# an owner's loan to a company (2893), v4 puts the year-end entries right: tax on 2512, the result on 2099,
+# v5 puts meals with customers and staff on the accounts that are not deductible (6072, 7632).
 SEED_TEMPLATES = 98
-TEMPLATE_FIXES = {"2": "template_fixes_v2.json", "3": "template_fixes_v3.json", "4": "template_fixes_v4.json"}
+TEMPLATE_FIXES = {"2": "template_fixes_v2.json", "3": "template_fixes_v3.json", "4": "template_fixes_v4.json",
+                  "5": "template_fixes_v5.json"}
 # A verification that should have its underlag here: posted, and not a reversal (its document is the original's).
 # The same rule for the list, check_books and the month checklist; SIE imports are counted apart, since their
 # underlag is in the system they came from.
