@@ -145,9 +145,15 @@ def checklist(book, fiscal_year=None, loss_cents=None, adjustments_cents=None, c
          if unissued else "No invoice drafts from the year.", fix={"tool": "manage_invoice", "args": {"action": "list", "status": "draft"}}, count=unissued)
     bare = book.q1(f"SELECT COUNT(*) FROM entries e WHERE {reports.ledger.NEEDS_DOCUMENT} AND e.origin<>'sie' AND e.entry_date BETWEEN ? AND ?",
                    (frm, to))[0]
-    if bare:
-        ask("documents", f"{bare} verification(s) booked here lack their document: find them, or ask the person whether they exist.",
-            fix={"tool": "manage_journal_entry", "args": {"action": "list", "without_documents": True, "date_from": frm, "date_to": to}}, count=bare)
+    import expenses
+    noreceipt = expenses.rows(book, date_from=frm, date_to=to, without_receipt=True, limit=1)["total"]
+    if bare or noreceipt:
+        ask("documents", " and ".join(([f"{bare} verification(s) booked here lack their document"] if bare else [])
+                                      + ([f"{noreceipt} expense(s) not booked yet lack their receipt"] if noreceipt else []))
+            + ": find them, or ask the person whether they exist.",
+            fix={"tool": "manage_journal_entry", "args": {"action": "list", "without_documents": True, "date_from": frm, "date_to": to}} if bare
+            else {"tool": "manage_expenses", "args": {"action": "list", "without_receipt": True, "date_from": frm, "date_to": to}},
+            count=bare, receipts_missing=noreceipt)
     else:
         step("documents", "done", "Every verification booked here has its document.")
 
@@ -171,7 +177,8 @@ def checklist(book, fiscal_year=None, loss_cents=None, adjustments_cents=None, c
         todo, bad = [], []
         for a, b in periods:
             r = vat_se.vat_return(book, a, b)
-            if not r["coverage"]["complete"]:
+            # what waits to be booked has its own steps above
+            if r["coverage"]["unmapped_vat_accounts"] or any(w["code"] != "NOT_BOOKED_YET" for w in r["coverage"]["warnings"]):
                 bad.append(f"{a} – {b}")
             if r.get("settlement"):
                 todo.append(r["settlement"] | {"documents": paper(f"vat:{b}", f"Momsdeklaration {a} – {b}: {kr(r['filed_net_cents'])} att redovisa")})

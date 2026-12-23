@@ -50,7 +50,7 @@
           no_drafts: { todo: (s) => s.count + " utkast är daterade i året. Bokför eller ta bort dem under Verifikationer." },
           expenses_booked: { todo: (s) => s.unreported + " utlägg finns inte i någon rapport och " + s.to_approve + " rapporter väntar på godkännande, under Utlägg." },
           invoices_issued: { todo: (s) => s.count + " fakturautkast är daterade i året. Utfärda eller ta bort dem under Fakturor." },
-          documents: { ask: (s) => s.count + " verifikationer saknar underlag. Leta upp dem, eller markera som kontrollerat om de inte finns." },
+          documents: { ask: (s) => [s.count ? s.count + " verifikationer saknar underlag" : "", s.receipts_missing ? s.receipts_missing + " utlägg som inte är bokförda saknar kvitto" : ""].filter(Boolean).join(" och ") + ". Leta upp dem, eller markera som kontrollerat om de inte finns." },
           balances_agree: { ask: () => "Stämmer banken och skattekontot med utdragen på årets sista dag?" },
           accruals: { ask: (s) => "Saknas något som hör till året: leverantörsfakturor, förutbetalda kostnader eller intäkter, lager, räntor?" + (s.depreciation_missing ? " Det finns anläggningstillgångar men inga avskrivningar är bokförda." : "") },
           vat_settled: { none: () => "Företaget är inte momsregistrerat.", todo: (s) => (s.incomplete ? "Momsrapporten är inte komplett för " + s.incomplete.join(", ") + ". Läs varningarna under Moms." : "Momsen flyttas till 2650 i hela kronor.") },
@@ -122,7 +122,18 @@
       rulesExpPerson: "Agenten för in utlägg; du godkänner rapporterna.", rulesExpAgent: "Agenten godkänner och bokför utlägg själv.",
       rulesChange: "Du ändrar det under Inställningar.", rulesTools: "verktyg över MCP", testIt: "Testa",
       switchBook: "Byt bolag", otherBooks: "Bolag du har öppnat här",
+      monthCheck: {
+        month_ended: ["Månaden är slut", "Månaden stängs efter sin sista dag."], previous_month_closed: ["Månaden före är stängd", "Månader stängs i ordning."],
+        no_drafts: ["Inga utkast kvar", "Bokför eller ta bort utkasten under Verifikationer."], balanced: ["Debet och kredit är lika", "Debet och kredit skiljer sig."],
+        voucher_series_unbroken: ["Obruten nummerserie", "Det saknas nummer i serien."], documents_attached: ["Underlag finns", "Verifikationer saknar underlag."],
+        expenses_booked: ["Utläggen är bokförda", "Utlägg från månaden väntar på att redovisas eller godkännas. Stänger du nu bokförs de i en senare månad."],
+        invoices_issued: ["Fakturorna är utfärdade", "Det finns fakturautkast daterade i månaden. Utfärda eller ta bort dem, annars behöver de ett senare datum."],
+        vat_period_ends: ["En momsperiod slutar med månaden", ""],
+      },
       vatWarn: {
+        NOT_BOOKED_YET: (w) => "Rapporten visar bara det som är bokfört. " + [
+          w.expenses ? w.expenses + " utlägg väntar på att redovisas eller godkännas (" + money(w.input_vat_cents) + " kr moms att dra av" + (w.reverse_charge_vat_cents ? ", " + money(w.reverse_charge_vat_cents) + " kr omvänd moms" : "") + ")." : "",
+          w.invoice_drafts ? w.invoice_drafts + " fakturautkast är inte utfärdade (" + money(w.output_vat_cents) + " kr moms)." : ""].filter(Boolean).join(" ") + " Bokför dem eller ta bort dem innan du deklarerar.",
         REVERSE_CHARGE_WITHOUT_BASE: "Ruta 30–32 har moms men ruta 20–24 är tom: inköpet ligger på ett konto som ingen ruta läser (t.ex. ett kostnadskonto i stället för 4535 tjänst från EU, 4531 utanför EU, 4515 varor från EU). Deklarationen saknar belopp.",
         REVERSE_CHARGE_BASE_MISMATCH: "Momsen i ruta 30–32 stämmer inte med inköpen i ruta 20–24: en del av ett inköp eller dess moms ligger på ett konto som ingen ruta läser.",
         BASE_WITHOUT_REVERSE_CHARGE: "Ruta 20–24 har inköp där köparen redovisar momsen, men ruta 30–32 är tom. Momsen ska bokas åt båda håll: debet 2645, kredit 2614. Deklarationen saknar belopp.",
@@ -268,7 +279,7 @@
       rulesExpPerson: "The agent records expenses; you approve the reports.", rulesExpAgent: "The agent approves and books expenses itself.",
       rulesChange: "You change this under Settings.", rulesTools: "tools over MCP", testIt: "Test",
       switchBook: "Switch company", otherBooks: "Companies opened here",
-      vatWarn: {},
+      monthCheck: {}, vatWarn: {},
       menu: "Menu", activity: "Activity", showActivity: "Show activity", hideActivity: "Hide activity", logout: "Sign out",
       you: "You", owner: "Owner of the books · personal link", today: "Today", yesterday: "Yesterday", noActivity: "No activity yet.",
       system: "AgentBook",
@@ -973,7 +984,7 @@
   const expWarn = (w) => { const t = L.expWarn.find(([start]) => w.startsWith(start)); return t ? t[1] : w; };
   function receiptCell(x) {
     const d = x.document;
-    if (!d) return h("td", { class: "muted small" }, x.kind === "mileage" ? "" : "—");
+    if (!d || !(d.url || d.ref)) return h("td", { class: "muted small" }, x.kind === "mileage" ? "" : "—");
     return h("td", { class: "small code" }, d.url ? h("a", { href: d.url, target: "_blank", rel: "noopener" }, d.ref || d.label || L.show) : d.ref || d.label);
   }
   function reportTable(rows) {
@@ -993,7 +1004,7 @@
         h("th", { class: "hide-sm" }, L.account), h("th", { class: "num hide-sm" }, L.vatAmt), h("th", { class: "num" }, L.amount), h("th", { class: "hide-sm" }, L.receipt))),
       h("tbody", null, rows.map((x) => h("tr", null,
         h("td", { class: "code" }, x.spent_on), withPerson ? h("td", null, x.person) : null,
-        h("td", null, kmText(x), h("div", { class: "small muted" }, x.purpose + (x.attendees ? " · " + x.attendees : "")),
+        h("td", null, kmText(x), h("div", { class: "small muted" }, x.purpose + (x.reference ? " · " + x.reference : "") + (x.attendees ? " · " + x.attendees : "")),
           x.reverse_charge ? h("div", { class: "small muted" }, L.revCharge + ": " + L.revChargeVat + " " + money(x.reverse_charge_vat_cents)
             + (x.foreign_vat_cents ? " · " + L.foreignVat + " " + money(x.foreign_vat_cents) : "")) : null),
         h("td", { class: "code hide-sm", title: x.account_name || "" }, x.account_code), h("td", { class: "num hide-sm" }, x.vat_cents ? money(x.vat_cents) : ""),
@@ -1286,7 +1297,7 @@
             dl.status !== "filed" ? h("button", { class: "btn small", onclick: () => markFiled(dl, load) }, L.markFiled) : null)) : null),
         r.coverage.unmapped_vat_accounts.length ? h("div", { class: "note bad section-gap" }, L.unmapped + " " +
           r.coverage.unmapped_vat_accounts.map((a) => a.account_code + " " + a.account_name).join(", ")) : null,
-        (r.coverage.warnings || []).map((w) => h("div", { class: "note bad section-gap" }, L.vatWarn[w.code] || w.text,
+        (r.coverage.warnings || []).map((w) => h("div", { class: "note " + (w.code === "NOT_BOOKED_YET" ? "warn" : "bad") + " section-gap" }, typeof L.vatWarn[w.code] === "function" ? L.vatWarn[w.code](w) : L.vatWarn[w.code] || w.text,
           w.accounts ? " (" + w.accounts.map((a) => a.account_code + " " + a.account_name).join(", ") + ")" : "")),
         r.drafts_in_period ? h("div", { class: "note warn section-gap" }, r.drafts_in_period + " " + L.drafts.toLowerCase()) : null,
         h("div", { class: "section-gap" }, card("SKV 4700 · " + cur.label, r.period.from + " – " + r.period.to, h("table", null,
@@ -1341,8 +1352,9 @@
       const c = await api("month_close_checklist", { month: m.month });
       drawer(h("h2", null, L.checklist), h("p", { class: "muted" }, monthName(m.month)),
         c.checks.map((x) => h("div", { class: "check " + (x.ok ? "ok" : x.blocking ? "no" : "info") },
-          h("span", { class: "mark2" }, x.ok ? "✓" : x.blocking ? "✕" : "!"), h("div", null, h("div", null, x.check.replace(/_/g, " ")), h("div", { class: "small muted" }, x.detail)))),
-        h("div", { class: "note section-gap " + (c.ready ? "good" : "warn") }, c.ready ? L.ready : L.notReady + " " + c.blocking.join(", ")),
+          h("span", { class: "mark2" }, x.ok ? "✓" : x.blocking ? "✕" : "!"), L.monthCheck[x.check] ? h("div", null, h("div", null, L.monthCheck[x.check][0]), x.ok ? null : h("div", { class: "small muted" }, L.monthCheck[x.check][1]))
+            : h("div", null, h("div", null, x.check.replace(/_/g, " ")), h("div", { class: "small muted" }, x.detail)))),
+        h("div", { class: "note section-gap " + (c.ready ? "good" : "warn") }, c.ready ? L.ready : L.notReady + " " + c.blocking.map((k) => L.monthCheck[k] ? L.monthCheck[k][1] : k).join(" ")),
         h("div", { class: "row section-gap" }, h("button", { class: "btn primary", disabled: !c.ready, onclick: async () => {
           if (await act(() => api("close_accounting_period", { month: m.month }), L.closed)) { closeDrawer(); reload(); }
         } }, L.closeMonth)));

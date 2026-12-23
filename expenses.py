@@ -37,6 +37,10 @@ FIELDS = ("spent_on", "merchant", "purpose", "account_code", "total_cents", "vat
           "distance_km", "rate_key", "document")
 
 
+# In a report that waits, what says more about an expense can still be added; what it costs and where it goes cannot.
+TEXTS = ("reference", "purpose", "attendees", "doc_label", "doc_url", "doc_ref")
+
+
 def _text(v, n):
     v = str(v or "").strip()
     return v[:n] or None
@@ -190,7 +194,7 @@ def _clean(book, a, old=None):
     f["kind"] = kind
     if "spent_on" in a or not old:
         f["spent_on"] = day(a.get("spent_on"), "spent_on") if a.get("spent_on") else book.today()
-    for k, n in (("merchant", 120), ("purpose", 300), ("attendees", 500)):
+    for k, n in (("merchant", 120), ("purpose", 300), ("attendees", 500), ("reference", 120)):
         if k in a:
             f[k] = _text(a.get(k), n)
     if not f.get("purpose"):
@@ -259,7 +263,9 @@ def _clean(book, a, old=None):
 def warnings(f):
     out = []
     if f["kind"] == "receipt" and not (f.get("doc_ref") or f.get("doc_url")):
-        out.append("No receipt attached: give document={ref: 'scan:<id>'} or a url. Without it the cost and its VAT are not deductible.")
+        out.append("No receipt attached: give document={ref: 'scan:<id>'} or a url"
+                   + (" (a label or a number is kept, but is not the receipt)" if f.get("doc_label") or f.get("reference") else "")
+                   + ". Without it the cost and its VAT are not deductible.")
     if f.get("account_code") in REPRESENTATION:
         if not f.get("attendees"):
             out.append("Representation needs who took part and why (attendees, purpose): the tax office asks.")
@@ -286,6 +292,11 @@ def duplicate(book, pid, f, eid=None):
                 if r:
                     return {"id": f"verification {r['series']}{r['number'] or ''}", "spent_on": "", "total_cents": 0}, \
                         f"the same receipt ({f[col]}), booked as a verification"
+    if f["kind"] == "receipt" and f.get("reference") and f.get("merchant"):
+        r = book.q1("SELECT * FROM expenses WHERE lower(COALESCE(reference, ''))=lower(?) AND lower(COALESCE(merchant, ''))=lower(?)"
+                    f"{other}", (f["reference"], f["merchant"]))
+        if r:
+            return dict(r), f"the same merchant and number ({f['reference']})"
     if f["kind"] == "receipt":
         r = book.q1(f"SELECT * FROM expenses WHERE person_id=? AND spent_on=? AND total_cents=? AND kind='receipt' "
                     f"AND lower(COALESCE(merchant, ''))=lower(?){other}", (pid, f["spent_on"], f["total_cents"], f.get("merchant") or ""))
@@ -301,13 +312,27 @@ def save(book, by, a, eid=None):
 
 def _save(book, by, a, eid=None):
     old = expense(book, eid) if eid else None
+    waits = False
     if old and old["report_id"]:
-        raise Refused("IN_REPORT", f"Expense {eid} is in report {old['report_id']}. To change it, reject the report "
-                      "(approve_expense_report decision=reject) and report again.")
+        rep = report(book, old["report_id"])
+        if rep["status"] != "submitted":
+            v = _voucher(book, rep["entry_id"])
+            raise Refused("EXPENSE_IS_FINAL", f"Expense {eid} is booked with report {rep['id']} ({v['voucher']}). Attach a receipt to the "
+                          f"verification: manage_journal_entry_document entry_id={v['id']}. Anything else is a correction.")
+        waits = True
     p = find_person(book, a) if (a.get("person_id") or a.get("person") or not old) else person(book, old["person_id"])
     if not p["active"]:
         raise Refused("INACTIVE", f"{p['name']} is marked inactive.")
     f = _clean(book, a, old)
+    if waits:
+        fixed = ("spent_on", "kind", "merchant", "account_code", "total_cents", "vat_cents", "vat_rate", "distance_km_tenths",
+                 "rate_key", "reverse_charge", "foreign_vat_cents")
+        given = set(a) - {"action", "expense_id", "person", "person_id", "reference", "purpose", "attendees", "document"}
+        if p["id"] != old["person_id"] or (given and any(f.get(k) != old[k] for k in fixed)):
+            raise Refused("IN_REPORT", f"Expense {eid} is in report {old['report_id']}, which waits for approval: document, reference, "
+                          "purpose and attendees can still change, the rest cannot. To change it, reject the report "
+                          "(approve_expense_report decision=reject) and report again.")
+        f = old | {k: f.get(k) for k in TEXTS}
     key = str(a.get("idempotency_key")).strip()[:200] if a.get("idempotency_key") not in (None, "") and not old else None
     if key:
         r = book.q1("SELECT id FROM expenses WHERE idempotency_key=?", (key,))
@@ -323,7 +348,7 @@ def _save(book, by, a, eid=None):
                           f"{kr(twin[0]['total_cents'])}) has {twin[1]}. If it was really paid twice, pass allow_duplicate=true.")
     cols = ("person_id", "kind", "spent_on", "merchant", "purpose", "account_code", "total_cents", "vat_cents", "vat_rate",
             "distance_km_tenths", "rate_key", "rate_cents", "attendees", "doc_label", "doc_url", "doc_ref",
-            "reverse_charge", "foreign_vat_cents")
+            "reverse_charge", "foreign_vat_cents", "reference")
     vals = [p["id"]] + [f.get(c) for c in cols[1:]]
     with book.tx() as db:
         if old:
@@ -355,8 +380,9 @@ def out(book, eid, e=None):
          "merchant": e["merchant"], "purpose": e["purpose"], "account_code": e["account_code"], "account_name": acc["name"] if acc else None,
          "total_cents": e["total_cents"], "vat_cents": e["vat_cents"], "net_cents": e["total_cents"] - e["vat_cents"],
          "vat_rate": e["vat_rate"], "attendees": e["attendees"], "report_id": e["report_id"],
-         "status": rep[0] if rep else "unreported",
-         "document": {"label": e["doc_label"], "url": e["doc_url"], "ref": e["doc_ref"]} if (e["doc_ref"] or e["doc_url"]) else None}
+         "status": rep[0] if rep else "unreported", "reference": e["reference"],
+         "document": {"label": e["doc_label"], "url": e["doc_url"], "ref": e["doc_ref"]}
+         if (e["doc_ref"] or e["doc_url"] or e["doc_label"]) else None}
     if e["reverse_charge"]:
         o |= {"reverse_charge": e["reverse_charge"], "foreign_vat_cents": e["foreign_vat_cents"],
               "base_cents": e["total_cents"] - e["foreign_vat_cents"], "reverse_charge_vat_cents": rc_vat(e)}
@@ -365,7 +391,24 @@ def out(book, eid, e=None):
     return o
 
 
-def rows(book, person_id=None, status=None, date_from=None, date_to=None, search=None, limit=100, offset=0):
+NOT_BOOKED = "(e.report_id IS NULL OR r.status='submitted')"
+
+
+def unbooked(book, frm, to):
+    """The expenses that wait to be booked and would be booked in this period: on the report's day (the expense's own
+    when it is in no report), or today when that month is closed."""
+    reps, got = {}, []
+    for x in book.q(f"SELECT e.* FROM expenses e LEFT JOIN expense_reports r ON r.id=e.report_id WHERE {NOT_BOOKED}"):
+        rid = x["report_id"]
+        if rid and rid not in reps:
+            reps[rid] = _entry_date(book, report(book, rid))
+        if frm <= (reps[rid] if rid else _entry_date(book, {"period_to": x["spent_on"]})) <= to:
+            got.append(dict(x))
+    return got
+
+
+def rows(book, person_id=None, status=None, date_from=None, date_to=None, search=None, limit=100, offset=0,
+         without_receipt=False, unbooked=False):
     where, args = [], []
     if person_id not in (None, ""):
         where.append("e.person_id=?"); args.append(int(person_id))
@@ -377,8 +420,13 @@ def rows(book, person_id=None, status=None, date_from=None, date_to=None, search
         where.append("e.spent_on>=?"); args.append(day(date_from, "date_from"))
     if date_to:
         where.append("e.spent_on<=?"); args.append(day(date_to, "date_to"))
+    if without_receipt:
+        where.append("e.kind='receipt' AND e.doc_ref IS NULL AND e.doc_url IS NULL")
+    if without_receipt or unbooked:
+        where.append(NOT_BOOKED)
     if search:
-        where.append("(e.merchant LIKE ? OR e.purpose LIKE ?)"); args += [f"%{search}%"] * 2
+        cols = ("merchant", "purpose", "reference", "doc_label", "doc_ref", "doc_url")
+        where.append("(" + " OR ".join(f"e.{c} LIKE ?" for c in cols) + ")"); args += [f"%{search}%"] * len(cols)
     sql = (" FROM expenses e LEFT JOIN expense_reports r ON r.id=e.report_id" + (" WHERE " + " AND ".join(where) if where else ""))
     total, amount = book.q1("SELECT COUNT(*), COALESCE(SUM(e.total_cents), 0)" + sql, args)
     got = book.q("SELECT e.*" + sql + " ORDER BY e.spent_on DESC, e.id DESC LIMIT ? OFFSET ?",
@@ -490,6 +538,11 @@ def _entry_date(book, r):
 
 
 def approve(book, by, rid):
+    with book.lock:  # a receipt attached meanwhile is either on the verification or refused
+        return _approve(book, by, rid)
+
+
+def _approve(book, by, rid):
     r = report(book, rid)
     if r["status"] != "submitted":
         raise Refused("ALREADY_APPROVED", f"Report {rid} is already {r['status']}.")
@@ -519,7 +572,7 @@ def approve(book, by, rid):
     for x in lines:
         if (x["doc_ref"] or x["doc_url"]) and (x["doc_ref"], x["doc_url"]) not in seen:
             seen.add((x["doc_ref"], x["doc_url"]))
-            docs.append({"label": _text(x["doc_label"] or f"Kvitto {x['merchant'] or ''} {x['spent_on']}".strip(), 120),
+            docs.append({"label": _text(x["doc_label"] or " ".join(filter(None, ("Kvitto", x["merchant"], x["reference"], x["spent_on"]))), 120),
                          "url": x["doc_url"], "ref": x["doc_ref"], "sha256": None})
     docs = book._clean_docs(docs)
     paid_now = r["liability_account"] == OWN_MONEY  # the owner's own money in an enskild firma: nothing to pay back

@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 import ledger
 import vat_se
-from ledger import BALANCE_TYPES, Refused, add_months, day, month_end
+from ledger import BALANCE_TYPES, Refused, add_months, day, kr, month_end
 
 # BAS structure, by account number. Amounts in a section are credit minus debit on the income
 # statement (income positive, costs negative) and the natural side on the balance sheet.
@@ -20,6 +20,10 @@ IS_SECTIONS = [
     ("appropriations", "Bokslutsdispositioner", "8800", "8899"),
     ("tax", "Skatt på årets resultat", "8900", "8989"),
 ]
+# what AgentBook itself booked for an invoice, a payment, an expense report and its payout
+OWN_ENTRIES = ("SELECT entry_id FROM invoices WHERE entry_id IS NOT NULL UNION SELECT entry_id FROM invoice_payments WHERE entry_id IS NOT NULL "
+               "UNION SELECT entry_id FROM expense_reports WHERE entry_id IS NOT NULL UNION SELECT paid_entry_id FROM expense_reports "
+               "WHERE paid_entry_id IS NOT NULL")
 RESULT_CARRIER = ("8990", "8999")  # Årets resultat: the closing entry's P&L side, not a cost
 BS_SECTIONS = [
     ("intangible", "Immateriella anläggningstillgångar", "1000", "1099", "assets"),
@@ -300,6 +304,8 @@ def check_books(book, as_of=None):
                   "AND (SELECT SUM(debit_cents) FROM lines WHERE entry_id=a.id) = (SELECT SUM(debit_cents) FROM lines WHERE entry_id=b.id) "
                   "WHERE a.status='posted' AND b.status='posted' AND a.reverses_id IS NULL AND b.reverses_id IS NULL "
                   "AND a.reversed_by_id IS NULL AND b.reversed_by_id IS NULL "
+                  # an invoice and its payment, or a report and its payout, the same day: AgentBook booked both, one of each
+                  f"AND NOT (a.id IN ({OWN_ENTRIES}) AND b.id IN ({OWN_ENTRIES})) "
                   "UNION SELECT a.id, b.id, '' FROM attachments x JOIN attachments y ON y.ref = x.ref AND y.entry_id > x.entry_id "
                   "JOIN entries a ON a.id = x.entry_id JOIN entries b ON b.id = y.entry_id WHERE COALESCE(x.ref, '') <> '' "
                   "AND x.ref NOT LIKE 'invoice:%' AND x.ref NOT LIKE 'expense_report:%' "
@@ -356,12 +362,11 @@ def check_books(book, as_of=None):
         add("low", "EXPENSES_UNREPORTED", f"{old[0]} expense(s) older than 45 days are in no report ({old[1]} öre). "
             "generate_monthly_expense_report gathers them.",
             {"tool": "manage_expenses", "args": {"action": "list", "status": "unreported"}}, count=old[0], amount_cents=old[1])
-    noreceipt = book.q1("SELECT COUNT(*) FROM expenses WHERE kind='receipt' AND doc_ref IS NULL AND doc_url IS NULL "
-                        "AND (report_id IS NULL OR report_id IN (SELECT id FROM expense_reports WHERE status='submitted'))")[0]
+    noreceipt = expenses.rows(book, without_receipt=True, limit=1)["total"]
     if noreceipt:
         add("medium", "EXPENSE_RECEIPT_MISSING", f"{noreceipt} expense(s) have no receipt attached: without one the cost and "
-            "its VAT are not deductible. Attach it (manage_expenses action=update document=...).",
-            {"tool": "manage_expenses", "args": {"action": "list", "status": "unreported"}}, count=noreceipt)
+            "its VAT are not deductible. Attach it (manage_expenses action=update document=...), also while the report waits.",
+            {"tool": "manage_expenses", "args": {"action": "list", "without_receipt": True}}, count=noreceipt)
     waiting = book.q1("SELECT COUNT(*) FROM invoices WHERE send_request IS NOT NULL")[0]
     if waiting:
         add("medium", "INVOICES_TO_SEND", f"{waiting} email(s) with an invoice or a reminder are prepared and wait for the "
@@ -381,6 +386,14 @@ def check_books(book, as_of=None):
     return {"as_of": today, "ok": not findings, "findings": findings,
             "next_deadlines": [d for d in cal["deadlines"] if d["status"] in ("due_soon", "upcoming")][:5],
             "calendar_note": cal["note"]}
+
+
+def left_unbooked(book, frm, to):
+    """What happened in a period and is in no verification yet: expenses nobody has approved, invoices not issued."""
+    import expenses
+    ex = expenses.rows(book, date_from=frm, date_to=to, unbooked=True, limit=1)
+    inv = book.q1("SELECT COUNT(*), COALESCE(SUM(total_cents), 0) FROM invoices WHERE status='draft' AND invoice_date BETWEEN ? AND ?", (frm, to))
+    return {"expenses": ex["total"], "expenses_cents": ex["total_cents"], "invoice_drafts": inv[0], "invoice_drafts_cents": inv[1]}
 
 
 def month_close_checklist(book, month):
@@ -417,6 +430,15 @@ def month_close_checklist(book, month):
                                            "No verification booked here lacks a document.") + imported,
           blocking=False, fix={"tool": "manage_journal_entry", "args": {"action": "list", "without_documents": True,
                                                                          "date_from": first, "date_to": last}})
+    left = left_unbooked(book, first, last)
+    check("expenses_booked", not left["expenses"], "Every expense of the month is booked." if not left["expenses"] else
+          f"{left['expenses']} expense(s) of the month ({kr(left['expenses_cents'])}) are not booked: they are in no report, or the "
+          "report waits for approval. Closed now, they are booked in a later month.",
+          blocking=False, fix={"tool": "manage_expenses", "args": {"action": "list", "unbooked": True, "date_from": first, "date_to": last}})
+    check("invoices_issued", not left["invoice_drafts"], "No invoice drafts dated in the month." if not left["invoice_drafts"] else
+          f"{left['invoice_drafts']} invoice draft(s) dated in the month ({kr(left['invoice_drafts_cents'])}) are not issued: issue or "
+          "delete them, or they need a later date.",
+          blocking=False, fix={"tool": "manage_invoice", "args": {"action": "list", "status": "draft"}})
     vp = book.setting("vat_period")
     mo = int(m[5:])
     vat_ends = vp == "monthly" or (vp == "quarterly" and mo % 3 == 0) or (vp == "yearly" and last == book.fy_range(book.fy_of(last))[1])
