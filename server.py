@@ -42,7 +42,7 @@ import sie
 import tools
 from ledger import Refused
 
-SERVER_NAME, SERVER_VERSION = "agentbook", "0.9.0"
+SERVER_NAME, SERVER_VERSION = "agentbook", "0.10.0"
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 SECRET = (os.environ.get("LINK_SECRET") or secrets.token_hex(32)).encode()
 OPERATOR = os.environ.get("OPERATOR_TOKEN", "")
@@ -237,7 +237,35 @@ def t_export(book, a, caller):
                     "and closing balances, the result and every posted verification of the year."}
 
 
+UPLOAD_MAX = 20 * 1024 * 1024
+
+
+def t_upload_link(book, a, caller):
+    """A link an agent sends a file's bytes to (curl --data-binary), instead of writing them out in base64."""
+    upload_id = "u" + os.urandom(8).hex()
+    token = sign("up", book.slug, upload_id, seconds=LINK_SECONDS)
+    url = f"{PUBLIC_URL}/upload/{token}"
+    _sweep_uploads(book)
+    return {"upload_url": url, "upload_id": upload_id, "valid_minutes": LINK_SECONDS // 60, "max_mb": UPLOAD_MAX // (1024 * 1024),
+            "curl": f"curl --data-binary @<file> {url}",
+            "then": f"import_sie_file {{upload_id: '{upload_id}', dry_run: true}} (or read_sie_file with upload_id)",
+            "note": "Send the file exactly as it is, as bytes: no base64, no text conversion. The upload is kept a day."}
+
+
+def _sweep_uploads(book):
+    d = os.path.join(book.dir, "uploads")
+    if os.path.isdir(d):
+        for name in os.listdir(d):
+            p = os.path.join(d, name)
+            if time.time() - os.path.getmtime(p) > 86400:
+                os.remove(p)
+
+
 TOOLS = tools.TOOLS + [
+    ("create_upload_link", t_upload_link, False,
+     "A link to send a file's bytes to with curl --data-binary, valid an hour, for a SIE file too big to write out in "
+     "base64: the upload returns upload_id, which import_sie_file and read_sie_file take instead of content_base64.",
+     tools.schema({"purpose": {"type": "string", "enum": ["sie"]}})),
     ("export_accounting", t_export, True,
      "The fiscal year as a SIE 4 file, the Swedish standard every accounting program and auditor reads: a download link "
      "for the person, valid an hour. Use for the accountant, the year-end, or moving to another system.",
@@ -575,6 +603,24 @@ class Handler(BaseHTTPRequestHandler):
             return self.say(413, error=f"At most {BODY_MAX // (1024 * 1024)} MB.")
         if path == "/open":
             return self.front_door(size)
+        if path.startswith("/upload/"):  # an agent's file, to a link create_upload_link gave it
+            parts = verify(path[8:])
+            if not (parts and len(parts) == 3 and parts[0] == "up" and parts[1] in ledger.BOOKS):
+                return self.say(404, error="This upload link is not valid (any more): ask create_upload_link for a new one.")
+            if size > UPLOAD_MAX:
+                self.close_connection = True
+                return self.say(413, error=f"At most {UPLOAD_MAX // (1024 * 1024)} MB.")
+            b = ledger.BOOKS[parts[1]]
+            p = tools.upload_path(b, parts[2])
+            if os.path.exists(p):
+                return self.say(409, error="This link was used already: ask create_upload_link for a new one.")
+            raw = self.rfile.read(size)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "wb") as fh:
+                fh.write(raw)
+            log(f"{b.slug}: upload {parts[2]} ({len(raw)} bytes) from {client_ip(self)}")
+            return self.say(200, upload_id=parts[2], bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest(),
+                            next="import_sie_file {upload_id, dry_run: true}")
         if path == "/logout":  # the person signs out on this browser; the link still works
             b = session_book(self)
             if b:

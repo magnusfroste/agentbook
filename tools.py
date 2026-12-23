@@ -25,7 +25,11 @@ RULES = ("Double-entry bookkeeping, amounts as integer öre/cents (125,50 kr = 1
          "invoice yourself. An issued invoice is final: correct it with create_credit_note. "
          "Expenses (utlägg) a person paid out of their own pocket: record each with manage_expenses, from its receipt, "
          "never as a verification of your own; generate_monthly_expense_report gathers them, and approving the report "
-         "books what the company owes the person.")
+         "books what the company owes the person. "
+         "Book each thing once: pass idempotency_key (the bank transaction's id, the receipt's id) so a retry never books "
+         "twice; DUPLICATE means it is in the book already, and allow_duplicate is only for what really happened twice. "
+         "Date what happened when it happened: not after today, not before the book's first year. A test is booked in a "
+         "test book, never in a real one.")
 
 
 # What is the person's alone, unless the operator opens it to agents with AGENT_UNLOCK: a comma list of locks
@@ -250,6 +254,19 @@ def entry_id_arg(book, a):
     raise Refused("MISSING", "entry_id (or voucher like A12, with fiscal_year) is required.")
 
 
+def flag(a, k):
+    return a.get(k) in (True, "true", 1, "1")
+
+
+GUARD_ARGS = {
+    "idempotency_key": {"type": "string", "description": "Your own id for this booking (e.g. the bank transaction id): "
+                                                         "a retry with the same key returns the first result, never a second booking"},
+    "allow_duplicate": {"type": "boolean", "description": "Book even though an equal one exists (same day, amount and "
+                                                          "reference or receipt): only when it really happened twice"},
+    "allow_future": {"type": "boolean", "description": "Allow a date after today (a planned accrual)"},
+}
+
+
 def t_entry(book, a, caller):
     action = a.get("action")
     if action == "create":
@@ -258,7 +275,9 @@ def t_entry(book, a, caller):
         post = a.get("post", True) not in (False, "false", 0) and not held
         out = book.create_entry(caller, a["description"], a.get("entry_date"), a.get("lines"), a.get("template_id"),
                                 a.get("amount_cents"), a.get("reference"), a.get("series"), a.get("documents"), post,
-                                origin=PERSON if caller == PERSON else "agent")
+                                origin=PERSON if caller == PERSON else "agent", guard=True,
+                                idempotency_key=a.get("idempotency_key"), allow_duplicate=flag(a, "allow_duplicate"),
+                                allow_future=flag(a, "allow_future"), allow_earlier_year=flag(a, "allow_earlier_year"))
         if held:
             out["waiting_for"] = "a person to post it on the book page (this book holds agents' bookings as drafts)"
         if not out["documents"]:
@@ -315,8 +334,11 @@ def t_documents(book, a, caller):
 def t_templates(book, a, caller):
     action = a.get("action") or "list"
     if action == "list":
-        rows = book.templates(a.get("search"), a.get("category"), bool(a.get("include_inactive")), a.get("limit") or 50)
-        return {"templates": rows, "how": "Book one with manage_journal_entry {action:'create', template_id, amount_cents: "
+        limit = a.get("limit") or (5 if a.get("search") else 50)
+        rows = book.templates(a.get("search"), a.get("category"), bool(a.get("include_inactive")), limit + 1)
+        more = len(rows) > limit
+        return {"templates": rows[:limit], **({"more": f"More match: narrow the search, or pass limit."} if more else {}),
+                "how": "Book one with manage_journal_entry {action:'create', template_id, amount_cents: "
                                           "<NET amount>, description}. Lines are percent of the net amount."}
     if action == "create":
         need(a, "template_name", "template_lines")
@@ -464,27 +486,49 @@ def t_check(book, a, caller):
     return reports.check_books(book, a.get("as_of") or a.get("p_as_of"))
 
 
+UPLOAD_ID = re.compile(r"u[0-9a-f]{16}")
+
+
+def upload_path(book, upload_id):
+    if not UPLOAD_ID.fullmatch(str(upload_id or "")):
+        raise Refused("BAD_UPLOAD", "upload_id is what the upload returned, like u3f9c0a1b2d4e5f67.")
+    return os.path.join(book.dir, "uploads", upload_id)
+
+
+def file_bytes(book, a):
+    """A file's bytes: sent inline as content_base64, or uploaded first to an upload link (upload_id)."""
+    if a.get("upload_id"):
+        p = upload_path(book, a["upload_id"])
+        if not os.path.exists(p):
+            raise Refused("NO_UPLOAD", "No such upload in this book (they are kept a day): upload the file again.")
+        with open(p, "rb") as fh:
+            return fh.read()
+    if not a.get("content_base64"):
+        raise Refused("MISSING", "Give content_base64 (the file's bytes in base64), or upload_id from create_upload_link "
+                      "(better for a file of more than a few kB: no base64 to write out).")
+    return sie.from_b64(a["content_base64"])
+
+
 def t_read_sie(book, a, caller):
-    need(a, "content_base64")
-    return sie.observe(sie.from_b64(a["content_base64"]), a.get("file_name"), a.get("include") or ())
+    return sie.observe(file_bytes(book, a), a.get("file_name"), a.get("include") or ())
 
 
 def t_import_sie(book, a, caller):
-    need(a, "content_base64")
     dry = a.get("dry_run", True) not in (False, "false", 0)
-    raw = sie.from_b64(a["content_base64"])
+    raw = file_bytes(book, a)
+    other = flag(a, "confirm_other_company")
     if a.get("replace") in (True, "true", 1):
         if not book.creative:
             raise Refused("CREATIVE_ONLY", "replace empties the book first: only for a book in CREATIVE_MODE. Without it, a second "
                           "import skips what is already in the book.")
         if dry:
-            plan = sie.import_file(book, raw, a.get("sections"), caller, dry_run=True)
+            plan = sie.import_file(book, raw, a.get("sections"), caller, dry_run=True, confirm_other_company=other)
             plan["replace"] = {"verifications_removed_first": book.q1("SELECT COUNT(*) FROM entries")[0],
                                "note": "The dry run is read against the book as it is; with dry_run=false the book is emptied first."}
             return plan
         gone = book.start_over(caller, a.get("reason") or "import_sie_file replace")
-        return sie.import_file(book, raw, a.get("sections"), caller, dry_run=False) | {"replaced": gone}
-    return sie.import_file(book, raw, a.get("sections"), caller, dry_run=dry)
+        return sie.import_file(book, raw, a.get("sections"), caller, dry_run=False, confirm_other_company=other) | {"replaced": gone}
+    return sie.import_file(book, raw, a.get("sections"), caller, dry_run=dry, confirm_other_company=other)
 
 
 def t_history(book, a, caller):
@@ -589,6 +633,21 @@ def t_expense_person(book, a, caller):
 
 def t_expenses(book, a, caller):
     action = a.get("action") or "list"
+    if action == "create" and isinstance(a.get("items"), list):
+        if not 0 < len(a["items"]) <= 200:
+            raise Refused("BAD_ITEMS", "items is 1-200 expenses, each with the fields of one.")
+        made, refused = [], []
+        shared = {k: a[k] for k in ("person", "person_id") if a.get(k) not in (None, "")}
+        for i, item in enumerate(a["items"]):
+            if not isinstance(item, dict):
+                refused.append({"index": i, "code": "BAD_ITEM", "message": "not an object"})
+                continue
+            try:
+                made.append(expenses.save(book, caller, shared | item))
+            except Refused as e:
+                refused.append({"index": i, "code": e.code, "message": e.message})
+        return {"created": len(made), "refused": refused, "expenses": [{"id": x["id"], "spent_on": x["spent_on"],
+                "total_cents": x["total_cents"], **({"warnings": x["warnings"]} if x.get("warnings") else {})} for x in made]}
     if action == "create":
         return expenses.save(book, caller, a)
     if action == "update":
@@ -723,7 +782,9 @@ TOOLS = [
      "draft. void does NOT erase: it books a mirror entry (dated today or entry_date) that cancels the original, which "
      "stays posted; a period already declared stays as declared. Reversing twice is refused. list filters by dates, "
      "fiscal_year, status, account_code, search, without_documents. get takes entry_id or voucher (A12) and shows lines, "
-     "documents and history. In CREATIVE_MODE (agent_context says so) update changes a posted verification in place "
+     "documents and history. create refuses what looks booked already (DUPLICATE: same day, amount and reference, "
+     "or the same document), a date after today (FUTURE_DATE) or before the book's first year (BEFORE_BOOKS_START), "
+     "and negative amounts; pass idempotency_key so a retry never books twice. In CREATIVE_MODE (agent_context says so) update changes a posted verification in place "
      "(description, entry_date, reference, lines) and delete removes one.",
      schema({"action": {"type": "string", "enum": ["create", "list", "get", "void", "update", "delete"]}, "description": S,
              "entry_date": DATE, "lines": LINES, "template_id": I,
@@ -734,7 +795,9 @@ TOOLS = [
              "entry_id": I, "voucher": {"type": "string", "description": "A12; with fiscal_year"}, "fiscal_year": FY,
              "reason": S, "date_from": DATE, "date_to": DATE, "status": {"type": "string", "enum": ["draft", "posted"]},
              "account_code": S, "search": S, "origin": {"type": "string", "enum": ["agent", "person", "sie"]},
-             "without_documents": B, "newest_first": B, "limit": I, "offset": I}, ["action"])),
+             "without_documents": B, "newest_first": B, "limit": I, "offset": I, **GUARD_ARGS,
+             "allow_earlier_year": {"type": "boolean", "description": "Allow a date before the book's first fiscal year"}},
+            ["action"])),
     ("post_journal_entry", t_post, False,
      "Post a draft that manage_journal_entry left unposted (post=false), so it enters the books and gets its voucher "
      "number. Not needed for ordinary booking: manage_journal_entry create already posts. Refused while the book holds "
@@ -831,21 +894,22 @@ TOOLS = [
      "Read a SIE 4 file (what Fortnox, Visma, Bokio and others export) and report what is in it, writing nothing: the "
      "encoding the bytes really are versus what the file declares, characters already destroyed, the company, fiscal "
      "years, counts of accounts, opening balances and verifications, unbalanced verifications. SEND THE FILE AS BYTES in "
-     "base64: SIE is CP437, and reading it as text destroys every å, ä and ö before it gets here. include asks for full "
-     "lists instead of the first five.",
-     schema({"content_base64": S, "file_name": S,
+     "base64, or better upload it as it is to create_upload_link and pass upload_id: SIE is CP437, and reading it as text "
+     "destroys every å, ä and ö before it gets here. include asks for full lists instead of the first five.",
+     schema({"content_base64": S, "upload_id": S, "file_name": S,
              "include": {"type": "array", "items": {"type": "string", "enum": ["accounts", "balances", "verifications"]}}},
-            ["content_base64"])),
+            [])),
     ("import_sie_file", t_import_sie, False,
      "Import a SIE 4 file into this book: accounts the chart lacks, the opening balances (#IB 0, only as the bridge of "
      "the first year; a later year's #IB is compared, not stored) and the verifications (kept with their series and "
      "numbers; one already in the book is skipped, so a second run imports nothing twice). dry_run (default true) "
-     "says exactly what would happen. Bytes in base64, as for read_sie_file.",
-     schema({"content_base64": S, "file_name": S, "dry_run": B,
+     "says exactly what would happen. The bytes: upload_id from create_upload_link (best: curl the file there), or "
+     "content_base64. A file for another company (its org number differs from the book's) needs confirm_other_company.",
+     schema({"content_base64": S, "upload_id": S, "file_name": S, "dry_run": B, "confirm_other_company": B,
              "replace": {"type": "boolean", "description": "CREATIVE_MODE only: empty the book's verifications, opening "
                                                            "balances and closed months first, and import from scratch"},
              "sections": {"type": "array", "items": {"type": "string", "enum": ["accounts", "opening_balances", "verifications"]}}},
-            ["content_base64"])),
+            [])),
     ("manage_customer", t_customer, False,
      "The customers invoices go to: list (search by name, org number or email; open_cents is what each owes), get, create, "
      "update, activate, deactivate. An invoice needs the customer's name, address, postal_code and city; email to send it; "
@@ -924,7 +988,10 @@ TOOLS = [
      "vat_rate from the receipt, and document: the receipt ({ref: 'scan:412'} or {url}). Representation (6071/6072) also "
      "needs attendees. Mileage in one's own car: kind=mileage, distance_km, purpose (the trip), rate_key (default own_car): "
      "AgentBook computes it and books it on 7331. Nothing is booked until the person's report is approved. An expense in a "
-     "report cannot change; reject the report to correct it. list: status unreported, submitted, approved or paid.",
+     "report cannot change; reject the report to correct it. list: status unreported, submitted, approved or paid. "
+     "create takes items=[{...}, ...] for many at once (up to 200, each checked on its own). The same receipt twice, or "
+     "the same person, day, amount and merchant, is refused as DUPLICATE unless allow_duplicate; a date after today is "
+     "refused (FUTURE_DATE).",
      schema({"action": {"type": "string", "enum": ["list", "get", "create", "update", "delete"]}, "expense_id": I,
              "person_id": I, "person": {"type": "string", "description": "The name of the person who paid"},
              "kind": {"type": "string", "enum": ["receipt", "mileage"]}, "spent_on": DATE, "merchant": S, "purpose": S,
@@ -933,7 +1000,9 @@ TOOLS = [
              "distance_km": {"type": "number"}, "rate_key": S,
              "document": {"type": "object", "properties": {"label": S, "url": S, "ref": S}},
              "status": {"type": "string", "enum": ["unreported", "submitted", "approved", "paid"]},
-             "search": S, "date_from": DATE, "date_to": DATE, "limit": I, "offset": I}, ["action"])),
+             "search": S, "date_from": DATE, "date_to": DATE, "limit": I, "offset": I,
+             "items": {"type": "array", "items": {"type": "object"}, "description": "create: many expenses in one call"},
+             **GUARD_ARGS}, ["action"])),
     ("generate_monthly_expense_report", t_expense_report_make, False,
      "Gather a person's unreported expenses of a month (month='YYYY-MM'), a year (year), or a span (date_from, date_to) "
      "into an expense report that waits for approval. Nothing is booked yet; warnings name receipts missing and "

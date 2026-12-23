@@ -47,7 +47,7 @@ class Expenses(unittest.TestCase):
                                            "document": {"ref": "scan:42"}})
         km = self.add(kind="mileage", distance_km=123.4, purpose="Bil till kund i Uppsala", account_code=None, merchant=None, document={})
         self.assertEqual((km["total_cents"], km["account_code"]), (30850, "7331"))  # 12.34 mil × 25 kr
-        self.add(spent_on="2026-12-01")  # another month: stays out
+        self.add(spent_on="2026-12-01", document={"ref": "scan:43"})  # another month: stays out
         findings = {f["code"] for f in tools.reports.check_books(self.book)["findings"]}
         self.assertNotIn("EXPENSE_RECEIPT_MISSING", findings)
 

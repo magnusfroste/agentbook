@@ -192,7 +192,7 @@ def ktyp(code, ktyp_):
     return {"1": "asset", "2": "liability", "3": "revenue"}.get(first, "expense")
 
 
-def import_file(book, raw, sections, by, dry_run=True, series_from_file=True):
+def import_file(book, raw, sections, by, dry_run=True, series_from_file=True, confirm_other_company=False):
     f = parse(raw)
     sections = set(sections or ("accounts", "opening_balances", "verifications"))
     bad = sections - {"accounts", "opening_balances", "verifications"}
@@ -202,6 +202,15 @@ def import_file(book, raw, sections, by, dry_run=True, series_from_file=True):
         raise Refused("DAMAGED_FILE", f"{f['replacement_chars']} character(s) were destroyed before the file arrived (read as "
                       "text, not bytes). Send the original bytes; importing would put the damage into the books.")
     plan = {"dry_run": dry_run, "company": f["company"], "encoding": f["encoding"]["detected"]}
+    digits = lambda s: re.sub(r"\D", "", str(s or ""))
+    theirs, ours = digits((f["company"] or {}).get("org_number")), digits(book.setting("org_number"))
+    if theirs and ours and theirs != ours:
+        plan["other_company"] = {"file_org_number": f["company"].get("org_number"), "book_org_number": book.setting("org_number"),
+                                 "note": "The file is another company's. Import it only if that is meant, with confirm_other_company=true."}
+        if not dry_run and not confirm_other_company:
+            raise Refused("OTHER_COMPANY", f"The file is for {f['company'].get('name') or 'a company'} "
+                          f"{f['company'].get('org_number')}, the book is {book.setting('company_name') or ''} "
+                          f"{book.setting('org_number')}. If this is really meant, pass confirm_other_company=true.")
     existing = {r[0]: r[1] for r in book.q("SELECT code, name FROM accounts")}
     used = set(f["accounts"]) | {x["account_code"] for v in f["verifications"] for x in v["lines"]} | set(f["ib"].get(0, {}))
     new_accounts = sorted(c for c in used if c not in existing and re.fullmatch(r"\d{4,6}", c))
