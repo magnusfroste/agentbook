@@ -225,8 +225,13 @@ def t_settings(book, a, caller):
 def t_chart(book, a, caller):
     action = a.get("action") or "list"
     if action == "list":
+        by_word = str(a.get("search") or "").strip() and not str(a["search"]).strip().isdigit()
         total, rows = book.accounts(a.get("search"), a.get("account_type"), bool(a.get("include_inactive")),
-                                    max(1, min(int(a.get("limit") or 300), 2000)), int(a.get("offset") or 0))
+                                    max(1, min(int(a.get("limit") or (10 if by_word else 300)), 2000)), int(a.get("offset") or 0))
+        if by_word:
+            return {"total": total, "accounts": rows, "note": "Best fit first; matched are the everyday words that point at the account. "
+                    "active=0 is fine: posting to an account activates it." if rows else "Nothing fits: try another word for what was "
+                    "bought, in Swedish or English, or a number prefix ('54')."}
         return {"total": total, "accounts": rows,
                 **({"note": "Only active accounts are listed; the whole BAS 2024 chart is there "
                             "(include_inactive=true). Posting to an inactive account activates it."} if not a.get("include_inactive") else {})}
@@ -796,7 +801,9 @@ TOOLS = [
      schema({"action": {"type": "string", "enum": ["get", "set"]}, **{k: S for k in SETTINGS}})),
     ("manage_chart_of_accounts", t_chart, False,
      "List, search, add, rename, activate or deactivate accounts. The book holds the whole BAS 2024 chart (1262 accounts); "
-     "about 460 common ones are active and listed by default. Search by number prefix ('65') or by words ('hyra'). "
+     "about 460 common ones are active and listed by default. Search with the everyday word for what was bought or sold "
+     "('usb-hubb', 'domän', 'parkering'; Swedish or English): the best accounts come first, with a note on what decides. Or by "
+     "number prefix ('65'). "
      "add is not an upsert: a code already taken is refused with its name, because the same number meaning two things "
      "is two different sets of books. Posting to an inactive account activates it.",
      schema({"action": {"type": "string", "enum": ["list", "add", "update", "activate", "deactivate"]}, "search": S,
@@ -1027,7 +1034,7 @@ TOOLS = [
              "kind": {"type": "string", "enum": ["employee", "owner"]}, "include_inactive": B}, ["action"])),
     ("manage_expenses", t_expenses, False,
      "An expense (utlägg): something a person paid for the company themselves, one per receipt. Give person (or person_id), "
-     "spent_on, merchant, purpose (what for), account_code (the cost account), total_cents (VAT included), vat_cents and "
+     "spent_on, merchant, purpose (what for), account_code (the cost account; left out, the refusal suggests some from the purpose), total_cents (VAT included), vat_cents and "
      "vat_rate from the receipt, reference (the number on the invoice or receipt) and document: the receipt itself "
      "({ref: 'scan:412'} or {url}). Representation (6071/6072) also "
      "needs attendees. Mileage in one's own car: kind=mileage, distance_km, purpose (the trip), rate_key (default own_car): "

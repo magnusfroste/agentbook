@@ -238,8 +238,9 @@ def _clean(book, a, old=None):
         if "account_code" in a or not old:
             code = str(a.get("account_code") or "").strip()
             if not code:
-                raise Refused("MISSING", "account_code is required: the cost account (5800 travel, 6071 representation, "
-                              "5410 consumables, 6540 IT ...). manage_accounting_template action=list search=... suggests one.")
+                near = book.suggest_accounts(f"{f['purpose']} {f.get('merchant') or ''}")
+                raise Refused("MISSING", "account_code is required: the cost account. " + (f"For this it is probably one of {near}. "
+                              if near else "") + "manage_chart_of_accounts action=list search='<what was bought>' finds it.")
             acc = book.need_account(code)
             if not code[0] in "4567":
                 raise Refused("BAD_ACCOUNT", f"{code} {acc['name']} is not a cost account (4xxx-7xxx).")

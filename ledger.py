@@ -20,6 +20,8 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+import words
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get("DATA_DIR", "/data")
 # Creative mode: for a book being put together after the fact (a year not booked as it went, receipts found
@@ -741,19 +743,56 @@ class Book:
         if type_:
             where.append("type=?")
             args.append(type_)
-        if search:
+        if search and str(search).strip():
             s = str(search).strip()
-            if s.isdigit():
-                where.append("code LIKE ?")
-                args.append(s + "%")
-            else:
-                where.append("(name LIKE ? OR category LIKE ?)")
-                args += [f"%{s}%", f"%{s}%"]
+            if not s.isdigit():
+                return self._accounts_by_word(s, type_, include_inactive, limit, offset)
+            where.append("code LIKE ?")
+            args.append(s + "%")
+            if not include_inactive and not self.q1("SELECT 1 FROM accounts WHERE active=1 AND code LIKE ?", (s + "%",)):
+                where.remove("active=1")  # the number is known, only not in use yet
         sql = "FROM accounts" + (" WHERE " + " AND ".join(where) if where else "")
         total = self.q1("SELECT COUNT(*) " + sql, args)[0]
         rows = self.q("SELECT code, name, type, category, normal_balance, active, origin " + sql +
                       " ORDER BY code LIMIT ? OFFSET ?", args + [limit, offset])
         return total, [dict(r) for r in rows]
+
+    def _accounts_by_word(self, text, type_, include_inactive, limit, offset):
+        """Accounts for what a person calls a thing, best first: the everyday words, then the names. An account the
+        words point at is listed also when it is not in use yet, and so are the names when nothing else fits."""
+        by_word = words.accounts_for(text)
+        known = any(s >= 0.5 for s, _ in by_word.values())
+        used = {r[0] for r in self.q("SELECT DISTINCT account_code FROM lines")}
+        hits, asleep = [], []
+        for r in self.q("SELECT code, name, type, category, normal_balance, active, origin FROM accounts"
+                        + (" WHERE type=?" if type_ else ""), (type_,) if type_ else ()):
+            ws, found = by_word.get(r["code"], (0, []))
+            ns = words.name_score(text, r["name"])
+            if known and not ws:
+                ns *= 0.6  # the thing is known: 'kund' in 'lunch med kund' is not what was bought
+            score = max(ws, ns) or (0.1 if text.lower() in (r["category"] or "").lower() else 0)
+            if not score:
+                continue
+            row = dict(r) | {"score": round(score + (0.05 if r["code"] in used else 0), 2)}
+            if found and ws >= ns:
+                row["matched"] = found[:3]
+            if ws and words.note(r["code"]):
+                row["note"] = words.note(r["code"])
+            (hits if r["active"] or include_inactive or ws >= 0.5 else asleep).append(row)
+        hits = hits or asleep
+        if not hits:  # a few letters of a name, as typed on the page
+            hits = [dict(r) | {"score": 0.1} for r in self.q("SELECT code, name, type, category, normal_balance, active, origin FROM accounts "
+                    "WHERE name LIKE ?" + (" AND type=?" if type_ else "") + ("" if include_inactive else " AND active=1"),
+                    (f"%{text}%", type_) if type_ else (f"%{text}%",))]
+        hits.sort(key=lambda x: (-x["score"], -x["active"], x["code"]))
+        if known:  # the far-fetched ones only take room
+            hits = [x for x in hits if x["score"] >= 0.3 * hits[0]["score"]]
+        return len(hits), hits[offset:offset + limit]
+
+    def suggest_accounts(self, text, limit=3):
+        """'5410 Förbrukningsinventarier, 6540 ...' for a purchase described in words, or ''."""
+        rows = [r for r in self._accounts_by_word(text, "expense", False, 50, 0)[1] if r["score"] >= 0.5]
+        return ", ".join(f"{r['code']} {r['name']}" for r in rows[:limit])
 
     def add_account(self, code, name, type_, category, normal_balance, by):
         code, name = str(code or "").strip(), str(name or "").strip()
@@ -1243,27 +1282,32 @@ class Book:
 
     def templates(self, search=None, category=None, include_inactive=False, limit=50):
         rows = self.q("SELECT * FROM templates" + ("" if include_inactive else " WHERE active=1") + " ORDER BY usage_count DESC, id")
-        words = self._words(search)
-        out = []
+        said = self._words(search)
+        near = {c: s for c, (s, _) in words.accounts_for(search).items() if s >= 0.5} if said else {}
+        out, by_account = [], []
         for r in rows:
             if category and r["category"] != category:
                 continue
             t = {"id": r["id"], "name": r["name"], "description": r["description"], "category": r["category"],
                  "keywords": json.loads(r["keywords"]), "lines": json.loads(r["lines"]), "usage_count": r["usage_count"],
                  "origin": r["origin"], **({} if r["active"] else {"active": False})}
-            if words:
+            if said:
                 name = set(self._words(t["name"]))
                 vocab = name | set(self._words(" ".join(t["keywords"]) + " " + t["description"]))
 
                 def hit(w, vs):
                     return 1 if any(v == w or (len(w) > 3 and v.startswith(w)) for v in vs) else \
                         0.5 if any(len(v) > 3 and w.startswith(v) for v in vs) else 0
-                hits = sum(hit(w, vocab) for w in words)
+                hits = sum(hit(w, vocab) for w in said)
                 if not hits:
+                    s = max((near.get(ln["account_code"], 0) for ln in t["lines"]), default=0)
+                    if s:
+                        by_account.append(t | {"score": round(min(s, 1) / 2, 2)})
                     continue
-                t["score"] = round((hits + sum(hit(w, name) for w in words) / 4) / (1.25 * len(words)), 2)
+                t["score"] = round((hits + sum(hit(w, name) for w in said) / 4) / (1.25 * len(said)), 2)
             out.append(t)
-        if words:
+        if said:
+            out = out or by_account  # no template says the word: those on an account the word means
             out.sort(key=lambda t: (-t["score"], -t["usage_count"]))
         return out[:max(1, min(int(limit or 50), 200))]
 
