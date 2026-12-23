@@ -396,12 +396,12 @@ BEGIN SELECT RAISE(ABORT, 'HISTORY_IS_KEPT'); END;
 """
 
 
-TEMPLATES_VERSION = "3"
+TEMPLATES_VERSION = "4"
 # Each version's corrections, as (old name, the accounts it had, its place in the shipped file): v2 put 43
 # templates on the BAS accounts their names promise, v3 makes "Ägarinsättning" (2010, a sole trader's equity)
-# an owner's loan to a company (2893).
+# an owner's loan to a company (2893), v4 puts the year-end entries right: tax on 2512, the result on 2099.
 SEED_TEMPLATES = 98
-TEMPLATE_FIXES = {"2": "template_fixes_v2.json", "3": "template_fixes_v3.json"}
+TEMPLATE_FIXES = {"2": "template_fixes_v2.json", "3": "template_fixes_v3.json", "4": "template_fixes_v4.json"}
 # A verification that should have its underlag here: posted, and not a reversal (its document is the original's).
 # The same rule for the list, check_books and the month checklist; SIE imports are counted apart, since their
 # underlag is in the system they came from.
@@ -901,7 +901,11 @@ class Book:
             raise Refused("PERIOD_CLOSED", f"{d[:7]} is closed. Date the verification in an open month "
                           f"(after {nxt}); a closed month is corrected in the current one, never by reopening it.")
 
-    def create_entry(self, by, description, entry_date=None, lines=None, template_id=None, amount_cents=None,
+    def create_entry(self, *a, **kw):
+        with self.lock:  # the duplicate check and the booking are one step: two equal calls at once book once
+            return self._create_entry(*a, **kw)
+
+    def _create_entry(self, by, description, entry_date=None, lines=None, template_id=None, amount_cents=None,
                      reference=None, series=None, documents=None, post=True, origin="agent", reverses_id=None,
                      guard=False, idempotency_key=None, allow_duplicate=False, allow_future=False, allow_earlier_year=False):
         """guard: the checks an agent's booking gets (date, duplicate); idempotency_key: a retry of the same call
@@ -1248,11 +1252,16 @@ class Book:
                  "keywords": json.loads(r["keywords"]), "lines": json.loads(r["lines"]), "usage_count": r["usage_count"],
                  "origin": r["origin"], **({} if r["active"] else {"active": False})}
             if words:
-                vocab = set(self._words(" ".join(t["keywords"]) + " " + t["name"] + " " + t["description"]))
-                hits = sum(1 for w in words if any(v == w or (len(w) > 3 and (v.startswith(w) or w.startswith(v) and len(v) > 3)) for v in vocab))
+                name = set(self._words(t["name"]))
+                vocab = name | set(self._words(" ".join(t["keywords"]) + " " + t["description"]))
+
+                def hit(w, vs):
+                    return 1 if any(v == w or (len(w) > 3 and v.startswith(w)) for v in vs) else \
+                        0.5 if any(len(v) > 3 and w.startswith(v) for v in vs) else 0
+                hits = sum(hit(w, vocab) for w in words)
                 if not hits:
                     continue
-                t["score"] = round(hits / len(words), 2)
+                t["score"] = round((hits + sum(hit(w, name) for w in words) / 4) / (1.25 * len(words)), 2)
             out.append(t)
         if words:
             out.sort(key=lambda t: (-t["score"], -t["usage_count"]))

@@ -1,0 +1,18 @@
+[
+ {
+  "old_name": "Bolagsskatt (årets skatt)",
+  "old_accounts": [
+   "8910",
+   "1630"
+  ],
+  "index": 76
+ },
+ {
+  "old_name": "Resultatdisposition (vinst)",
+  "old_accounts": [
+   "8999",
+   "2091"
+  ],
+  "index": 97
+ }
+]

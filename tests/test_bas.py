@@ -179,7 +179,7 @@ class Migration(unittest.TestCase):
         lines = lambda n: [ln["account_code"] for ln in json.loads(b.q1("SELECT lines FROM templates WHERE name=?", (n,))[0])]
         self.assertEqual(lines("Lån från ägare (aktiebolag)"), ["1930", "2893"])
         self.assertIsNone(b.q1("SELECT 1 FROM templates WHERE name='Ägarinsättning'"))
-        self.assertEqual(b.q1("SELECT COUNT(*) FROM templates")[0], 101)
+        self.assertEqual(b.q1("SELECT COUNT(*) FROM templates")[0], 104)
         self.assertEqual(b.q1("SELECT box FROM tax_boxes WHERE account_code='3911'")[0], "42")
 
 

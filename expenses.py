@@ -295,6 +295,11 @@ def duplicate(book, pid, f, eid=None):
 
 
 def save(book, by, a, eid=None):
+    with book.lock:  # the duplicate check and the saving are one step
+        return _save(book, by, a, eid)
+
+
+def _save(book, by, a, eid=None):
     old = expense(book, eid) if eid else None
     if old and old["report_id"]:
         raise Refused("IN_REPORT", f"Expense {eid} is in report {old['report_id']}. To change it, reject the report "
@@ -561,7 +566,7 @@ def mark_paid(book, by, rid, paid_on=None, via="bank", account_code=None):
             clean = book.clean_lines([{"account_code": r["liability_account"], "debit_cents": r["total_cents"], "credit_cents": 0},
                                       {"account_code": bank, "debit_cents": 0, "credit_cents": r["total_cents"]}])
             eid = book._insert_entry(db, by, f"Utbetalning {r['title']}", d, book.fy_of(d), clean, SERIES, f"utlägg {rid}",
-                                     [], True, "person" if by == "person" else "agent")
+                                     book._clean_docs([{"label": f"Utläggsredovisning {r['title']}"[:120], "ref": f"expense_report:{rid}"}]), True, "person" if by == "person" else "agent")
         db.execute("UPDATE expense_reports SET status='paid', paid_on=?, paid_via=?, paid_entry_id=?, paid_by=? WHERE id=?",
                    (d, via, eid, by, int(rid)))
         book.note(db, by, "expense_report_paid", eid, report=int(rid), person=p["name"], total_cents=r["total_cents"], via=via)
