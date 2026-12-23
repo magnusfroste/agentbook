@@ -454,7 +454,7 @@ class Book:
                     db.execute(f"ALTER TABLE {table} ADD COLUMN idempotency_key TEXT")
             self.q(f"CREATE UNIQUE INDEX IF NOT EXISTS {table}_idempotency ON {table}(idempotency_key) WHERE idempotency_key IS NOT NULL")
         have = {r[1] for r in self.q("PRAGMA table_info(expenses)")}
-        for col, typ in (("reverse_charge", "TEXT"), ("foreign_vat_cents", "INTEGER NOT NULL DEFAULT 0")):
+        for col, typ in (("reverse_charge", "TEXT"), ("foreign_vat_cents", "INTEGER NOT NULL DEFAULT 0"), ("reference", "TEXT")):
             if col not in have:
                 with self.tx() as db:
                     db.execute(f"ALTER TABLE expenses ADD COLUMN {col} {typ}")
@@ -1568,6 +1568,24 @@ class Book:
                        (m, self.fy_of(month_end(m)), by, now_utc(), (notes or None), tot[1], tot[0]))
             self.note(db, by, "month_closed", month=m, entries=tot[0])
         return {"closed": m, "entries": tot[0], "debit_cents": tot[1]}
+
+    def close_through(self, month, by, notes=None):
+        """Every open month up to and including this one, in order. All are checked first: it closes them all or none."""
+        last = month_of(month)
+        with self.lock:
+            if month_end(last) >= self.today():
+                raise Refused("NOT_ENDED", f"{last} has not ended: a month is closed after its last day.")
+            start = self.books_start()
+            closed = {r[0] for r in self.q("SELECT month FROM periods")}
+            todo = [m for m in self.months(f"{start}-01", month_end(last)) if m not in closed] if start and start <= last else []
+            if not todo:
+                raise Refused("NOTHING_TO_CLOSE", f"No month up to {last} is open.")
+            drafts = self.q("SELECT substr(entry_date,1,7), COUNT(*) FROM entries WHERE status='draft' AND entry_date BETWEEN ? AND ? "
+                            "GROUP BY 1 ORDER BY 1", (f"{todo[0]}-01", month_end(last)))
+            if drafts:
+                raise Refused("DRAFTS_LEFT", "Drafts are left in " + ", ".join(f"{r[0]} ({r[1]})" for r in drafts) + ": post or delete "
+                              "them first (manage_journal_entry action=list status=draft). No month was closed.")
+            return [self.close_month(m, by, notes) for m in todo]
 
     def reopen_month(self, month, by, reason):
         m = month_of(month)

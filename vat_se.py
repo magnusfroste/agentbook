@@ -129,7 +129,7 @@ def vat_return(book, frm, to):
                 for acc, (d, c) in sorted(per.items())
                 if acc.startswith("26") and acc != SETTLEMENT and acc not in mapped and (d or c)]
     drafts = book.q1("SELECT COUNT(*) FROM entries WHERE status='draft' AND entry_date BETWEEN ? AND ?", (frm, to))[0]
-    warnings = checks(book, frm, to, amounts, mapped, names, settled, per, mapping)
+    warnings = checks(book, frm, to, amounts, mapped, names, settled, per, mapping) + not_booked(book, frm, to)
     return {
         "form": "SKV 4700", "version": "2026", "period": {"from": frm, "to": to},
         "boxes": [{"code": b["code"], "label": b["label"], "amount_cents": amounts.get(b["code"], 0)} for b in BOXES],
@@ -148,6 +148,23 @@ def vat_return(book, frm, to):
         **({"drafts_in_period": drafts, "drafts_note": "Drafts are not in the return until posted."} if drafts else {}),
         **settlement(per, mapping, to, settlements),
     }
+
+
+def not_booked(book, frm, to):
+    """What the return lacks because it is not booked yet: expenses with VAT that wait for approval, invoice drafts."""
+    import expenses
+    ex = [x for x in expenses.unbooked(book, frm, to) if x["vat_cents"] or x["reverse_charge"]]
+    n, vat = book.q1("SELECT COUNT(*), COALESCE(SUM(vat_cents), 0) FROM invoices WHERE status='draft' AND invoice_date BETWEEN ? AND ?", (frm, to))
+    if not ex and not n:
+        return []
+    deduct, both = sum(x["vat_cents"] for x in ex), sum(expenses.rc_vat(x) for x in ex)
+    what = ([f"{len(ex)} expense(s) wait to be reported or approved ({deduct / 100:.2f} kr of VAT to deduct"
+             + (f", {both / 100:.2f} kr to account for both ways" if both else "") + ")"] if ex else []) \
+        + ([f"{n} invoice draft(s) are not issued ({vat / 100:.2f} kr of VAT)"] if n else [])
+    return [{"code": "NOT_BOOKED_YET", "boxes": [], "expenses": len(ex), "input_vat_cents": deduct, "reverse_charge_vat_cents": both,
+             "invoice_drafts": n, "output_vat_cents": vat,
+             "text": "The return has only what is booked. In the period, " + " and ".join(what) + ": book them, or delete what "
+                     "should not be there, before filing."}]
 
 
 def settlement(per, mapping, to, settlements):
@@ -239,12 +256,15 @@ def weekday(d):
 
 def eu_trade(book, frm, to):
     """The eu_trade setting, unless the books say otherwise: a purchase or sale across an EU border in the period
-    makes it yes, whatever the setting (skatteförfarandelagen 26 kap. 33 a and 33 b §§: one is enough)."""
+    (booked, or an expense that waits to be) makes it yes, whatever the setting (skatteförfarandelagen 26 kap. 33 a and 33 b §§: one is enough)."""
     m = box_map(book)
     accs = sorted({a for b in ("20", "21", "35", "39") for a in m.get(b, ())})
     if accs and book.q1(f"SELECT 1 FROM lines l JOIN entries e ON e.id=l.entry_id WHERE e.status='posted' AND e.entry_date "
                         f"BETWEEN ? AND ? AND e.reverses_id IS NULL AND e.reversed_by_id IS NULL AND l.account_code IN "
                         f"({','.join('?' * len(accs))}) LIMIT 1", (frm, to, *accs)):
+        return "yes"
+    import expenses
+    if any(x["reverse_charge"] in ("eu_services", "eu_goods") for x in expenses.unbooked(book, frm, to)):
         return "yes"
     return book.setting("eu_trade")
 
@@ -301,7 +321,7 @@ def deadlines(book, frm=None, days=90, today=None):
     start_m = book.kept_from() or today[:7]
     cand = []
     vp, form = book.setting("vat_period"), book.setting("legal_form")
-    contradicted = []
+    contradicted, unknown = [], []
     first = add_months(frm[:7], -16)
     m = first
     while m <= end[:7]:
@@ -321,6 +341,8 @@ def deadlines(book, frm=None, days=90, today=None):
             eu = eu_trade(book, fy_from, fy_to)
             if eu == "yes" and book.setting("eu_trade") == "no":
                 contradicted.append(fy)
+            if not eu:
+                unknown.append(fy_to)
             cand.append(("vat_return", f"Momsdeklaration helår {fy}", fy_from, fy_to,
                          vat_due(fy_to, yearly=True, eu_trade=eu, legal_form=form)))
         if form == "AB":
@@ -348,7 +370,7 @@ def deadlines(book, frm=None, days=90, today=None):
     notes = []
     if vp == "none":
         notes.append("vat_period is 'none': no VAT returns are listed.")
-    if vp == "yearly" and not book.setting("eu_trade"):
+    if any(x["kind"] == "vat_return" and x["period_to"] in unknown for x in out):
         notes.append("The yearly VAT date shown is the one with EU trade (26 February), the earliest. Without EU trade a "
                      "company's date is later (17 August digitally, 12 July on paper): set eu_trade yes or no with "
                      "manage_book_settings, after asking the person.")

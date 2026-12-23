@@ -420,8 +420,19 @@ def t_month_checklist(book, a, caller):
 
 
 def t_close(book, a, caller):
-    m = month_arg(book, a)
-    out = book.close_month(m, caller, a.get("notes"))
+    if a.get("through") not in (None, ""):
+        if a.get("month") not in (None, ""):
+            raise Refused("BAD_ARGS", "Give month (one month) or through (every open month up to it), not both.")
+        done = book.close_through(a["through"], caller, a.get("notes"))
+        out = {"closed": [x["closed"] for x in done], "entries": sum(x["entries"] for x in done), "months": done}
+        first, last = done[0]["closed"], done[-1]["closed"]
+    else:
+        out = book.close_month(month_arg(book, a), caller, a.get("notes"))
+        first = last = out["closed"]
+    left = reports.left_unbooked(book, f"{first}-01", ledger.month_end(last))
+    if left["expenses"] or left["invoice_drafts"]:
+        out["left_unbooked"] = left | {"note": "Dated in what was closed and not booked: tell the person. Approved now, the expenses are "
+                                               "booked in an open month; an invoice draft needs a later date."}
     out["note"] = "Nothing can be booked in the month now. A correction is dated in an open month; a person can reopen on the book page."
     return out
 
@@ -678,7 +689,8 @@ def t_expenses(book, a, caller):
     if action == "list":
         pid = expenses.find_person(book, a)["id"] if (a.get("person_id") or a.get("person")) else None
         return expenses.rows(book, pid, a.get("status"), a.get("date_from"), a.get("date_to"), a.get("search"),
-                             a.get("limit") or 100, a.get("offset") or 0)
+                             a.get("limit") or 100, a.get("offset") or 0, a.get("without_receipt") in (True, "true", 1),
+                             a.get("unbooked") in (True, "true", 1))
     raise Refused("BAD_ACTION", "action is list, get, create, update or delete.")
 
 
@@ -881,19 +893,21 @@ TOOLS = [
              "confirmed": {"type": "array", "items": {"type": "string", "enum": list(yearend.CONFIRM)}}})),
     ("month_close_checklist", t_month_checklist, True,
      "Before closing a month: has it ended, is the previous month closed (months close in order), any drafts, does "
-     "debit equal credit, is the voucher series unbroken, does each verification have its document, does a VAT period "
-     "end with it. ready=true means close_accounting_period will not refuse; next is the exact call.",
+     "debit equal credit, is the voucher series unbroken, does each verification have its document, are the month's expenses "
+     "and invoices booked, does a VAT period end with it. ready=true means close_accounting_period will not refuse; next is the exact call.",
      schema({"month": MONTH, "year": FY}, ["month"])),
     ("close_accounting_period", t_close, False,
-     "Close a month: nothing can be booked in it after. Run month_close_checklist first. Reopening is a person's act on "
-     "the book page; a correction to a closed month is booked in an open one.",
-     schema({"month": MONTH, "year": FY, "notes": S}, ["month"])),
+     "Close a month: nothing can be booked in it after. Run month_close_checklist first. Several months: through='YYYY-MM' "
+     "closes every open month up to and including it, in order, all or none. The answer names what was left unbooked. Reopening "
+     "is a person's act on the book page; a correction to a closed month is booked in an open one.",
+     schema({"month": MONTH, "year": FY, "through": {"type": "string", "description": "YYYY-MM: close all open months up to and including this one"},
+             "notes": S})),
     ("list_voucher_gaps", t_gaps, True,
      "Holes in voucher number series per fiscal year and series. AgentBook makes none; imported history can have them.",
      schema({"fiscal_year": FY, "series": S})),
     ("prepare_vat_return", t_vat, True,
      "The Swedish VAT return (momsdeklaration, SKV 4700) for a period, every box from the posted ledger through the book's "
-     "account-to-box map. A period is required: {from, to}, {year, quarter} or {year, month}. coverage lists VAT "
+     "account-to-box map. A period is required: {from, to}, {year, quarter} or {year, month}. coverage lists what is missing: expenses and invoice drafts not booked yet, VAT "
      "accounts that moved but belong to no box (their amounts are missing). Box 49 > 0 is to pay. Read-only: after "
      "filing, book the settlement against 2650 and record it with manage_statutory_filing.",
      schema({"from": DATE, "to": DATE, "year": I, "quarter": I, "month": I})),
@@ -1014,11 +1028,13 @@ TOOLS = [
     ("manage_expenses", t_expenses, False,
      "An expense (utlägg): something a person paid for the company themselves, one per receipt. Give person (or person_id), "
      "spent_on, merchant, purpose (what for), account_code (the cost account), total_cents (VAT included), vat_cents and "
-     "vat_rate from the receipt, and document: the receipt ({ref: 'scan:412'} or {url}). Representation (6071/6072) also "
+     "vat_rate from the receipt, reference (the number on the invoice or receipt) and document: the receipt itself "
+     "({ref: 'scan:412'} or {url}). Representation (6071/6072) also "
      "needs attendees. Mileage in one's own car: kind=mileage, distance_km, purpose (the trip), rate_key (default own_car): "
-     "AgentBook computes it and books it on 7331. Nothing is booked until the person's report is approved. An expense in a "
-     "report cannot change; reject the report to correct it. list: status unreported, submitted, approved or paid. "
-     "create takes items=[{...}, ...] for many at once (up to 200, each checked on its own). The same receipt twice, or "
+     "AgentBook computes it and books it on 7331. Nothing is booked until the person's report is approved. In a report "
+     "that waits, document, reference, purpose and attendees can still be updated; for the rest, reject the report. list: status "
+     "unreported, submitted, approved or paid; without_receipt or unbooked for those not booked yet; search also finds the reference. "
+     "create takes items=[{...}, ...] for many at once (up to 200, each checked on its own). The same receipt or invoice number twice, or "
      "the same person, day, amount and merchant, is refused as DUPLICATE unless allow_duplicate; a date after today is "
      "refused (FUTURE_DATE). A service from abroad (hosting, a cloud subscription from Germany or the US) where the company "
      "is the buyer: pass reverse_charge (eu_services, non_eu_services, eu_goods) and leave account_code and vat_cents out; "
@@ -1027,6 +1043,7 @@ TOOLS = [
      schema({"action": {"type": "string", "enum": ["list", "get", "create", "update", "delete"]}, "expense_id": I,
              "person_id": I, "person": {"type": "string", "description": "The name of the person who paid"},
              "kind": {"type": "string", "enum": ["receipt", "mileage"]}, "spent_on": DATE, "merchant": S, "purpose": S,
+             "reference": {"type": "string", "description": "The invoice or receipt number"},
              "account_code": S, "total_cents": I, "vat_cents": I, "vat_rate": {"type": "integer", "enum": [25, 12, 6, 0]},
              "reverse_charge": {"type": "string", "enum": ["eu_services", "non_eu_services", "eu_goods", "none"],
                                 "description": "Bought by the company from abroad: the company accounts for the VAT itself"},
@@ -1035,6 +1052,7 @@ TOOLS = [
              "distance_km": {"type": "number"}, "rate_key": S,
              "document": {"type": "object", "properties": {"label": S, "url": S, "ref": S}},
              "status": {"type": "string", "enum": ["unreported", "submitted", "approved", "paid"]},
+             "without_receipt": B, "unbooked": B,
              "search": S, "date_from": DATE, "date_to": DATE, "limit": I, "offset": I,
              "items": {"type": "array", "items": {"type": "object"}, "description": "create: many expenses in one call"},
              **GUARD_ARGS}, ["action"])),
