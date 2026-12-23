@@ -2,6 +2,7 @@
 and the two checklists (the books' health, a month's close). Nothing here writes."""
 from datetime import date, timedelta
 
+import ledger
 import vat_se
 from ledger import BALANCE_TYPES, Refused, add_months, day, month_end
 
@@ -270,12 +271,31 @@ def check_books(book, as_of=None):
             add("medium", "MONTHS_OPEN", f"{len(late)} month(s) ended more than 45 days ago and are still open, "
                 f"the first {late[0]}.", {"tool": "month_close_checklist", "args": {"month": late[0]}}, months=late[:24])
     # underlag
-    n_bare = book.q1("SELECT COUNT(*) FROM entries e WHERE e.status='posted' AND e.origin<>'sie' AND e.reverses_id IS NULL "
-                     "AND NOT EXISTS (SELECT 1 FROM attachments t WHERE t.entry_id=e.id AND t.removed_at IS NULL)")[0]
+    n_bare = book.q1(f"SELECT COUNT(*) FROM entries e WHERE {ledger.NEEDS_DOCUMENT} AND e.origin<>'sie'")[0]
+    n_sie = book.q1(f"SELECT COUNT(*) FROM entries e WHERE {ledger.NEEDS_DOCUMENT} AND e.origin='sie'")[0]
+    if n_sie:
+        add("low", "IMPORTED_WITHOUT_DOCUMENT", f"{n_sie} verification(s) imported from SIE have no document here: their "
+            "underlag is in the system they came from. Attach it if you have it.",
+            {"tool": "manage_journal_entry", "args": {"action": "list", "without_documents": True, "origin": "sie"}}, count=n_sie)
     if n_bare:
         add("medium", "NO_DOCUMENT", f"{n_bare} posted verification(s) have no document attached. Bokföringslagen (5 kap. 7 §) "
             "wants the underlag on each: the receipt, invoice or statement it was booked from.",
             {"tool": "manage_journal_entry", "args": {"action": "list", "without_documents": True}}, count=n_bare)
+    # the same thing booked twice
+    dups = book.q("SELECT a.id, b.id, a.entry_date FROM entries a JOIN entries b ON b.id > a.id AND b.entry_date = a.entry_date "
+                  "AND COALESCE(a.reference, '') <> '' AND lower(trim(a.reference)) = lower(trim(b.reference)) "
+                  "AND (SELECT SUM(debit_cents) FROM lines WHERE entry_id=a.id) = (SELECT SUM(debit_cents) FROM lines WHERE entry_id=b.id) "
+                  "WHERE a.status='posted' AND b.status='posted' AND a.reverses_id IS NULL AND b.reverses_id IS NULL "
+                  "AND a.reversed_by_id IS NULL AND b.reversed_by_id IS NULL "
+                  "UNION SELECT a.id, b.id, '' FROM attachments x JOIN attachments y ON y.ref = x.ref AND y.entry_id > x.entry_id "
+                  "JOIN entries a ON a.id = x.entry_id JOIN entries b ON b.id = y.entry_id WHERE COALESCE(x.ref, '') <> '' "
+                  "AND x.removed_at IS NULL AND y.removed_at IS NULL AND a.status='posted' AND b.status='posted' "
+                  "AND a.reversed_by_id IS NULL AND b.reversed_by_id IS NULL AND a.reverses_id IS NULL AND b.reverses_id IS NULL")
+    if dups:
+        pairs = [f"{ledger.voucher(book.entry(x))} & {ledger.voucher(book.entry(y))}" for x, y, _ in dups[:10]]
+        add("high", "POSSIBLE_DUPLICATE", f"{len(dups)} pair(s) of posted verifications look like the same thing booked twice "
+            f"(same day, amount and reference, or the same document): {', '.join(pairs)}. If one is a double, void it.",
+            {"tool": "manage_journal_entry", "args": {"action": "get", "entry_id": dups[0][1]}}, count=len(dups))
     # VAT accounts outside the return
     fy = book.fy_of(today)
     fy_from, fy_to = book.fy_range(fy)
@@ -378,10 +398,12 @@ def month_close_checklist(book, month):
     gaps = [g for g in book.voucher_gaps(book.fy_of(last))]
     check("voucher_series_unbroken", not gaps, "Voucher series unbroken." if not gaps else f"{len(gaps)} gap(s).",
           blocking=False, fix={"tool": "list_voucher_gaps", "args": {"fiscal_year": book.fy_of(last)}})
-    bare = book.q1("SELECT COUNT(*) FROM entries e WHERE e.status='posted' AND e.entry_date BETWEEN ? AND ? AND e.origin<>'sie' "
-                   "AND e.reverses_id IS NULL AND NOT EXISTS (SELECT 1 FROM attachments t WHERE t.entry_id=e.id AND t.removed_at IS NULL)",
-                   (first, last))[0]
-    check("documents_attached", not bare, f"{bare} verification(s) without a document." if bare else "Every verification has its document.",
+    bare, sie_bare = book.q1(f"SELECT COALESCE(SUM(e.origin<>'sie'), 0), COALESCE(SUM(e.origin='sie'), 0) FROM entries e "
+                             f"WHERE {ledger.NEEDS_DOCUMENT} AND e.entry_date BETWEEN ? AND ?", (first, last))
+    imported = f" {sie_bare} imported from SIE have no document here (their underlag is in the system they came from)." if sie_bare else ""
+    check("documents_attached", not bare, (f"{bare} verification(s) booked here without a document." if bare else
+                                           "Every verification booked here has its document." if not sie_bare else
+                                           "No verification booked here lacks a document.") + imported,
           blocking=False, fix={"tool": "manage_journal_entry", "args": {"action": "list", "without_documents": True,
                                                                          "date_from": first, "date_to": last}})
     vp = book.setting("vat_period")
@@ -389,7 +411,7 @@ def month_close_checklist(book, month):
     vat_ends = vp == "monthly" or (vp == "quarterly" and mo % 3 == 0) or (vp == "yearly" and last == book.fy_range(book.fy_of(last))[1])
     if vat_ends:
         pf = first if vp == "monthly" else f"{m[:4]}-{mo - 2:02d}-01" if vp == "quarterly" else book.fy_range(book.fy_of(last))[0]
-        due = vat_se.vat_due(last, yearly=vp == "yearly")
+        due = vat_se.vat_due(last, yearly=vp == "yearly", eu_trade=book.setting("eu_trade"), legal_form=book.setting("legal_form"))
         check("vat_period_ends", True, f"A VAT period ends with the month ({pf} – {last}); its return is due {due}.",
               blocking=False)
         checks[-1]["fix"] = {"tool": "prepare_vat_return", "args": {"from": pf, "to": last}}

@@ -210,6 +210,28 @@ def warnings(f):
     return out
 
 
+def duplicate(book, pid, f, eid=None):
+    """An expense already entered that this one repeats: the same receipt, or the same person, day, amount and merchant."""
+    other = f" AND id<>{int(eid)}" if eid else ""
+    for col in ("doc_ref", "doc_url"):
+        if f.get(col):
+            r = book.q1(f"SELECT * FROM expenses WHERE {col}=?{other}", (f[col],))
+            if r:
+                return dict(r), f"the same receipt ({f[col]})"
+            if col == "doc_ref":
+                r = book.q1("SELECT e.id, e.series, e.number FROM attachments t JOIN entries e ON e.id=t.entry_id WHERE t.ref=? "
+                            "AND t.removed_at IS NULL AND e.reversed_by_id IS NULL AND e.reverses_id IS NULL", (f[col],))
+                if r:
+                    return {"id": f"verification {r['series']}{r['number'] or ''}", "spent_on": "", "total_cents": 0}, \
+                        f"the same receipt ({f[col]}), booked as a verification"
+    if f["kind"] == "receipt":
+        r = book.q1(f"SELECT * FROM expenses WHERE person_id=? AND spent_on=? AND total_cents=? AND kind='receipt' "
+                    f"AND lower(COALESCE(merchant, ''))=lower(?){other}", (pid, f["spent_on"], f["total_cents"], f.get("merchant") or ""))
+        if r:
+            return dict(r), "the same person, day, amount and merchant"
+    return None
+
+
 def save(book, by, a, eid=None):
     old = expense(book, eid) if eid else None
     if old and old["report_id"]:
@@ -219,6 +241,19 @@ def save(book, by, a, eid=None):
     if not p["active"]:
         raise Refused("INACTIVE", f"{p['name']} is marked inactive.")
     f = _clean(book, a, old)
+    key = str(a.get("idempotency_key")).strip()[:200] if a.get("idempotency_key") not in (None, "") and not old else None
+    if key:
+        r = book.q1("SELECT id FROM expenses WHERE idempotency_key=?", (key,))
+        if r:
+            return out(book, r[0]) | {"idempotent_replay": True}
+    if f["spent_on"] > book.today() and a.get("allow_future") not in (True, "true", 1):
+        raise Refused("FUTURE_DATE", f"spent_on {f['spent_on']} is after today ({book.today()}): an expense is something "
+                      "already paid.")
+    if a.get("allow_duplicate") not in (True, "true", 1):
+        twin = duplicate(book, p["id"], f, eid)
+        if twin:
+            raise Refused("DUPLICATE", f"This looks entered already: expense {twin[0]['id']} ({twin[0]['spent_on']}, "
+                          f"{kr(twin[0]['total_cents'])}) has {twin[1]}. If it was really paid twice, pass allow_duplicate=true.")
     cols = ("person_id", "kind", "spent_on", "merchant", "purpose", "account_code", "total_cents", "vat_cents", "vat_rate",
             "distance_km_tenths", "rate_key", "rate_cents", "attendees", "doc_label", "doc_url", "doc_ref")
     vals = [p["id"]] + [f.get(c) for c in cols[1:]]
@@ -227,8 +262,8 @@ def save(book, by, a, eid=None):
             db.execute(f"UPDATE expenses SET {', '.join(c + '=?' for c in cols)} WHERE id=?", (*vals, int(eid)))
             book.note(db, by, "expense_updated", expense=int(eid), person=p["name"])
         else:
-            eid = db.execute(f"INSERT INTO expenses({', '.join(cols)}, created_by, created_at) VALUES ({', '.join('?' * len(cols))},?,?)",
-                             (*vals, by, now_utc())).lastrowid
+            eid = db.execute(f"INSERT INTO expenses({', '.join(cols)}, created_by, created_at, idempotency_key) "
+                             f"VALUES ({', '.join('?' * len(cols))},?,?,?)", (*vals, by, now_utc(), key)).lastrowid
             book.note(db, by, "expense_created", expense=eid, person=p["name"], total_cents=f["total_cents"])
     return out(book, eid) | ({"warnings": warnings(f)} if warnings(f) else {})
 

@@ -196,10 +196,14 @@ def weekday(d):
     return d
 
 
-def vat_due(period_end, yearly=False):
+def vat_due(period_end, yearly=False, eu_trade="", legal_form="", paper=False):
     """Skatteverket: the 12th of the second month after the period, the 17th when that is January or
-    August; a yearly filer the 26th of the second month after the year."""
+    August; a yearly filer with EU trade the 26th of the second month after the year. A company (not a sole
+    trader) filing yearly without EU trade, its year ending 31 December: 12 July on paper, 17 August
+    digitally. Other cases keep the EU date, the earliest, rather than guess a later one."""
     y, m = int(period_end[:4]), int(period_end[5:7])
+    if yearly and eu_trade == "no" and legal_form not in ("", "EF") and period_end[5:] == "12-31":
+        return date(y + 1, 7, 12).isoformat() if paper else weekday(date(y + 1, 8, 17)).isoformat()
     t = add_months(f"{y}-{m:02d}", 2)
     ty, tm = int(t[:4]), int(t[5:])
     return weekday(date(ty, tm, 26 if yearly else 17 if tm in (1, 8) else 12)).isoformat()
@@ -236,7 +240,9 @@ def deadlines(book, frm=None, days=90, today=None):
         except Refused:
             continue
         if vp == "yearly":
-            cand.append(("vat_return", f"Momsdeklaration helår {fy}", fy_from, fy_to, vat_due(fy_to, yearly=True)))
+            eu = book.setting("eu_trade")
+            cand.append(("vat_return", f"Momsdeklaration helår {fy}", fy_from, fy_to,
+                         vat_due(fy_to, yearly=True, eu_trade=eu, legal_form=form)))
         if form == "AB":
             cand.append(("income_tax_return", f"Inkomstdeklaration 2 (INK2) {fy}", fy_from, fy_to, ink2_due(fy_to)))
             t = add_months(fy_to[:7], 7)
@@ -261,6 +267,12 @@ def deadlines(book, frm=None, days=90, today=None):
     notes = []
     if vp == "none":
         notes.append("vat_period is 'none': no VAT returns are listed.")
+    if vp == "yearly" and not book.setting("eu_trade"):
+        notes.append("The yearly VAT date shown is the one with EU trade (26 February), the earliest. Without EU trade a "
+                     "company's date is later (17 August digitally, 12 July on paper): set eu_trade yes or no with "
+                     "manage_book_settings, after asking the person.")
+    elif vp == "yearly" and book.setting("eu_trade") == "no" and form not in ("", "EF"):
+        notes.append("Yearly VAT without EU trade: due 17 August when filed digitally, 12 July on paper.")
     if not form:
         notes.append("legal_form is not set, so the income tax return and the annual report are left out: set it with "
                      "manage_book_settings (AB, EF, ...). Ask the person rather than guessing.")

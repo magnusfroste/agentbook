@@ -58,6 +58,8 @@ SETTINGS = {
     "currency": ("SEK", r"[A-Z]{3}", "Reporting currency"),
     "fiscal_start_month": ("1", r"([1-9]|1[0-2])", "Month 1-12 the fiscal year starts in"),
     "vat_period": ("quarterly", r"monthly|quarterly|yearly|none", "How often VAT is declared (none: not VAT-registered)"),
+    "eu_trade": ("", r"(yes|no)?", "Sells goods or services to or buys from other EU countries (yes/no): decides a "
+                 "yearly VAT filer's date; unset, the earliest date is shown"),
     "legal_form": ("", r"(AB|EF|HB|KB|EK|IF)?", "AB aktiebolag, EF enskild firma, HB/KB bolag, EK förening, IF ideell förening"),
     "agent_posting": ("direct", r"direct|draft", "direct: agents post; draft: what an agent books waits for a person to post it"),
     "time_zone": ("Europe/Stockholm", None, "The business's time zone: decides what 'today' is"),
@@ -93,6 +95,7 @@ class Refused(ValueError):
     def __init__(self, code, message):
         super().__init__(f"{code}: {message}")
         self.code = code
+        self.message = message
 
 
 # --- small helpers ----------------------------------------------------------------------------------
@@ -389,6 +392,11 @@ BEGIN SELECT RAISE(ABORT, 'HISTORY_IS_KEPT'); END;
 
 
 TEMPLATES_VERSION = "2"
+# A verification that should have its underlag here: posted, and not a reversal (its document is the original's).
+# The same rule for the list, check_books and the month checklist; SIE imports are counted apart, since their
+# underlag is in the system they came from.
+NEEDS_DOCUMENT = ("e.status='posted' AND e.reverses_id IS NULL AND NOT EXISTS (SELECT 1 FROM attachments t "
+                  "WHERE t.entry_id=e.id AND t.removed_at IS NULL)")
 
 
 def _load(name):
@@ -430,6 +438,11 @@ class Book:
 
     def migrate(self):
         """Bring a book made by an earlier version up to date."""
+        for table in ("entries", "expenses"):
+            if "idempotency_key" not in {r[1] for r in self.q(f"PRAGMA table_info({table})")}:
+                with self.tx() as db:
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN idempotency_key TEXT")
+            self.q(f"CREATE UNIQUE INDEX IF NOT EXISTS {table}_idempotency ON {table}(idempotency_key) WHERE idempotency_key IS NOT NULL")
         self._migrate_boxes()
         self._migrate_templates()
 
@@ -628,7 +641,9 @@ class Book:
         keys = {self.fy_of(self.today())}
         if self.bridge_year():
             keys.add(self.bridge_year())
-        keys |= {r[0] for r in self.q("SELECT DISTINCT fiscal_year FROM entries")}
+        # Posted verifications make a year; a draft with a stray date does not (it would bring deadlines and open
+        # months of a year the book never kept).
+        keys |= {r[0] for r in self.q("SELECT DISTINCT fiscal_year FROM entries WHERE status='posted'")}
         keys |= {r[0] for r in self.q("SELECT key FROM fiscal_years")}
         today, out = self.today(), []
         for k in sorted(keys):
@@ -829,7 +844,8 @@ class Book:
             big[side] += abs(diff)
         return t, out
 
-    def clean_lines(self, lines):
+    def clean_lines(self, lines, strict=False):
+        """strict (an agent's own lines): a negative amount is refused, not quietly moved to the other side."""
         if not isinstance(lines, list) or len(lines) < 2:
             raise Refused("BAD_LINES", "lines is a list of at least two {account_code, debit_cents, credit_cents}.")
         out = []
@@ -839,7 +855,11 @@ class Book:
             a = self.need_account(ln.get("account_code"))
             d = cents(ln.get("debit_cents") or 0, f"line {i} debit_cents")
             c = cents(ln.get("credit_cents") or 0, f"line {i} credit_cents")
-            if d < 0:  # a negative amount belongs on the other side
+            if (d < 0 or c < 0) and strict:
+                side, other = ("debit", "credit") if d < 0 else ("credit", "debit")
+                raise Refused("NEGATIVE_AMOUNT", f"line {i} ({a['code']}) has a negative {side}: give it as a positive {other} "
+                              "instead, so the verification says what was meant.")
+            if d < 0:  # the code's own lines (a credit note) may carry a sign
                 d, c = 0, c - d
             if c < 0:
                 d, c = d - c, 0
@@ -862,7 +882,16 @@ class Book:
                           f"(after {nxt}); a closed month is corrected in the current one, never by reopening it.")
 
     def create_entry(self, by, description, entry_date=None, lines=None, template_id=None, amount_cents=None,
-                     reference=None, series=None, documents=None, post=True, origin="agent", reverses_id=None):
+                     reference=None, series=None, documents=None, post=True, origin="agent", reverses_id=None,
+                     guard=False, idempotency_key=None, allow_duplicate=False, allow_future=False, allow_earlier_year=False):
+        """guard: the checks an agent's booking gets (date, duplicate); idempotency_key: a retry of the same call
+        returns the verification it made the first time instead of booking it again."""
+        key = str(idempotency_key).strip()[:200] if idempotency_key not in (None, "") else None
+        if key:
+            r = self.q1("SELECT id FROM entries WHERE idempotency_key=?", (key,))
+            if r:
+                return self.entry_out(r[0]) | {"idempotent_replay": True,
+                                               "note": "This idempotency_key was booked before: nothing new was booked."}
         description = str(description or "").strip()
         if not description:
             raise Refused("BAD_ENTRY", "description is required: what happened, as a reader of the books needs it.")
@@ -875,13 +904,24 @@ class Book:
             if lines:
                 raise Refused("BAD_ENTRY", "Give either template_id with amount_cents, or lines, not both.")
             template, lines = self.expand_template(template_id, amount_cents)
-        clean = self.clean_lines(lines)
+        clean = self.clean_lines(lines, strict=guard and template is None)
         self.check_open(d)
-        fy = self.fy_of(d)
         docs = self._clean_docs(documents)
+        if guard:
+            self.check_date(d, allow_future, allow_earlier_year)
+            if not allow_duplicate:
+                twin, why = self.find_duplicate(d, sum(x["debit_cents"] for x in clean), reference, description, docs)
+                if twin:
+                    raise Refused("DUPLICATE", f"This looks booked already: {voucher(twin) or 'draft ' + str(twin['id'])} "
+                                  f"{twin['entry_date']} \"{twin['description']}\" has {why}. If it really happened twice "
+                                  "(two equal payments the same day), pass allow_duplicate=true; to retry a call safely, "
+                                  "pass the same idempotency_key.")
+        fy = self.fy_of(d)
         with self.tx() as db:
             eid = self._insert_entry(db, by, description, d, fy, clean, series, reference, docs, post, origin,
                                      template, reverses_id)
+            if key:
+                db.execute("UPDATE entries SET idempotency_key=? WHERE id=?", (key, eid))
         return self.entry_out(eid)
 
     def _insert_entry(self, db, by, description, d, fy, clean, series, reference, docs, post, origin,
@@ -1003,7 +1043,7 @@ class Book:
         for m in {e["entry_date"][:7], d[:7]}:
             if self.q1("SELECT 1 FROM periods WHERE month=?", (m,)):
                 raise Refused("PERIOD_CLOSED", f"{m} is closed: reopen it first (reopen_accounting_period).")
-        clean = self.clean_lines(lines) if lines else None
+        clean = self.clean_lines(lines, strict=True) if lines else None
         fy = self.fy_of(d)
         changed = {}
         with self.tx() as db, self._unguarded(db):
@@ -1103,7 +1143,7 @@ class Book:
             where.append("(e.description LIKE ? OR e.reference LIKE ?)")
             args += [f"%{search}%", f"%{search}%"]
         if without_documents:
-            where.append("e.status='posted' AND NOT EXISTS (SELECT 1 FROM attachments t WHERE t.entry_id=e.id AND t.removed_at IS NULL)")
+            where.append(NEEDS_DOCUMENT)
         sql = " FROM entries e" + (" WHERE " + " AND ".join(where) if where else "")
         total = self.q1("SELECT COUNT(*)" + sql, args)[0]
         rows = self.q("SELECT e.*, (SELECT SUM(debit_cents) FROM lines WHERE entry_id=e.id) total, "
@@ -1366,10 +1406,52 @@ class Book:
         firsts = []
         if self.bridge_year():
             firsts.append(self.fy_range(self.bridge_year())[0][:7])
-        r = self.q1("SELECT MIN(entry_date) FROM entries")
+        r = self.q1("SELECT MIN(entry_date) FROM entries WHERE status='posted'")
         if r[0]:
             firsts.append(r[0][:7])
         return min(firsts) if firsts else None
+
+    def first_day(self):
+        """The first day of the book's first fiscal year (of its opening balances or first posted verification);
+        None for an empty book."""
+        years = [k for k in (self.bridge_year(),) if k]
+        r = self.q1("SELECT MIN(fiscal_year) FROM entries WHERE status='posted'")
+        if r[0]:
+            years.append(r[0])
+        return self.fy_range(min(years))[0] if years else None
+
+    def check_date(self, d, allow_future=False, allow_earlier_year=False):
+        """What an agent's date should be: not after today, not before the book's first year."""
+        today = self.today()
+        if d > today and not allow_future:
+            raise Refused("FUTURE_DATE", f"{d} is after today ({today}). Book what has happened, dated when it happened; "
+                          "if a later date is really meant (a planned accrual), pass allow_future=true.")
+        first = self.first_day()
+        if first and d < first and not allow_earlier_year:
+            raise Refused("BEFORE_BOOKS_START", f"{d} is before the book's first year, which starts {first}. A verification "
+                          "there opens a year without opening balances: import that year's SIE file first, or pass "
+                          "allow_earlier_year=true if the year is really to be kept here.")
+
+    def find_duplicate(self, d, total, reference=None, description=None, docs=(), exclude=None):
+        """A verification already in the book that this one repeats: the same day and amount with the same reference
+        (or, with none, the same text), or the same document. Reversed ones and reversals do not count."""
+        live = "e.reverses_id IS NULL AND e.reversed_by_id IS NULL" + (f" AND e.id<>{int(exclude)}" if exclude else "")
+        for doc in docs:
+            for col in ("ref", "url"):
+                if doc.get(col):
+                    r = self.q1(f"SELECT e.id FROM entries e JOIN attachments t ON t.entry_id=e.id WHERE t.{col}=? "
+                                f"AND t.removed_at IS NULL AND {live}", (doc[col],))
+                    if r:
+                        return self.entry(r[0]), f"the same document ({doc[col]})"
+        rows = self.q("SELECT e.id, e.reference, e.description FROM entries e WHERE e.entry_date=? AND "
+                      f"(SELECT SUM(debit_cents) FROM lines WHERE entry_id=e.id)=? AND {live}", (d, total))
+        ref = (str(reference or "").strip().lower()) or None
+        for eid, r, text in rows:
+            if ref and (r or "").strip().lower() == ref:
+                return self.entry(eid), f"the same date, amount and reference ({reference})"
+            if not ref and not r and description and text.strip().lower() == str(description).strip().lower():
+                return self.entry(eid), "the same date, amount and text"
+        return None, None
 
     def periods(self, fiscal_year=None):
         key = int(fiscal_year) if fiscal_year else self.fy_of(self.today())
