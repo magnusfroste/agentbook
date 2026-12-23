@@ -411,6 +411,9 @@ NEEDS_DOCUMENT = ("e.status='posted' AND e.reverses_id IS NULL AND NOT EXISTS (S
                   "WHERE t.entry_id=e.id AND t.removed_at IS NULL)")
 
 
+GROUP = "(gruppkonto)"  # BAS's headings: they can be booked on, but the accounts under them say more
+
+
 def _load(name):
     with open(os.path.join(HERE, "data", name), encoding="utf-8") as f:
         return json.load(f)
@@ -778,6 +781,8 @@ class Book:
                 row["matched"] = found[:3]
             if ws and words.note(r["code"]):
                 row["note"] = words.note(r["code"])
+            if GROUP in r["name"] and not ws:
+                row |= {"score": round(row["score"] * 0.6, 2), "note": "A group's heading: use one of its accounts if any fits."}
             (hits if r["active"] or include_inactive or ws >= 0.5 else asleep).append(row)
         hits = hits or asleep
         if not hits:  # a few letters of a name, as typed on the page
@@ -788,6 +793,21 @@ class Book:
         if known:  # the far-fetched ones only take room
             hits = [x for x in hits if x["score"] >= 0.3 * hits[0]["score"]]
         return len(hits), hits[offset:offset + limit]
+
+    def better_account(self, text, code):
+        """What the words plainly mean when the chosen account is another: 'visitkort' booked on 6100 is 5930. None when
+        the account fits, or when the words do not settle it."""
+        fits = words.accounts_for(text)
+        best = max(fits, key=lambda c: fits[c][0], default=None)
+        if not best or fits[best][0] < 0.9 or fits.get(code, (0,))[0] >= 0.5:
+            return None
+        a = self.account(best)
+        mine = self.account(code)
+        if mine and words.name_score(text, mine["name"]) >= 0.5:
+            return None
+        if not a or a["type"] != "expense" or (mine and GROUP not in mine["name"] and (mine["origin"] != "bas" or code[:3] == best[:3])):
+            return None  # the company's own account, or one next to it, is a choice
+        return f"{best} {a['name']}"
 
     def suggest_accounts(self, text, limit=3):
         """'5410 Förbrukningsinventarier, 6540 ...' for a purchase described in words, or ''."""

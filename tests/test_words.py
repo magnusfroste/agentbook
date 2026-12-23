@@ -75,6 +75,29 @@ class Words(unittest.TestCase):
             T["manage_expenses"](self.b, {"action": "create", "person": "Anna", "purpose": "USB-hubb", "merchant": "Butiken", "total_cents": 29900}, "a")
         self.assertIn("5410 Förbrukningsinventarier", e.exception.message)
 
+    def test_an_expense_on_an_account_that_does_not_fit_is_told_the_usual_one(self):
+        b = ledger.Book("hint", path=os.path.join(tempfile.mkdtemp(), "book.sqlite"))
+        self.addCleanup(b.db.close)
+        T["manage_expense_person"](b, {"action": "create", "name": "Anna"}, "a")
+        b.add_account("6199", "Vårt eget tryck", "expense", None, None, "a")
+
+        def x(purpose, code, n=[1000], **kw):
+            n[0] += 1
+            return T["manage_expenses"](b, {"action": "create", "person": "Anna", "purpose": purpose, "account_code": code, "total_cents": n[0]} | kw, "a")
+        r = x("Visitkort", "6100")
+        self.assertIn("5930", r["account_hint"])
+        self.assertNotIn("account_hint", T["manage_expenses"](b, {"action": "update", "expense_id": r["id"], "account_code": "5930"}, "a"))
+        for purpose, code in (("Visitkort", "6199"), ("Kaffe", "6071"), ("Lunch med kund", "6071"), ("Något särskilt", "6100"), ("Skärm", "5411")):
+            self.assertNotIn("account_hint", x(purpose, code), (purpose, code))
+        many = T["manage_expenses"](b, {"action": "create", "person": "Anna", "items": [{"purpose": "Parkering", "account_code": "6990", "total_cents": 77}]}, "a")
+        self.assertIn("5619", many["expenses"][0]["account_hint"])
+
+    def test_a_heading_comes_after_the_accounts_under_it(self):
+        a = self.find("trycksaker", limit=20)["accounts"]
+        codes = [r["code"] for r in a]
+        self.assertEqual(codes[0], "5930")
+        self.assertNotIn("6100", codes[:2])
+
     def test_a_template_is_found_by_its_account_when_no_template_has_the_word(self):
         t = T["manage_accounting_template"](self.b, {"action": "list", "search": "usb-hubb"}, "a")["templates"]
         self.assertTrue(t and all("5410" in [ln["account_code"] for ln in x["lines"]] for x in t))

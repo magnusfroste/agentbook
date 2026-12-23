@@ -679,7 +679,7 @@ def t_expenses(book, a, caller):
             except Refused as e:
                 refused.append({"index": i, "code": e.code, "message": e.message})
         return {"created": len(made), "refused": refused, "expenses": [{"id": x["id"], "spent_on": x["spent_on"],
-                "total_cents": x["total_cents"], **({"warnings": x["warnings"]} if x.get("warnings") else {})} for x in made]}
+                "total_cents": x["total_cents"], **{k: x[k] for k in ("warnings", "account_hint") if x.get(k)}} for x in made]}
     if action == "create":
         return expenses.save(book, caller, a)
     if action == "update":
