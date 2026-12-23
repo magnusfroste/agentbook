@@ -268,3 +268,4 @@ ul.rules li { margin: .3rem 0; }
 .book-menu { top: calc(100% + .3rem); bottom: auto; }
 .book-menu .pm-item[aria-checked="true"] { background: var(--soft); }
 .book-menu .check { margin-left: auto; color: var(--accent); font-weight: 700; }
+td.wrap { overflow-wrap: anywhere; }

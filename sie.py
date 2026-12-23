@@ -192,7 +192,52 @@ def ktyp(code, ktyp_):
     return {"1": "asset", "2": "liability", "3": "revenue"}.get(first, "expense")
 
 
-def import_file(book, raw, sections, by, dry_run=True, series_from_file=True, confirm_other_company=False):
+def _meets(book, plan, stated, ob_year, moves, vers_in):
+    """An earlier year than the book starts with: it joins only if it closes with exactly what the book opens with.
+    Returns why not as (code, message), or None. Fills plan["opening_balances"] for a year that joins."""
+    bridge = book.bridge_year()
+    if not bridge:
+        return None
+    start, _ = book.fy_range(bridge)
+    early = [x for x in vers_in if x[3]["date"] < start]
+    if not moves:
+        if early:
+            return ("EARLIER_YEAR_NEEDS_IB", f"{len(early)} verification(s) are dated before {start}, where the book starts, and the "
+                    "import brings no opening balances for that year, so it would open at zero. Import the year's own SIE file "
+                    "with its opening balances (#RAR 0, #IB 0), all sections.")
+        return None
+    new_start, _ = book.fy_range(ob_year)
+    closing, result = dict(stated), 0
+    rows = [(r[0], r[1]) for r in book.q("SELECT l.account_code, SUM(l.debit_cents) - SUM(l.credit_cents) FROM lines l JOIN entries e "
+                                         "ON e.id=l.entry_id WHERE e.status='posted' AND e.entry_date>=? AND e.entry_date<? "
+                                         "GROUP BY l.account_code", (new_start, start))]
+    rows += [(x["account_code"], x["amount_cents"]) for v in early if v[3]["date"] >= new_start for x in v[4]]
+    for code, net in rows:
+        if book.is_balance(code):
+            closing[code] = closing.get(code, 0) + net
+        else:
+            result -= net
+    closing = {k: v for k, v in closing.items() if v}
+    opens = {r[0]: r[1] for r in book.q("SELECT account_code, amount_cents FROM opening_balances") if r[1]}
+    diffs, only_result = book.compare_opening(opens, closing, result)
+    ob = plan["opening_balances"]
+    # here file_cents is what the book opens with, book_cents what the earlier year closes with
+    ob["meets"] = {"year": bridge, "agrees": not diffs, "differences": [{"account_code": d["account_code"], "closes_with_cents": d["book_cents"],
+                                                                         "book_opens_with_cents": d["file_cents"]} for d in diffs[:30]]}
+    if not diffs:
+        return None
+    if only_result:
+        why = (f"The year's result ({result / 100:.2f} kr) is not moved to equity in the file: the closing entry (8999 against 2099) "
+               "is missing. Book it where the file comes from and export again.")
+    elif ob_year < bridge - 1 and not any(v[3]["date"] >= book.fy_range(bridge - 1)[0] for v in early):
+        why = f"The years between are missing: import {bridge - 1} first, then go back one year at a time."
+    else:
+        why = "They differ on " + ", ".join(f"{d['account_code']} ({d['book_cents'] / 100:.2f} against {d['file_cents'] / 100:.2f})"
+                                             for d in diffs[:8]) + ". Something is missing in the file, or the book opened with other figures."
+    return ("YEARS_DO_NOT_MEET", f"{ob_year} would not close with what {bridge} opens with in this book, so nothing was imported. {why}")
+
+
+def import_file(book, raw, sections, by, dry_run=True, series_from_file=True, confirm_other_company=False, file_name=None):
     f = parse(raw)
     sections = set(sections or ("accounts", "opening_balances", "verifications"))
     bad = sections - {"accounts", "opening_balances", "verifications"}
@@ -224,9 +269,11 @@ def import_file(book, raw, sections, by, dry_run=True, series_from_file=True, co
                                         "not chosen: a verification cannot point at an account that does not exist."}
                                if "accounts" not in sections and new_accounts else {}),
                             "names": "Existing names are kept; rename with manage_chart_of_accounts action=update if the file is right."}
-    ob_rows, ob_year = [], None
+    ob_rows, ob_year, stated, moves = [], None, {}, None
     if "opening_balances" in sections:
-        if 0 not in f["years"] or not f["ib"].get(0):
+        # a company's very first year opens at zero, so its file has no #IB rows: fine for a year before the book's start
+        first = 0 in f["years"] and not f["ib"].get(0) and (book.bridge_year() or 0) > int(f["years"][0][1][:4])
+        if 0 not in f["years"] or not (f["ib"].get(0) or first):
             plan["opening_balances"] = {"skipped": "The file has no #RAR 0 with #IB 0 rows."}
         else:
             ob_year = int(f["years"][0][1][:4])
@@ -237,22 +284,28 @@ def import_file(book, raw, sections, by, dry_run=True, series_from_file=True, co
                                                        "(manage_book_settings fiscal_start_month, or manage_fiscal_year)."}
                 ob_year = None
             else:
-                ob_rows = [{"account_code": c, "amount_cents": v} for c, v in sorted(f["ib"][0].items()) if v
+                ob_rows = [{"account_code": c, "amount_cents": v} for c, v in sorted(f["ib"].get(0, {}).items()) if v
                            and ktyp(c, f["account_types"].get(c)) in ("asset", "liability", "equity")]
+                stated = {r["account_code"]: r["amount_cents"] for r in ob_rows}
                 bridge = book.bridge_year()
-                if bridge and bridge != ob_year:
-                    derived, _ = book.opening(ob_year)
-                    diffs = [{"account_code": r["account_code"], "file_cents": r["amount_cents"],
-                              "book_cents": derived.get(r["account_code"], 0)} for r in ob_rows
-                             if derived.get(r["account_code"], 0) != r["amount_cents"]]
-                    plan["opening_balances"] = {"skipped": f"The book's opening balances start in {bridge}; {ob_year}'s are derived "
-                                                           "(UB becomes IB). The file's #IB rows were compared instead.",
-                                                "differences": diffs[:30], "agrees": not diffs}
-                    ob_rows, ob_year = [], None
+                before = book.q1("SELECT 1 FROM entries WHERE status='posted' AND entry_date<? LIMIT 1", (fy_from,))
+                if (bridge and ob_year > bridge) or (not bridge and before):
+                    diffs, only_result = book.compare_opening(stated, *book.opening(ob_year))
+                    plan["opening_balances"] = {"skipped": f"{ob_year}'s opening balances are derived from the year before (UB "
+                                                           "becomes IB). The file's #IB rows were compared instead, and are kept "
+                                                           "to compare with.",
+                                                "differences": diffs[:30], "agrees": not diffs or only_result}
+                    ob_rows = []
+                elif bridge and ob_year < bridge:
+                    moves = bridge
+                    plan["opening_balances"] = {"fiscal_year": ob_year, "rows": len(ob_rows), "moves_start_from": bridge}
                 else:
                     plan["opening_balances"] = {"fiscal_year": ob_year, "rows": len(ob_rows),
-                                                "sum_cents": sum(r["amount_cents"] for r in ob_rows),
-                                                "balanced": sum(r["amount_cents"] for r in ob_rows) == 0}
+                                                "sum_cents": sum(stated.values()), "balanced": sum(stated.values()) == 0}
+                    if bridge:
+                        diffs, _ = book.compare_opening(stated, *book.opening(ob_year))
+                        if diffs:
+                            plan["opening_balances"]["replaces"] = diffs[:30]
     vers_in, skipped = [], {"already_in_book": 0, "unbalanced": [], "closed_month": [], "empty": 0}
     if "verifications" in sections:
         for v in f["verifications"]:
@@ -280,6 +333,12 @@ def import_file(book, raw, sections, by, dry_run=True, series_from_file=True, co
                                  **({"skipped_empty": skipped["empty"]} if skipped["empty"] else {})}
         if vers_in:
             plan["verifications"]["dates"] = {"first": min(x[3]["date"] for x in vers_in), "last": max(x[3]["date"] for x in vers_in)}
+    refuse = _meets(book, plan, stated, ob_year, moves, vers_in)
+    if refuse and not dry_run:
+        raise Refused(*refuse)
+    if refuse:
+        plan["blocked"] = {"code": refuse[0], "message": refuse[1]}
+        return plan
     if dry_run:
         plan["next"] = "Call again with dry_run=false to import exactly this."
         return plan
@@ -290,7 +349,17 @@ def import_file(book, raw, sections, by, dry_run=True, series_from_file=True, co
             db.execute("INSERT INTO accounts(code, name, type, category, normal_balance, active, origin) VALUES (?,?,?,?,?,1,'sie')",
                        (c, f["accounts"].get(c, f"Konto {c}"), typ, "",
                         "debit" if typ in ("asset", "expense") else "credit"))
-        if ob_rows:
+        source = f"SIE-fil {file_name}" if file_name else "SIE-fil"
+        if moves:  # the book's own start is kept to compare with; the years before it were kept elsewhere
+            if not db.execute("SELECT 1 FROM stated_openings WHERE fiscal_year=?", (moves,)).fetchone():
+                book.state_opening(db, moves, dict(db.execute("SELECT account_code, amount_cents FROM opening_balances").fetchall()),
+                                   "bokens tidigare start")
+            if not book.setting("kept_from"):
+                db.execute("INSERT INTO settings(key, value) VALUES ('kept_from', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                           (book.fy_range(moves)[0][:7],))
+        if stated and ob_year:
+            book.state_opening(db, ob_year, stated, source)
+        if ob_rows or moves:
             db.execute("DELETE FROM opening_balances")
             db.execute("INSERT INTO settings(key, value) VALUES ('bridge_year', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (str(ob_year),))
             for r in ob_rows:
@@ -310,6 +379,12 @@ def import_file(book, raw, sections, by, dry_run=True, series_from_file=True, co
                 num = db.execute("SELECT COALESCE(MAX(number),0)+1 FROM entries WHERE series=? AND fiscal_year=?", (series, fy)).fetchone()[0]
             db.execute("UPDATE entries SET status='posted', number=?, posted_by=?, posted_at=? WHERE id=?", (num, by, now_utc(), eid))
             n += 1
+        if moves:  # an earlier year is finished: close its months, so nothing in it can move the later years
+            for m in book.months(book.fy_range(ob_year)[0], book.fy_range(ob_year)[1]):
+                tot = db.execute("SELECT COUNT(DISTINCT e.id), COALESCE(SUM(l.debit_cents),0) FROM entries e JOIN lines l ON l.entry_id=e.id "
+                                 "WHERE e.status='posted' AND substr(e.entry_date,1,7)=?", (m,)).fetchone()
+                db.execute("INSERT OR IGNORE INTO periods(month, fiscal_year, closed_by, closed_at, notes, debit_cents, entry_count) "
+                           "VALUES (?,?,?,?,?,?,?)", (m, ob_year, by, now_utc(), "Tidigare år, importerat från SIE", tot[1], tot[0]))
         book.note(db, by, "sie_imported", accounts=len(new_accounts), opening_balances=len(ob_rows), verifications=n,
                   company=f["company"].get("name"))
         if f["company"].get("name") and not book.setting("company_name"):

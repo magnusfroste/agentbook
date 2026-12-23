@@ -2,7 +2,9 @@
 
 An agent records each expense from its receipt (often a document in AgentScan): who paid, when, where, what
 for, the amount with its VAT, and the cost account. Mileage in one's own car is an expense without a receipt:
-kilometres times the book's rate (Skatteverket's tax-free 25 kr/mil by default), booked on 7331.
+kilometres times the book's rate (Skatteverket's tax-free 25 kr/mil by default), booked on 7331. A service from
+another country (hosting, a cloud subscription) is marked reverse_charge: AgentBook picks the account and
+computes the VAT the company itself accounts for.
 
 Expenses are gathered per person and period into a report. Approving the report books it in one U-series
 verification: each cost account and the input VAT (2641) against what the company owes the person (2820;
@@ -23,6 +25,14 @@ OWN_MONEY = "2018"       # Övriga egna insättningar: the owner of an enskild f
 MILEAGE_ACCOUNT = "7331"  # Skattefria bilersättningar
 BANK = "1930"
 REPRESENTATION = ("6071", "6072")
+# Bought from abroad: the buyer accounts for the VAT (reverse charge). The price goes on the account whose box
+# the VAT return reads, by rate, and the VAT is booked both ways: 2645 to deduct against 2614/2624/2634 to pay.
+REVERSE_CHARGE = {"eu_services": {25: "4535", 12: "4536", 6: "4537"}, "non_eu_services": {25: "4531", 12: "4532", 6: "4533"},
+                  "eu_goods": {25: "4515", 12: "4516", 6: "4517"}}
+RC_ACCOUNTS = {acc: kind for kind, per in REVERSE_CHARGE.items() for acc in per.values()}
+RC_OUTPUT = {25: "2614", 12: "2624", 6: "2634"}
+RC_INPUT = "2645"
+FOREIGN_VAT = "6991"  # VAT a foreign supplier charged although the buyer accounts for it: a cost, never deducted
 FIELDS = ("spent_on", "merchant", "purpose", "account_code", "total_cents", "vat_cents", "vat_rate", "attendees",
           "distance_km", "rate_key", "document")
 
@@ -132,6 +142,45 @@ def expense(book, eid):
     return dict(r)
 
 
+def rc_vat(f):
+    """The VAT the company accounts for itself on a reverse-charge purchase: on the price without the supplier's VAT."""
+    if not f.get("reverse_charge"):
+        return 0
+    return ((f["total_cents"] - (f.get("foreign_vat_cents") or 0)) * f["vat_rate"] + 50) // 100
+
+
+def _reverse_charge(book, a, f, old):
+    """reverse_charge and what follows from it: the account, no VAT to deduct from the receipt, the supplier's VAT."""
+    if "reverse_charge" in a:
+        rc = str(a.get("reverse_charge") or "none").strip()
+        if rc != "none" and rc not in REVERSE_CHARGE:
+            raise Refused("BAD_REVERSE_CHARGE", f"reverse_charge is {', '.join(REVERSE_CHARGE)} or none.")
+        rc = None if rc == "none" else rc
+        if f.get("reverse_charge") and not rc and not a.get("account_code"):
+            raise Refused("MISSING", "Without reverse_charge the expense needs its own account_code.")
+        f["reverse_charge"] = rc
+    rc = f.get("reverse_charge")
+    if not rc:
+        if a.get("foreign_vat_cents"):
+            raise Refused("BAD_VAT", "foreign_vat_cents goes with reverse_charge: VAT a foreign supplier charged. A Swedish "
+                          "receipt's VAT is vat_cents.")
+        f["foreign_vat_cents"] = 0
+        return a
+    if a.get("vat_cents"):
+        raise Refused("BAD_VAT", "With reverse_charge there is no VAT on the receipt to deduct, so leave vat_cents out. If the "
+                      "supplier charged VAT anyway, give it as foreign_vat_cents: it is a cost.")
+    rate = a.get("vat_rate") if a.get("vat_rate") not in (None, "") else (f.get("vat_rate") or 25)
+    if str(rate) not in ("25", "12", "6"):
+        raise Refused("BAD_VAT", "vat_rate with reverse_charge is the Swedish rate of what was bought: 25 (most services), 12 or 6.")
+    acc = REVERSE_CHARGE[rc][int(rate)]
+    if a.get("account_code") and str(a["account_code"]).strip() != acc:
+        raise Refused("BAD_ACCOUNT", f"A purchase with reverse_charge={rc} at {rate} % is booked on {acc}, the account the VAT "
+                      "return reads its box from. Leave account_code out.")
+    if "foreign_vat_cents" in a or not old:
+        f["foreign_vat_cents"] = cents(a.get("foreign_vat_cents") or 0, "foreign_vat_cents")
+    return {k: v for k, v in a.items() if k != "vat_cents"} | {"vat_cents": 0, "vat_rate": int(rate), "account_code": acc}
+
+
 def _clean(book, a, old=None):
     """The fields of an expense, checked. old: the expense being changed."""
     f = dict(old or {})
@@ -147,6 +196,9 @@ def _clean(book, a, old=None):
     if not f.get("purpose"):
         raise Refused("MISSING", "purpose is required: what it was for, as a reader of the books needs it (and the tax office asks).")
     if kind == "mileage":
+        if a.get("reverse_charge") not in (None, "", "none"):
+            raise Refused("BAD_REVERSE_CHARGE", "Mileage has no VAT: reverse_charge is for a purchase from abroad.")
+        f.update(reverse_charge=None, foreign_vat_cents=0)
         try:
             km = float(str(a.get("distance_km", (f.get("distance_km_tenths") or 0) / 10)).replace(",", "."))
         except ValueError:
@@ -162,6 +214,7 @@ def _clean(book, a, old=None):
         if not f.get("merchant"):
             f["merchant"] = None
     else:
+        a = _reverse_charge(book, a, f, old)
         if "total_cents" in a or not old:
             f["total_cents"] = cents(a.get("total_cents"), "total_cents")
         if "vat_cents" in a or not old:
@@ -174,6 +227,8 @@ def _clean(book, a, old=None):
             raise Refused("BAD_AMOUNT", "total_cents is what was paid, VAT included, more than 0.")
         if not 0 <= f["vat_cents"] < f["total_cents"]:
             raise Refused("BAD_VAT", "vat_cents is the VAT on the receipt: 0 or more, less than the total.")
+        if not 0 <= (f.get("foreign_vat_cents") or 0) < f["total_cents"]:
+            raise Refused("BAD_VAT", "foreign_vat_cents is the VAT the supplier charged: 0 or more, less than the total.")
         if f.get("vat_rate") and f["vat_cents"] > f["total_cents"] * f["vat_rate"] / (100 + f["vat_rate"]) + 1:
             raise Refused("BAD_VAT", f"{kr(f['vat_cents'])} is more VAT than {f['vat_rate']} % of {kr(f['total_cents'])} can hold.")
         if "account_code" in a or not old:
@@ -184,6 +239,10 @@ def _clean(book, a, old=None):
             acc = book.need_account(code)
             if not code[0] in "4567":
                 raise Refused("BAD_ACCOUNT", f"{code} {acc['name']} is not a cost account (4xxx-7xxx).")
+            if code in RC_ACCOUNTS and not f.get("reverse_charge"):
+                raise Refused("USE_REVERSE_CHARGE", f"{code} {acc['name']} is for purchases where the company accounts for the "
+                              f"VAT itself: pass reverse_charge={RC_ACCOUNTS[code]} (without account_code), and AgentBook books "
+                              "the VAT both ways. On the account alone the VAT return would lack it.")
             f["account_code"] = code
         for k in ("distance_km_tenths", "rate_key", "rate_cents"):
             f[k] = None
@@ -207,6 +266,9 @@ def warnings(f):
         if f.get("vat_cents"):
             out.append("Representation: input VAT is deductible only on what falls within Skatteverket's limit per person "
                        "and occasion; check the VAT before the report is approved.")
+    if f.get("foreign_vat_cents"):
+        out.append(f"The supplier charged VAT although the company accounts for it itself: it is booked as a cost on {FOREIGN_VAT}, "
+                   "not deducted. Give the supplier the company's VAT number so the next invoice comes without VAT.")
     return out
 
 
@@ -255,7 +317,8 @@ def save(book, by, a, eid=None):
             raise Refused("DUPLICATE", f"This looks entered already: expense {twin[0]['id']} ({twin[0]['spent_on']}, "
                           f"{kr(twin[0]['total_cents'])}) has {twin[1]}. If it was really paid twice, pass allow_duplicate=true.")
     cols = ("person_id", "kind", "spent_on", "merchant", "purpose", "account_code", "total_cents", "vat_cents", "vat_rate",
-            "distance_km_tenths", "rate_key", "rate_cents", "attendees", "doc_label", "doc_url", "doc_ref")
+            "distance_km_tenths", "rate_key", "rate_cents", "attendees", "doc_label", "doc_url", "doc_ref",
+            "reverse_charge", "foreign_vat_cents")
     vals = [p["id"]] + [f.get(c) for c in cols[1:]]
     with book.tx() as db:
         if old:
@@ -289,6 +352,9 @@ def out(book, eid, e=None):
          "vat_rate": e["vat_rate"], "attendees": e["attendees"], "report_id": e["report_id"],
          "status": rep[0] if rep else "unreported",
          "document": {"label": e["doc_label"], "url": e["doc_url"], "ref": e["doc_ref"]} if (e["doc_ref"] or e["doc_url"]) else None}
+    if e["reverse_charge"]:
+        o |= {"reverse_charge": e["reverse_charge"], "foreign_vat_cents": e["foreign_vat_cents"],
+              "base_cents": e["total_cents"] - e["foreign_vat_cents"], "reverse_charge_vat_cents": rc_vat(e)}
     if e["kind"] == "mileage":
         o |= {"distance_km": e["distance_km_tenths"] / 10, "rate_key": e["rate_key"], "rate_cents_per_mil": e["rate_cents"]}
     return o
@@ -424,14 +490,22 @@ def approve(book, by, rid):
         raise Refused("ALREADY_APPROVED", f"Report {rid} is already {r['status']}.")
     p = person(book, r["person_id"])
     lines = [dict(x) for x in book.q("SELECT * FROM expenses WHERE report_id=? ORDER BY spent_on, id", (rid,))]
-    per_acc, vat = {}, 0
+    per_acc, vat, own = {}, 0, {}
     for x in lines:
-        per_acc[x["account_code"]] = per_acc.get(x["account_code"], 0) + x["total_cents"] - x["vat_cents"]
+        foreign = x["foreign_vat_cents"] or 0
+        per_acc[x["account_code"]] = per_acc.get(x["account_code"], 0) + x["total_cents"] - x["vat_cents"] - foreign
+        if foreign:
+            per_acc[FOREIGN_VAT] = per_acc.get(FOREIGN_VAT, 0) + foreign
         vat += x["vat_cents"]
+        if x["reverse_charge"]:
+            own[RC_OUTPUT[x["vat_rate"]]] = own.get(RC_OUTPUT[x["vat_rate"]], 0) + rc_vat(x)
     total = sum(x["total_cents"] for x in lines)
     vlines = [{"account_code": acc, "debit_cents": n, "credit_cents": 0} for acc, n in sorted(per_acc.items()) if n]
     if vat:
         vlines.append({"account_code": INPUT_VAT, "debit_cents": vat, "credit_cents": 0})
+    if sum(own.values()):
+        vlines.append({"account_code": RC_INPUT, "debit_cents": sum(own.values()), "credit_cents": 0})
+        vlines += [{"account_code": acc, "debit_cents": 0, "credit_cents": n} for acc, n in sorted(own.items()) if n]
     vlines.append({"account_code": r["liability_account"], "debit_cents": 0, "credit_cents": total})
     clean = book.clean_lines(vlines)
     d = _entry_date(book, r)

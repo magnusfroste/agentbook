@@ -42,7 +42,7 @@ import sie
 import tools
 from ledger import Refused
 
-SERVER_NAME, SERVER_VERSION = "agentbook", "0.10.1"
+SERVER_NAME, SERVER_VERSION = "agentbook", "0.11.0"
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 SECRET = (os.environ.get("LINK_SECRET") or secrets.token_hex(32)).encode()
 OPERATOR = os.environ.get("OPERATOR_TOKEN", "")
@@ -672,7 +672,9 @@ class Handler(BaseHTTPRequestHandler):
             dry = (q.get("dry_run") or ["true"])[0].lower() not in ("false", "0", "no")
             sections = [s for s in (q.get("sections") or [""])[0].split(",") if s] or None
             raw = self.rfile.read(size)
-            result, bad = call(lambda bk, a, c: sie.import_file(bk, raw, sections, c, dry_run=dry), "import_sie", {}, caller, b)
+            result, bad = call(lambda bk, a, c: sie.import_file(
+                bk, raw, sections, c, dry_run=dry, file_name=(q.get("file_name") or [None])[0],
+                confirm_other_company=(q.get("confirm_other_company") or [""])[0].lower() in ("true", "1", "yes")), "import_sie", {}, caller, b)
             log(f"{caller}@{b.slug}: import_sie (raw, {size} bytes, dry_run={dry})")
             return self.say(422, error=result) if bad else self.send(200, tools.dumps(result).encode())
         try:

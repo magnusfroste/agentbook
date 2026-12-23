@@ -522,13 +522,14 @@ def t_import_sie(book, a, caller):
             raise Refused("CREATIVE_ONLY", "replace empties the book first: only for a book in CREATIVE_MODE. Without it, a second "
                           "import skips what is already in the book.")
         if dry:
-            plan = sie.import_file(book, raw, a.get("sections"), caller, dry_run=True, confirm_other_company=other)
+            plan = sie.import_file(book, raw, a.get("sections"), caller, dry_run=True, confirm_other_company=other, file_name=a.get("file_name"))
             plan["replace"] = {"verifications_removed_first": book.q1("SELECT COUNT(*) FROM entries")[0],
                                "note": "The dry run is read against the book as it is; with dry_run=false the book is emptied first."}
             return plan
         gone = book.start_over(caller, a.get("reason") or "import_sie_file replace")
-        return sie.import_file(book, raw, a.get("sections"), caller, dry_run=False, confirm_other_company=other) | {"replaced": gone}
-    return sie.import_file(book, raw, a.get("sections"), caller, dry_run=dry, confirm_other_company=other)
+        return sie.import_file(book, raw, a.get("sections"), caller, dry_run=False, confirm_other_company=other,
+                               file_name=a.get("file_name")) | {"replaced": gone}
+    return sie.import_file(book, raw, a.get("sections"), caller, dry_run=dry, confirm_other_company=other, file_name=a.get("file_name"))
 
 
 def t_history(book, a, caller):
@@ -836,7 +837,9 @@ TOOLS = [
      "The bridge: the opening balances (IB) of the FIRST fiscal year the book carries, set once (from the old system's "
      "closing balances, or its SIE file's #IB 0). Every later year's opening balance is derived, never stored: set on "
      "a later year is refused with IB_IS_DERIVED, and booking an opening balance as a verification would count it twice. "
-     "list with fiscal_year shows that year's derived opening balances. The bridge must balance.",
+     "list without fiscal_year shows every year: stored (the book's start), derived (from the year before) or missing, and "
+     "whether it agrees with what a SIE file said; with fiscal_year, that year's accounts. The bridge must balance. To add an "
+     "EARLIER year, import its SIE file: the start moves back if that year closes with what the book opens with.",
      schema({"action": {"type": "string", "enum": ["list", "set", "delete"]}, "fiscal_year": FY,
              "balances": {"type": "array", "items": {"type": "object", "properties": {
                  "account_code": S, "amount_cents": {"type": "integer", "description": "Positive"},
@@ -900,9 +903,11 @@ TOOLS = [
              "include": {"type": "array", "items": {"type": "string", "enum": ["accounts", "balances", "verifications"]}}},
             [])),
     ("import_sie_file", t_import_sie, False,
-     "Import a SIE 4 file into this book: accounts the chart lacks, the opening balances (#IB 0, only as the bridge of "
-     "the first year; a later year's #IB is compared, not stored) and the verifications (kept with their series and "
-     "numbers; one already in the book is skipped, so a second run imports nothing twice). dry_run (default true) "
+     "Import a SIE 4 file into this book: accounts the chart lacks, the opening balances (#IB 0: stored for "
+     "the book's first year, compared for a later one) and the verifications (kept with their series and "
+     "numbers; one already in the book is skipped, so a second run imports nothing twice). A year EARLIER than "
+     "the book's start joins if it closes with exactly what the book opens with (else YEARS_DO_NOT_MEET names the accounts): the "
+     "start moves back and the year's months are closed. Go back one year at a time, latest first. dry_run (default true) "
      "says exactly what would happen. The bytes: upload_id from create_upload_link (best: curl the file there), or "
      "content_base64. A file for another company (its org number differs from the book's) needs confirm_other_company.",
      schema({"content_base64": S, "upload_id": S, "file_name": S, "dry_run": B, "confirm_other_company": B,
@@ -991,11 +996,17 @@ TOOLS = [
      "report cannot change; reject the report to correct it. list: status unreported, submitted, approved or paid. "
      "create takes items=[{...}, ...] for many at once (up to 200, each checked on its own). The same receipt twice, or "
      "the same person, day, amount and merchant, is refused as DUPLICATE unless allow_duplicate; a date after today is "
-     "refused (FUTURE_DATE).",
+     "refused (FUTURE_DATE). A service from abroad (hosting, a cloud subscription from Germany or the US) where the company "
+     "is the buyer: pass reverse_charge (eu_services, non_eu_services, eu_goods) and leave account_code and vat_cents out; "
+     "AgentBook picks the account and books the VAT both ways. If the supplier charged VAT anyway, give it as "
+     "foreign_vat_cents: a cost, never deducted. total_cents is always what was paid, in kronor.",
      schema({"action": {"type": "string", "enum": ["list", "get", "create", "update", "delete"]}, "expense_id": I,
              "person_id": I, "person": {"type": "string", "description": "The name of the person who paid"},
              "kind": {"type": "string", "enum": ["receipt", "mileage"]}, "spent_on": DATE, "merchant": S, "purpose": S,
              "account_code": S, "total_cents": I, "vat_cents": I, "vat_rate": {"type": "integer", "enum": [25, 12, 6, 0]},
+             "reverse_charge": {"type": "string", "enum": ["eu_services", "non_eu_services", "eu_goods", "none"],
+                                "description": "Bought by the company from abroad: the company accounts for the VAT itself"},
+             "foreign_vat_cents": {"type": "integer", "description": "With reverse_charge: VAT the foreign supplier charged anyway"},
              "attendees": {"type": "string", "description": "Representation: who took part"},
              "distance_km": {"type": "number"}, "rate_key": S,
              "document": {"type": "object", "properties": {"label": S, "url": S, "ref": S}},
