@@ -38,7 +38,7 @@ PURPOSE = [
 ]
 # Sales with no VAT line that are not sales a VAT box reads.
 NO_VAT_EXEMPT = ("Hyresintäkt", "Dröjsmålsränta", "Erhållet bidrag", "Valutakurs", "Ränteintäkt", "Inbetalning", "Öresutjämning",
-                 "Ägarinsättning", "Egen insättning", "Nyemission", "Aktieägartillskott", "Nytt banklån", "Upplupna intäkter")
+                 "Ägarinsättning", "Lån från ägare", "Egen insättning", "Nyemission", "Aktieägartillskott", "Nytt banklån", "Upplupna intäkter")
 
 
 class Bas(unittest.TestCase):
@@ -155,6 +155,7 @@ class Migration(unittest.TestCase):
         self.assertEqual(lines("Styrelsearvode"), ["7240", "2710", "1930", "7510", "2731"])
         self.assertEqual(lines("Porto & frakt"), ["5710", "1930"])  # changed by hand: kept
         self.assertEqual(lines("Molntjänst/SaaS utanför EU (omvänd moms)"), ["4531", "2645", "2614", "2440"])
+        self.assertEqual(lines("Lån från ägare (aktiebolag)"), ["1930", "2893"])
         self.assertEqual(dict(b.q("SELECT account_code, box FROM tax_boxes WHERE account_code IN ('2615', '4425')")),
                          {"2615": "60", "4425": "24"})
         self.assertEqual(b.q1("SELECT category FROM accounts WHERE code='7510'")[0], "Sociala avgifter")
@@ -162,6 +163,24 @@ class Migration(unittest.TestCase):
         self.assertEqual(h["kept_as_changed"], ["Porto & frakt"])
         b.migrate()  # once only
         self.assertEqual(b.q1("SELECT COUNT(*) FROM history WHERE action='templates_updated'")[0], 1)
+
+    def test_a_version_2_book_gets_version_3(self):
+        b = ledger.Book("v2", path=os.path.join(tempfile.mkdtemp(), "book.sqlite"))
+        v2 = {"Ägarinsättning": ["1930", "2010"]}
+        with b.tx() as db:
+            for name, codes in v2.items():
+                new = "Lån från ägare (aktiebolag)" if name == "Ägarinsättning" else name
+                db.execute("UPDATE templates SET name=?, lines=? WHERE name=?", (name, json.dumps(
+                    [{"account_code": c, "account_name": "", "debit_pct": 0, "credit_pct": 0} for c in codes]), new))
+            db.execute("DELETE FROM tax_boxes WHERE account_code='3911'")
+            db.execute("UPDATE settings SET value='2' WHERE key='templates_version'")
+            db.execute("UPDATE settings SET value='3' WHERE key='box_map'")
+        b.migrate()
+        lines = lambda n: [ln["account_code"] for ln in json.loads(b.q1("SELECT lines FROM templates WHERE name=?", (n,))[0])]
+        self.assertEqual(lines("Lån från ägare (aktiebolag)"), ["1930", "2893"])
+        self.assertIsNone(b.q1("SELECT 1 FROM templates WHERE name='Ägarinsättning'"))
+        self.assertEqual(b.q1("SELECT COUNT(*) FROM templates")[0], 101)
+        self.assertEqual(b.q1("SELECT box FROM tax_boxes WHERE account_code='3911'")[0], "42")
 
 
 if __name__ == "__main__":

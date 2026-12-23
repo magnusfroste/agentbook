@@ -391,7 +391,12 @@ BEGIN SELECT RAISE(ABORT, 'HISTORY_IS_KEPT'); END;
 """
 
 
-TEMPLATES_VERSION = "2"
+TEMPLATES_VERSION = "3"
+# Each version's corrections, as (old name, the accounts it had, its place in the shipped file): v2 put 43
+# templates on the BAS accounts their names promise, v3 makes "Ägarinsättning" (2010, a sole trader's equity)
+# an owner's loan to a company (2893).
+SEED_TEMPLATES = 98
+TEMPLATE_FIXES = {"2": "template_fixes_v2.json", "3": "template_fixes_v3.json"}
 # A verification that should have its underlag here: posted, and not a reversal (its document is the original's).
 # The same rule for the list, check_books and the month checklist; SIE imports are counted apart, since their
 # underlag is in the system they came from.
@@ -447,12 +452,16 @@ class Book:
         self._migrate_templates()
 
     def _migrate_templates(self):
-        """Version 2 of the templates: 43 that booked on the wrong account (written against a chart whose names
-        were later corrected to BAS), 3 new. A template a person or agent changed is left as it is."""
-        if self.setting("templates_version") == TEMPLATES_VERSION:
+        """The templates' corrections since the book's version (TEMPLATE_FIXES), applied in order. A template a
+        person or agent changed is left as it is."""
+        have_version = self.setting("templates_version") or "1"
+        if have_version == TEMPLATES_VERSION:
             return
         new = _load("bas2024_templates.json")
-        fixes = _load("template_fixes_v2.json")
+        todo = [v for v in sorted(TEMPLATE_FIXES, key=int) if int(v) > int(have_version)]
+        fixes = []
+        for v in todo:  # a later version's old accounts are the earlier version's new ones
+            fixes += _load(TEMPLATE_FIXES[v])
         fixed, kept = [], []
         with self.tx() as db:
             for f in fixes:
@@ -464,7 +473,8 @@ class Book:
                 if have_codes == [ln["account_code"] for ln in t["lines"]] and f["old_name"] == t["name"]:
                     continue  # already right
                 if have_codes != f["old_accounts"]:
-                    kept.append(f["old_name"])
+                    if not any(g is not f and g["index"] == f["index"] and g["old_accounts"] == have_codes for g in fixes):
+                        kept.append(f["old_name"])
                     continue
                 db.execute("UPDATE templates SET name=?, description=?, category=?, keywords=?, lines=? WHERE id=?",
                            (t["name"], t.get("description") or "", t.get("category") or "general",
@@ -474,7 +484,7 @@ class Book:
                 fixed.append(t["name"])
             have = {r[0] for r in db.execute("SELECT name FROM templates")}
             added = []
-            for t in new[max(f["index"] for f in fixes) + 1:]:
+            for t in new[SEED_TEMPLATES:]:  # the ones added after the 98 a book was first given
                 if t["name"] in have or t["name"] in {x["old_name"] for x in fixes}:
                     continue
                 db.execute("INSERT INTO templates(name, description, category, keywords, lines, origin, created_at) "

@@ -778,7 +778,7 @@ TOOLS = [
     ("manage_journal_entry", t_entry, False,
      "Create, list, read, void (correct) or delete (drafts only) verifications. create: description + entry_date + "
      "either lines [{account_code, debit_cents|credit_cents}] or template_id + amount_cents (the NET amount; a 25% VAT "
-     "sale of 1000 kr books 1510 1250 / 3010 1000 / 2610 250). Attach the underlag in documents. post=false keeps it a "
+     "sale of 1000 kr books 1510 1250 / 3001 1000 / 2610 250). Attach the underlag in documents. post=false keeps it a "
      "draft. void does NOT erase: it books a mirror entry (dated today or entry_date) that cancels the original, which "
      "stays posted; a period already declared stays as declared. Reversing twice is refused. list filters by dates, "
      "fiscal_year, status, account_code, search, without_documents. get takes entry_id or voucher (A12) and shows lines, "
@@ -812,7 +812,7 @@ TOOLS = [
     ("manage_accounting_template", t_templates, False,
      "Posting templates: list (search ranks by keywords, then use), create, update, activate, deactivate. Lines are "
      "PERCENT of the net amount: each line debit_pct OR credit_pct, Σ debit_pct = Σ credit_pct (25% VAT sale: 1510 "
-     "debit 125, 3010 credit 100, 2610 credit 25). The book starts with 98 BAS templates. Book one with "
+     "debit 125, 3001 credit 100, 2610 credit 25). The book starts with 101 BAS templates. Book one with "
      "manage_journal_entry template_id + amount_cents.",
      schema({"action": {"type": "string", "enum": ["list", "create", "update", "activate", "deactivate"]}, "search": S,
              "category": {"type": "string", "enum": list(TEMPLATE_CATEGORIES)}, "include_inactive": B, "limit": I, "id": I,

@@ -1016,14 +1016,17 @@
   ]
  },
  {
-  "name": "Ägarinsättning",
-  "description": "Ägaren sätter in privata medel i företaget",
+  "name": "Lån från ägare (aktiebolag)",
+  "description": "Ägaren lånar ut pengar till aktiebolaget (en enskild firma: Egen insättning; ett tillskott: Aktieägartillskott)",
   "category": "adjustment",
   "keywords": [
+   "aktieägarlån",
    "insättning",
-   "ägartillskott",
+   "kapitaltillskott",
+   "lån från ägare",
    "owner contribution",
-   "kapitaltillskott"
+   "ägarlån",
+   "ägartillskott"
   ],
   "lines": [
    {
@@ -1033,8 +1036,8 @@
     "credit_pct": 0
    },
    {
-    "account_code": "2010",
-    "account_name": "Eget kapital",
+    "account_code": "2893",
+    "account_name": "Skulder till närstående personer, kortfristig del",
     "debit_pct": 0,
     "credit_pct": 100
    }

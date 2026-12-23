@@ -26,7 +26,7 @@ BOXES = [
     {"code": "40", "label": "Övrig försäljning av tjänster omsatta utanför Sverige", "kind": "base_credit",
      "accounts": ["3305", "3306"]},
     {"code": "41", "label": "Försäljning när köparen är skattskyldig i Sverige", "kind": "base_credit", "accounts": ["3231"]},
-    {"code": "42", "label": "Övrig försäljning m.m.", "kind": "base_credit", "accounts": ["3004"]},
+    {"code": "42", "label": "Övrig försäljning m.m.", "kind": "base_credit", "accounts": ["3004", "3911", "3912"]},
     {"code": "10", "label": "Utgående moms 25%", "kind": "output_vat",
      "accounts": ["2610", "2611", "2612", "2613", "2616", "2617", "2618", "2619"]},
     {"code": "11", "label": "Utgående moms 12%", "kind": "output_vat",
@@ -50,7 +50,7 @@ MAPPABLE = [b["code"] for b in BOXES if "accounts" in b]
 # import VAT, which has its own boxes 60–62 since 2015, not 30–32 with reverse charge (v3).
 MAP_FIXES = [("35", "3105", "36"), ("41", "3305", "40"), ("41", "3306", "40"),
              ("30", "2615", "60"), ("31", "2625", "61"), ("32", "2635", "62")]
-MAP_VERSION = "3"
+MAP_VERSION = "4"  # 4: momsfri hyra och arrende (3911, 3912) in box 42
 OUTPUT = ("10", "11", "12", "30", "31", "32", "60", "61", "62")
 SETTLEMENT = "2650"  # Redovisningskonto för moms: where the return is settled, never a box
 
