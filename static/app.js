@@ -38,6 +38,33 @@
       voucher: "Ver", date: "Datum", text: "Text", amount: "Belopp", docs: "Underlag", status: "Status",
       draft: "utkast", posted: "bokförd", search: "Sök text eller referens", all: "Alla", onlyDrafts: "Utkast",
       onlyPosted: "Bokförda", withoutDocs: "Utan underlag", account: "Konto", debit: "Debet", credit: "Kredit",
+      ye: {
+        title: "Bokslut", done: "Året är klart.", confirm: "Kontrollerat", book: "Bokför", loss: "Underskott kvar från förra deklarationen (kr, 0 om inget)", use: "Räkna om",
+        waits: "Väntar på stegen före.", closeNow: "Stäng", tax: "Så räknas skatten",
+        name: { year_ended: "Året är slut", no_drafts: "Inga utkast kvar", expenses_booked: "Utläggen är bokförda", invoices_issued: "Fakturorna är utfärdade",
+          documents: "Underlag finns", balances_agree: "Saldona stämmer", accruals: "Allt som hör till året är med", vat_settled: "Momsen är avräknad",
+          tax: "Skatt på årets resultat", result_to_equity: "Årets resultat till eget kapital", months_closed: "Månaderna är stängda",
+          next_year_opened: "Nya året är öppnat", filings: "Deklarationer och årsredovisning" },
+        text: {
+          year_ended: { wait: (s, c) => "Året slutar " + c.date_to + ". Bokslutet bokförs efter det. Beloppen nedan gäller i dag." },
+          no_drafts: { todo: (s) => s.count + " utkast är daterade i året. Bokför eller ta bort dem under Verifikationer." },
+          expenses_booked: { todo: (s) => s.unreported + " utlägg finns inte i någon rapport och " + s.to_approve + " rapporter väntar på godkännande, under Utlägg." },
+          invoices_issued: { todo: (s) => s.count + " fakturautkast är daterade i året. Utfärda eller ta bort dem under Fakturor." },
+          documents: { ask: (s) => s.count + " verifikationer saknar underlag. Leta upp dem, eller markera som kontrollerat om de inte finns." },
+          balances_agree: { ask: () => "Stämmer banken och skattekontot med utdragen på årets sista dag?" },
+          accruals: { ask: (s) => "Saknas något som hör till året: leverantörsfakturor, förutbetalda kostnader eller intäkter, lager, räntor?" + (s.depreciation_missing ? " Det finns anläggningstillgångar men inga avskrivningar är bokförda." : "") },
+          vat_settled: { none: () => "Företaget är inte momsregistrerat.", todo: (s) => (s.incomplete ? "Momsrapporten är inte komplett för " + s.incomplete.join(", ") + ". Läs varningarna under Moms." : "Momsen flyttas till 2650 i hela kronor.") },
+          tax: { none: () => "Ingen bolagsskatt räknas ut för den här bolagsformen.",
+            ask: (s) => "Förra året gick med " + money(s.previous_loss_cents) + " kr i förlust. Ange det underskott som finns kvar enligt senaste inkomstdeklarationen, så räknas skatten rätt.",
+            todo: (s) => "Skatten är en uppskattning från bokföringen: " + money(s.estimate.tax_cents) + " kr, 20,6 % av " + money(s.estimate.taxable_cents) + " kr. Deklarationen avgör. Ska något sättas av till periodiseringsfond bokförs det först.",
+            wait: (s) => "Uppskattas till " + money(s.estimate.tax_cents) + " kr.", done: (s) => (s.booked_cents ? money(s.booked_cents) + " kr är bokfört." : "Ingen skatt: det finns ingen skattepliktig vinst i bokföringen.") },
+          result_to_equity: { ask: (s) => "Resultatet är " + money(s.result_cents) + " kr. Vart det förs beror på bolagsformen och, i ett handelsbolag, på delägarna.",
+            todo: (s) => "Årets sista post: resultatet " + money(s.result_cents) + " kr förs till eget kapital.", wait: (s) => "Resultatet är " + money(s.result_cents) + " kr.", done: (s) => money(s.result_cents) + " kr är fört till eget kapital." },
+          months_closed: { todo: (s) => s.open_months.length + " månader är öppna. De stängs i ordning.", wait: (s) => s.open_months.length + " månader är öppna." },
+          next_year_opened: { todo: () => "Förra årets resultat lämnar kontot, så att det är tomt för det nya året." },
+          filings: { ask: (s) => s.deadlines.map((d) => d.label + " senast " + d.due_date).join(" · ") },
+        },
+      },
       openingPage: "Ingående balans", obWhere: "Kommer från", obAccounts: "Ingående balans per konto", obYears: "Alla år",
       obNoMeet: (y, b, d) => y + " stänger inte med det som " + b + " öppnar med i boken, så inget importeras. Skillnad på " + d + ". Något saknas i filen, eller så öppnade boken med andra belopp. Saknas åren emellan importerar du dem först, senaste året först.",
       obAgainst: "mot",
@@ -185,6 +212,11 @@
       voucher: "No.", date: "Date", text: "Text", amount: "Amount", docs: "Docs", status: "Status",
       draft: "draft", posted: "posted", search: "Search text or reference", all: "All", onlyDrafts: "Drafts",
       onlyPosted: "Posted", withoutDocs: "Without document", account: "Account", debit: "Debit", credit: "Credit",
+      ye: { title: "Year-end", done: "The year is done.", confirm: "Checked", book: "Book", loss: "Loss left in the last tax return (kr, 0 if none)", use: "Recompute",
+        waits: "Waits for the steps before.", closeNow: "Close", tax: "How the tax is computed", text: {},
+        name: { year_ended: "The year has ended", no_drafts: "No drafts left", expenses_booked: "Expenses are booked", invoices_issued: "Invoices are issued",
+          documents: "Documents are there", balances_agree: "Balances agree", accruals: "Everything of the year is in", vat_settled: "VAT is settled",
+          tax: "Tax on the result", result_to_equity: "Result to equity", months_closed: "Months are closed", next_year_opened: "The new year is opened", filings: "Tax return and annual report" } },
       openingPage: "Opening balances", obWhere: "Comes from", obAccounts: "Opening balance per account", obYears: "Every year", obNoMeet: null, obAgainst: "against", expWarn: [], obStated: "According to the file", obDiff: "Difference",
       obKind: { stored: "the book's start", derived: "closing balance", missing: "missing", none: "starts at zero" },
       obAgrees: "agrees with", obDiffers: "differs from", obNoCompare: "nothing to compare with", obNotClosed: "Earlier years' result, not moved to equity",
@@ -1266,6 +1298,41 @@
     await load();
   };
 
+  // --- the year-end: the same checklist the agent follows; the person answers what only they can see ----------
+  const YE = {};  // what the person has answered, per year, while the page is open
+  async function yearEnd(el, reload) {
+    const a = YE[S.fy] || (YE[S.fy] = { confirmed: [] });
+    const c = await api("year_end_checklist", { fiscal_year: S.fy, confirmed: a.confirmed, ...(a.loss === undefined ? {} : { tax_loss_carryforward_cents: a.loss }) });
+    const again = () => yearEnd(el, reload);
+    const mark = { done: ["ok", "✓"], todo: ["no", "→"], ask: ["info", "?"], wait: ["wait", "·"], none: ["wait", "–"] };
+    const lines = (e) => h("table", { class: "ye-lines" }, h("tbody", null, e.lines.map((l) => h("tr", null, h("td", { class: "code" }, l.account_code),
+      h("td", { class: "wrap" }, l.account_name || ""), numTd(l.debit_cents || null), numTd(l.credit_cents || null)))));
+    const row = (s) => {
+      const t = (L.ye.text[s.step] || {})[s.status], more = [];
+      const text = t ? t(s, c) : LANG === "sv" ? (s.status === "wait" ? L.ye.waits : "") : s.text;
+      if (["documents", "balances_agree", "accruals"].includes(s.step) && (s.status === "ask" || a.confirmed.includes(s.step))) {
+        more.push(h("label", { class: "row small" }, h("input", { type: "checkbox", checked: a.confirmed.includes(s.step), onchange: (e) => {
+          a.confirmed = a.confirmed.filter((x) => x !== s.step).concat(e.target.checked ? [s.step] : []); again();
+        } }), L.ye.confirm));
+      }
+      if (s.accounts && s.status === "ask") more.push(h("div", { class: "small muted" }, s.accounts.map((x) => x.account_code + ": " + money(x.amount_cents) + " kr").join(" · ")));
+      if (s.step === "tax" && s.previous_loss_cents && !s.booked_cents) {
+        const inp = h("input", { inputmode: "decimal", class: "short", value: a.loss === undefined ? "" : String(a.loss / 100).replace(".", LANG === "sv" ? "," : ".") });
+        more.push(h("form", { class: "row", onsubmit: (e) => { e.preventDefault(); const n = parseKr(inp.value); if (n !== null && n >= 0) { a.loss = n; again(); } } },
+          h("label", { class: "small" }, L.ye.loss, " ", inp), h("button", { class: "btn small" }, L.ye.use)));
+      }
+      if (s.entry && s.status === "todo") {
+        more.push(lines(s.entry), h("button", { class: "btn small primary", onclick: async (e) => {
+          e.target.disabled = true;
+          if (await act(() => api("manage_journal_entry", { action: "create", ...s.entry }), L.saved)) reload(); else e.target.disabled = false;
+        } }, L.ye.book));
+      }
+      return h("div", { class: "check " + mark[s.status][0] }, h("span", { class: "mark2" }, mark[s.status][1]),
+        h("div", { class: "grow" }, h("div", null, L.ye.name[s.step]), text ? h("div", { class: "small muted" }, text) : null, more));
+    };
+    fill(el, card(L.ye.title, c.label, c.done ? h("div", { class: "note good" }, L.ye.done) : null, c.steps.map(row)));
+  }
+
   VIEWS.periods = async () => {
     const r = await api("list_accounting_periods", { fiscal_year: S.fy });
     const lastClosed = [...r.months].reverse().find((m) => m.status === "closed");
@@ -1280,10 +1347,11 @@
           if (await act(() => api("close_accounting_period", { month: m.month }), L.closed)) { closeDrawer(); reload(); }
         } }, L.closeMonth)));
     }
+    const ye = h("div", { class: "section-gap" });
     fill(main, card(L.periods, r.date_from + " – " + r.date_to, h("table", null,
-      h("thead", null, h("tr", null, h("th", null, L.month), h("th", { class: "num" }, L.entries), h("th", { class: "num" }, L.onlyDrafts), h("th", null, L.status), h("th"))),
-      h("tbody", null, r.months.map((m) => h("tr", null, h("td", null, monthName(m.month)), h("td", { class: "num" }, m.entries),
-        h("td", { class: "num" }, m.drafts || ""),
+      h("thead", null, h("tr", null, h("th", null, L.month), h("th", { class: "num hide-sm" }, L.entries), h("th", { class: "num hide-sm" }, L.onlyDrafts), h("th", null, L.status), h("th"))),
+      h("tbody", null, r.months.map((m) => h("tr", null, h("td", null, monthName(m.month)), h("td", { class: "num hide-sm" }, m.entries),
+        h("td", { class: "num hide-sm" }, m.drafts || ""),
         h("td", null, chip(m.status === "closed" ? L.closed : L.open, m.status === "closed" ? "closed" : ""),
           m.closed_by ? h("span", { class: "small muted" }, " " + who(m.closed_by) + " " + m.closed_at.slice(0, 10)) : null),
         h("td", { class: "num" },
@@ -1291,7 +1359,8 @@
           lastClosed && m.month === lastClosed.month ? h("button", { class: "btn small", onclick: async () => {
             const reason = prompt(L.reopenPrompt);
             if (reason && await act(() => api("reopen_accounting_period", { month: m.month, reason }), L.open)) reload();
-          } }, L.reopen) : null)))))));
+          } }, L.reopen) : null)))))), ye);
+    if (r.date_from <= S.ctx.today) await yearEnd(ye, reload);
   };
 
   VIEWS.accounts = async () => {
