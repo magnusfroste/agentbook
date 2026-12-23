@@ -31,6 +31,7 @@ The tools carry FlowWink's names and arguments, so an agent that has booked in o
 | `manage_accounting_template`, `suggest_accounting_template` | 104 templates, each checked against the official BAS 2024 workbook (`data/bas2024_official.json`, from FlowWink): every account is a BAS account and books what the template's name says |
 | `accounting_reports` | balance sheet, income statement, trial balance, general ledger |
 | `manage_opening_balances` | the same rule: only the first year is stored, every later year is derived (UB becomes IB) |
+| `year_end_checklist` | new here: the year-end step by step, in order, with VAT settlement, tax and result ready to book, and questions only the person can answer |
 | `list_fiscal_years`, `manage_fiscal_year`, `list_accounting_periods`, `month_close_checklist`, `close_accounting_period` | the same; reopening is the person's, on the page |
 | `prepare_vat_return`, `manage_account_tax_boxes` | the same SKV 4700 box map, as data in the book |
 | `statutory_deadlines`, `manage_statutory_filing`, `check_books`, `list_voucher_gaps` | the same |
@@ -86,6 +87,12 @@ Agent:   manage_customer(action="list", search="Nordbygg")
 - `check_books` names overdue invoices, mail waiting to be sent, invoices never sent and reminders due (`reminder_days`, default 7 and 14 days after the due date).
 
 ![The PDF](docs/invoice-pdf.png)
+
+## The year-end
+
+`year_end_checklist` says what is done and what is left, in the order it has to be done: everything of the year is in the books, the VAT is settled, the tax, the result to equity, the months closed, the new year opened. Each entry comes ready to book, with its calculation as the document. The agent does `next`, calls it again, and stops at what only the person can answer: do the balances agree with the bank, is anything missing, what loss is left from earlier tax returns. The person sees the same list under *Perioder* and can do every step there.
+
+The tax is an estimate from the books (20.6 %, with the not deductible accounts added back); the tax return decides. No company tax is computed for a sole trader or a partnership.
 
 ## Expenses
 

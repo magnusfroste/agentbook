@@ -330,11 +330,8 @@ def check_books(book, as_of=None):
         pl = sum(c - d for code, (d, c) in mv.items() if code[:1] in "345678")
         if pl:
             add("low", "YEAR_NOT_CLOSED", f"The result of {fy - 1} ({pl} öre) has not been moved to equity: no closing entry "
-                "(8999 Årets resultat against 2099) is booked for that year.",
-                {"tool": "manage_journal_entry", "args": {"action": "create", "entry_date": prev_to,
-                                                          "description": f"Årets resultat {fy - 1}",
-                                                          "lines": [{"account_code": "8999", "debit_cents" if pl > 0 else "credit_cents": abs(pl)},
-                                                                    {"account_code": "2099", "credit_cents" if pl > 0 else "debit_cents": abs(pl)}]}},
+                "(8999 Årets resultat) is booked for that year. The year-end has its order: VAT, tax, result.",
+                {"tool": "year_end_checklist", "args": {"fiscal_year": fy - 1}},
             fiscal_year=fy - 1, result_cents=pl)
     # invoices
     import invoicing

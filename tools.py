@@ -11,6 +11,7 @@ import mailer
 import reports
 import sie
 import vat_se
+import yearend
 from ledger import PERSON_SETTINGS, SETTINGS, TEMPLATE_CATEGORIES, TYPES, Refused, day, month_of
 
 PERSON = "person"
@@ -407,6 +408,11 @@ def t_fiscal_year(book, a, caller):
 
 def t_periods(book, a, caller):
     return book.periods(a.get("fiscal_year") or a.get("year"))
+
+
+def t_year_end(book, a, caller):
+    return yearend.checklist(book, a.get("fiscal_year"), a.get("tax_loss_carryforward_cents"), a.get("tax_adjustments_cents"),
+                             a.get("confirmed"))
 
 
 def t_month_checklist(book, a, caller):
@@ -865,6 +871,14 @@ TOOLS = [
     ("list_accounting_periods", t_periods, True,
      "The months of a fiscal year (default the current), each open or closed, with entries and drafts.",
      schema({"fiscal_year": FY})),
+    ("year_end_checklist", t_year_end, True,
+     "The year-end (årsbokslut) step by step: what is done and what is left, in the order it must be done, with the VAT settlement, "
+     "the company tax and the result to equity as entries ready to book. Default: the latest year that has ended, until all of it is done. "
+     "Do next, then call it again. Reads only. Ask the person about the ask steps and pass what they say: confirmed (the steps they "
+     "have answered for), tax_loss_carryforward_cents (loss left in the last tax return, positive), tax_adjustments_cents (other additions to the taxable "
+     "result, negative for deductions).",
+     schema({"fiscal_year": FY, "tax_loss_carryforward_cents": I, "tax_adjustments_cents": I,
+             "confirmed": {"type": "array", "items": {"type": "string", "enum": list(yearend.CONFIRM)}}})),
     ("month_close_checklist", t_month_checklist, True,
      "Before closing a month: has it ended, is the previous month closed (months close in order), any drafts, does "
      "debit equal credit, is the voucher series unbroken, does each verification have its document, does a VAT period "

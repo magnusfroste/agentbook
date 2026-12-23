@@ -269,3 +269,9 @@ ul.rules li { margin: .3rem 0; }
 .book-menu .pm-item[aria-checked="true"] { background: var(--soft); }
 .book-menu .check { margin-left: auto; color: var(--accent); font-weight: 700; }
 td.wrap { overflow-wrap: anywhere; }
+.check.wait { opacity: .6; }
+.check .grow { flex: 1; min-width: 0; }
+.check .grow > .row, .check .grow > form, .check .grow > .btn { margin-top: .4rem; }
+.ye-lines { margin: .4rem 0; max-width: 34rem; }
+input.short { width: 8rem; font: inherit; padding: .3rem .5rem; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: inherit; }
+.check form.row { flex-wrap: wrap; }
