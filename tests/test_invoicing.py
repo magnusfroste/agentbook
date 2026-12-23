@@ -273,7 +273,7 @@ class Migration(unittest.TestCase):
         b.db.close()
         b = ledger.Book("old", path=path)
         m = vat_se.box_map(b)
-        self.assertEqual((m["35"], m["36"], m["40"], m["41"], m["42"]), ({"3106", "3108"}, {"3105"}, {"3305"}, {"3231"}, {"3004"}))
+        self.assertEqual((m["35"], m["36"], m["40"], m["41"], m["42"]), ({"3106", "3108"}, {"3105"}, {"3305"}, {"3231"}, {"3004", "3911", "3912"}))
         self.assertEqual(b.history(5)[0]["action"], "tax_box_map_updated")
         b.db.close()
 
