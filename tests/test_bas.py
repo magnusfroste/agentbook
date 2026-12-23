@@ -179,7 +179,7 @@ class Migration(unittest.TestCase):
         lines = lambda n: [ln["account_code"] for ln in json.loads(b.q1("SELECT lines FROM templates WHERE name=?", (n,))[0])]
         self.assertEqual(lines("Lån från ägare (aktiebolag)"), ["1930", "2893"])
         self.assertIsNone(b.q1("SELECT 1 FROM templates WHERE name='Ägarinsättning'"))
-        self.assertEqual(b.q1("SELECT COUNT(*) FROM templates")[0], 106)
+        self.assertEqual(b.q1("SELECT COUNT(*) FROM templates")[0], 107)
         self.assertEqual(b.q1("SELECT box FROM tax_boxes WHERE account_code='3911'")[0], "42")
 
     def test_a_version_4_book_gets_meals_that_are_not_deducted(self):
@@ -202,12 +202,41 @@ class Migration(unittest.TestCase):
         as_version_4(["6071", "2640", "1930"], ["7631", "1930"])
         b.migrate()
         self.assertEqual({n: lines(n) for n in right}, right)
-        self.assertEqual(b.q1("SELECT COUNT(*) FROM templates")[0], 106)
+        self.assertEqual(b.q1("SELECT COUNT(*) FROM templates")[0], 107)
         self.assertIsNone(b.q1("SELECT 1 FROM templates WHERE name IN ('Representation', 'Personalfest')"))
         as_version_4(["6071", "2640", "1930"], ["7699", "1930"])  # one changed by hand: kept
         b.migrate()
         self.assertEqual(lines("Personalfest"), ["7699", "1930"])
         self.assertEqual(lines("Representation, måltid"), ["6072", "2640", "1930"])
+
+    def test_a_version_5_book_gets_the_food_vat_of_2026(self):
+        b = ledger.Book("v5", path=os.path.join(tempfile.mkdtemp(), "book.sqlite"))
+        shape = lambda n: [[ln["account_code"], ln["debit_pct"], ln["credit_pct"]]
+                           for ln in json.loads(b.q1("SELECT lines FROM templates WHERE name=?", (n,))[0])]
+        fika, served, food = "Kontorsfika & frukt", "Försäljning 12% moms (restaurang, servering)", "Försäljning 6% moms (livsmedel)"
+        right = {fika: [["7690", 100, 0], ["2640", 6, 0], ["1930", 0, 106]],
+                 served: [["1510", 112, 0], ["3002", 0, 100], ["2620", 0, 12]],
+                 food: [["1510", 106, 0], ["3003", 0, 100], ["2630", 0, 6]]}
+        self.assertEqual({n: shape(n) for n in right}, right)  # a new book has them from the start
+
+        def as_version_5(vat):
+            with b.tx() as db:
+                db.execute("UPDATE templates SET lines=? WHERE name=?", (json.dumps(
+                    [{"account_code": c, "account_name": "", "debit_pct": d, "credit_pct": k}
+                     for c, d, k in (("7690", 100, 0), ("2640", vat, 0), ("1930", 0, 100 + vat))]), fika))
+                db.execute("UPDATE templates SET name='Försäljning 12% moms (livsmedel)' WHERE name=?", (served,))
+                db.execute("DELETE FROM templates WHERE name=?", (food,))
+                db.execute("UPDATE settings SET value='5' WHERE key='templates_version'")
+        as_version_5(12)
+        b.migrate()
+        self.assertEqual({n: shape(n) for n in right}, right)
+        self.assertIsNone(b.q1("SELECT 1 FROM templates WHERE name='Försäljning 12% moms (livsmedel)'"))
+        self.assertEqual(b.q1("SELECT COUNT(*) FROM templates")[0], 107)
+        as_version_5(25)  # its percent changed by hand: kept
+        b.migrate()
+        self.assertEqual(shape(fika)[1], ["2640", 25, 0])
+        h = json.loads(b.q1("SELECT detail FROM history WHERE action='templates_updated' ORDER BY rowid DESC")[0])
+        self.assertEqual(h["kept_as_changed"], [fika])
 
     def test_every_template_balances_on_known_accounts(self):
         b = ledger.Book("bal", path=os.path.join(tempfile.mkdtemp(), "book.sqlite"))
@@ -215,7 +244,7 @@ class Migration(unittest.TestCase):
             for ln in json.loads(raw):
                 self.assertTrue(b.q1("SELECT 1 FROM accounts WHERE code=?", (ln["account_code"],)), (name, ln))
         for name in ("Representation, måltid", "Representation, enklare förtäring", "Personalfest, mat och dryck",
-                     "Personalfest, lokal och underhållning"):
+                     "Personalfest, lokal och underhållning", "Kontorsfika & frukt", "Försäljning 6% moms (livsmedel)"):
             ls = json.loads(b.q1("SELECT lines FROM templates WHERE name=?", (name,))[0])
             self.assertEqual(sum(x["debit_pct"] for x in ls), sum(x["credit_pct"] for x in ls), name)
 

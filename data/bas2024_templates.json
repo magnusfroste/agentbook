@@ -69,15 +69,15 @@
   ]
  },
  {
-  "name": "Försäljning 12% moms (livsmedel)",
-  "description": "Försäljning med reducerad moms 12%",
+  "name": "Försäljning 12% moms (restaurang, servering)",
+  "description": "Mat och dryck som serveras på plats, catering med servering: 12% moms. Livsmedel och mat för avhämtning har 6% från 1 april 2026 till 31 december 2027 (12% före dess)",
   "category": "revenue",
   "keywords": [
-   "livsmedel",
-   "mat",
    "restaurang",
+   "servering",
+   "kafé",
    "catering",
-   "food",
+   "mat",
    "12%"
   ],
   "lines": [
@@ -403,7 +403,7 @@
  },
  {
   "name": "Kontorsfika & frukt",
-  "description": "Fika, frukt och enklare förtäring till personalen på kontoret, 12% moms (livsmedel)",
+  "description": "Fika, frukt och enklare förtäring till personalen på kontoret. Livsmedel från butik har 6% moms från 1 april 2026 till 31 december 2027 (12% före dess, och på kafé)",
   "category": "expense",
   "keywords": [
    "fika",
@@ -424,14 +424,14 @@
    {
     "account_code": "2640",
     "account_name": "Ingående moms",
-    "debit_pct": 12,
+    "debit_pct": 6,
     "credit_pct": 0
    },
    {
     "account_code": "1930",
     "account_name": "Företagskonto/checkkonto/affärskonto",
     "debit_pct": 0,
-    "credit_pct": 112
+    "credit_pct": 106
    }
   ]
  },
@@ -3125,6 +3125,39 @@
     "account_name": "Företagskonto/checkkonto/affärskonto",
     "debit_pct": 0,
     "credit_pct": 125
+   }
+  ]
+ },
+ {
+  "name": "Försäljning 6% moms (livsmedel)",
+  "description": "Försäljning av livsmedel och mat för avhämtning: 6% moms från 1 april 2026 till 31 december 2027 (12% före dess). Servering på plats har 12%",
+  "category": "revenue",
+  "keywords": [
+   "livsmedel",
+   "mat",
+   "avhämtning",
+   "hämtmat",
+   "food",
+   "6%"
+  ],
+  "lines": [
+   {
+    "account_code": "1510",
+    "account_name": "Kundfordringar",
+    "debit_pct": 106,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "3003",
+    "account_name": "Försäljning inom Sverige, 6 % moms",
+    "debit_pct": 0,
+    "credit_pct": 100
+   },
+   {
+    "account_code": "2630",
+    "account_name": "Utgående moms, 6 %",
+    "debit_pct": 0,
+    "credit_pct": 6
    }
   ]
  }

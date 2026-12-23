@@ -398,14 +398,16 @@ BEGIN SELECT RAISE(ABORT, 'HISTORY_IS_KEPT'); END;
 """
 
 
-TEMPLATES_VERSION = "5"
+TEMPLATES_VERSION = "6"
 # Each version's corrections, as (old name, the accounts it had, its place in the shipped file): v2 put 43
 # templates on the BAS accounts their names promise, v3 makes "Ägarinsättning" (2010, a sole trader's equity)
 # an owner's loan to a company (2893), v4 puts the year-end entries right: tax on 2512, the result on 2099,
-# v5 puts meals with customers and staff on the accounts that are not deductible (6072, 7632).
+# v5 puts meals with customers and staff on the accounts that are not deductible (6072, 7632),
+# v6 follows the food VAT: 6 % from 2026-04-01 to 2027-12-31. Where only the percent changes, old_pcts tells
+# the shipped template from one changed by hand.
 SEED_TEMPLATES = 98
 TEMPLATE_FIXES = {"2": "template_fixes_v2.json", "3": "template_fixes_v3.json", "4": "template_fixes_v4.json",
-                  "5": "template_fixes_v5.json"}
+                  "5": "template_fixes_v5.json", "6": "template_fixes_v6.json"}
 # A verification that should have its underlag here: posted, and not a reversal (its document is the original's).
 # The same rule for the list, check_books and the month checklist; SIE imports are counted apart, since their
 # underlag is in the system they came from.
@@ -487,9 +489,12 @@ class Book:
                     continue
                 t = new[f["index"]]
                 have_codes = [ln["account_code"] for ln in json.loads(row[1])]
-                if have_codes == [ln["account_code"] for ln in t["lines"]] and f["old_name"] == t["name"]:
+                pcts = [[ln["debit_pct"], ln["credit_pct"]] for ln in json.loads(row[1])]
+                by_pct = "old_pcts" in f
+                if (have_codes == [ln["account_code"] for ln in t["lines"]] and f["old_name"] == t["name"]
+                        and (not by_pct or pcts == [[ln["debit_pct"], ln["credit_pct"]] for ln in t["lines"]])):
                     continue  # already right
-                if have_codes != f["old_accounts"]:
+                if have_codes != f["old_accounts"] or (by_pct and pcts != f["old_pcts"]):
                     if not any(g is not f and g["index"] == f["index"] and g["old_accounts"] == have_codes for g in fixes):
                         kept.append(f["old_name"])
                     continue
