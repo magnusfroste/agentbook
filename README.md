@@ -29,7 +29,8 @@ The tools carry FlowWink's names and arguments, so an agent that has booked in o
 | `manage_journal_entry`, `post_journal_entry`, `manage_journal_entry_document` | the same: create / list / void (a mirror entry, never an edit) / delete drafts, template booking with `template_id` + `amount_cents` |
 | `manage_chart_of_accounts` | the same, with the whole BAS 2024 chart (1 262 accounts, the common 460 active), searched with everyday words: *usb-hubb* finds 5410, *domän* 6540 (`data/account_words.json`; add words there) |
 | `manage_accounting_template`, `suggest_accounting_template` | 107 templates, each checked against the official BAS 2024 workbook (`data/bas2024_official.json`, from FlowWink): every account is a BAS account and books what the template's name says |
-| `accounting_reports` | balance sheet, income statement, trial balance, general ledger |
+| `accounting_reports` | balance sheet, income statement, trial balance, general ledger; new here: the month's report |
+| `manage_accrual_plan` | new here: accruals and depreciation as a plan approved once and booked month by month |
 | `manage_opening_balances` | the same rule: only the first year is stored, every later year is derived (UB becomes IB) |
 | `year_end_checklist` | new here: the year-end step by step, in order, with VAT settlement, tax and result ready to book, and questions only the person can answer |
 | `list_fiscal_years`, `manage_fiscal_year`, `list_accounting_periods`, `month_close_checklist`, `close_accounting_period` | the same; reopening is the person's, on the page |
@@ -41,7 +42,7 @@ The tools carry FlowWink's names and arguments, so an agent that has booked in o
 | `manage_customer`, `manage_invoice`, `create_credit_note`, `record_invoice_payment` | customer invoices: draft, issue, send, credit, pay |
 | `invoice_overdue_check`, `ar_aging_report`, `send_dunning_reminders` | what is late, by age, checked against account 1510; reminders |
 
-Left out on purpose: quotes, Peppol e-invoices, late-payment interest invoices, subscriptions, a live bank connection, payroll, fixed assets, budgets, analytic accounts, approval chains and multi-currency. Those are other agent apps (AgentScan holds the receipts) or a later version.
+Left out on purpose: quotes, Peppol e-invoices, late-payment interest invoices, subscriptions, a live bank connection, payroll, an asset register (depreciation is a plan), budgets, analytic accounts, approval chains and multi-currency. Those are other agent apps (AgentScan holds the receipts) or a later version.
 
 ## What the ledger itself refuses
 
@@ -114,6 +115,35 @@ Agent:   manage_customer(action="list", search="Nordbygg")
 
 ![The PDF](docs/invoice-pdf.png)
 
+## The month-end
+
+`month_close_checklist` has two sorts of checks. A **blocking** one stops the close: the month has not ended, an earlier one is open, drafts are left, a plan's part is not booked. The others (`look_at`) are what a careful bookkeeper goes through first, and each says what it found:
+
+- **Does the book agree** with the bank statement on the last day, and with the tax account? A month without a statement is named, not passed over.
+- **Who owes, and who is owed?** Items on 1510 (outside AgentBook's own invoices) and 2440 older than 45 days, and payments that settle nothing.
+- **Is something missing?** A cost booked in each of the three months before, or every third month, and not in this one: the rent, the phone bill.
+- **Does something belong to other months?** A yearly insurance or licence in one month, a cost of November invoiced in December. Small items are left alone: under 7 000 kr (5 000 before 2026) a small company need not spread them (K2, BFNAR 2016:10).
+- **Assets nobody writes down**, expenses and invoices left, documents missing.
+
+What covers several months is a **plan** (`manage_accrual_plan`), approved once by the person under *Perioder*:
+
+```text
+Agent:   manage_accrual_plan(action="create", kind="prepaid_cost", source_voucher="A33", months=12)
+                                             → proposed: 18 000 kr, 1 500 a month, March 2026 – February 2027
+Person:  approves it on the page            → A37 moves 18 000 kr from 6310 to 1730
+Agent:   manage_accrual_plan(action="book")  → every part due, dated the last day of its month
+```
+
+- **Five kinds**: `prepaid_cost`, `prepaid_income`, `accrued_cost` (turned back the month after, or when the invoice is expected), `accrued_income` and `depreciation` (from the purchase; the accounts are filled in).
+- **A part is booked when a verification for it stands.** Void it and it falls due again; book twice and the second does nothing. The parts add up to the total to the öre.
+- **Months closed before the plan was made** are caught up together in the first open one, and the person sees how much that is before approving.
+- `stop` ends a plan early: the rest is taken at once, or left on the balance account to be booked with the sale or the refund.
+- **Who approves** is the person's choice (`plan_approval`); by default the person does.
+
+`accounting_reports type=month_report` is what to show after the close: the month beside the one before, the same month last year and the year so far, the accounts that differ most from what they usually are with the verifications behind it, what is owned and owed, and what was not settled. The page shows and prints the same under *Rapporter*.
+
+![The month's report](docs/month.png)
+
 ## The year-end
 
 `year_end_checklist` says what is done and what is left, in the order it has to be done: everything of the year is in the books, the VAT is settled, the tax, the result to equity, the months closed, the new year opened. Each entry comes ready to book, with its calculation as the document. The agent does `next`, calls it again, and stops at what only the person can answer: do the balances agree with the bank, is anything missing, what loss is left from earlier tax returns. The person sees the same list under *Perioder* and can do every step there.
@@ -170,7 +200,7 @@ Open `https://<domain>/` and paste `OPERATOR_TOKEN`: with one book it opens, wit
 
 ![Connecting an agent on the book page](docs/agents.png)
 
-**What stays the person's.** By default only the person, on the page, changes what an agent may do without them (`agent_posting`, `invoice_sending`, `expense_approval`), sets the mileage rates, reopens a closed month and makes agent keys. An operator who wants it otherwise opens these to agents by name with `AGENT_UNLOCK`, a comma list of `agent_posting`, `invoice_sending`, `expense_approval`, `mileage_rates`, `reopen_month` and `agent_keys`, or `all` (or `true`). That list is for every book; `book:locks` is for one book, and several are separated by `;` or spaces. A book named on its own gets exactly its list, not the shared one: `AGENT_UNLOCK=all; liteit:none` opens everything except in `liteit`, and `main:all` opens everything only in `main`. An opened `reopen_month` adds the tool `reopen_accounting_period`, and `agent_keys` adds `manage_agent_keys`. `agent_context` tells the agent what is opened, and the Agenter page tells the person.
+**What stays the person's.** By default only the person, on the page, changes what an agent may do without them (`agent_posting`, `invoice_sending`, `expense_approval`, `plan_approval`), sets the mileage rates, reopens a closed month and makes agent keys. An operator who wants it otherwise opens these to agents by name with `AGENT_UNLOCK`, a comma list of `agent_posting`, `invoice_sending`, `expense_approval`, `plan_approval`, `mileage_rates`, `reopen_month` and `agent_keys`, or `all` (or `true`). That list is for every book; `book:locks` is for one book, and several are separated by `;` or spaces. A book named on its own gets exactly its list, not the shared one: `AGENT_UNLOCK=all; liteit:none` opens everything except in `liteit`, and `main:all` opens everything only in `main`. An opened `reopen_month` adds the tool `reopen_accounting_period`, and `agent_keys` adds `manage_agent_keys`. `agent_context` tells the agent what is opened, and the Agenter page tells the person.
 
 **Creative mode.** For a small business putting a year together after the fact, with receipts and invoices found in the mail later, or for testing: with `CREATIVE_MODE=true` (every book) or `CREATIVE_MODE=main,demo` (only the books named) the agent can take in an SIE file and work freely before the annual accounts. In this mode:
 - `manage_journal_entry action=update` changes a posted verification in place (text, date, reference, lines). Moved into another fiscal year, it takes that year's next number.

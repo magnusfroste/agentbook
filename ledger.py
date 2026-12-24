@@ -87,9 +87,10 @@ SETTINGS = {
     "invoice_sending": ("person", r"person|agent", "person: an agent prepares the email and the person sends it on the page; agent: agents send"),
     "reminder_days": ("7,14", r"(\d{1,3}(,\d{1,3}){0,4})?", "Days after the due date a payment reminder goes out, e.g. 7,14 (empty: none)"),
     "expense_approval": ("person", r"person|agent", "person: an expense report waits for the person to approve it on the page; agent: agents approve"),
+    "plan_approval": ("person", r"person|agent", "person: a plan for an accrual or depreciation waits for the person to approve it on the page; agent: agents' plans run at once"),
     "mileage_rates": ('{"own_car": 2500}', r"\{.*\}", "Mileage rates in öre per mil (10 km), as JSON: {\"own_car\": 2500} is Skatteverket's tax-free 25 kr/mil for one's own car"),
 }
-PERSON_SETTINGS = ("agent_posting", "invoice_sending", "expense_approval", "mileage_rates")
+PERSON_SETTINGS = ("agent_posting", "invoice_sending", "expense_approval", "plan_approval", "mileage_rates")
 
 
 class Refused(ValueError):
@@ -453,6 +454,8 @@ class Book:
         self.db.executescript(SCHEMA)
         import bank
         self.db.executescript(bank.SCHEMA)
+        import plans
+        self.db.executescript(plans.SCHEMA)
         if not self.q1("SELECT 1 FROM accounts LIMIT 1"):
             self.seed()
         self.migrate()
@@ -1168,6 +1171,11 @@ class Book:
             if self.q1("SELECT 1 FROM periods WHERE month=?", (m,)):
                 raise Refused("PERIOD_CLOSED", f"{m} is closed: reopen it first (reopen_accounting_period).")
         clean = self.clean_lines(lines, strict=True) if lines else None
+        import plans
+        p = plans.of_entry(self, entry_id)
+        if p and (clean or d != e["entry_date"]):
+            raise Refused("LINKED", f"{voucher(e) or entry_id} is a part of plan {p['id']} ({p['name']}): delete it, and the part falls due again; "
+                          "a plan that is wrong is stopped and made anew (manage_accrual_plan).")
         fy = self.fy_of(d)
         changed = {}
         with self.tx() as db, self._unguarded(db):
@@ -1218,6 +1226,7 @@ class Book:
             db.execute("UPDATE bank_rows SET match_id=NULL")  # the statements stay, to be ticked off anew
             db.execute("DELETE FROM bank_match_entries")
             db.execute("DELETE FROM bank_matches")
+            db.execute("DELETE FROM plans")  # each rests on a verification that goes
             db.execute("DELETE FROM periods")
             db.execute("DELETE FROM attachments")
             db.execute("DELETE FROM lines")
@@ -1690,6 +1699,11 @@ class Book:
         if drafts:
             raise Refused("DRAFTS_LEFT", f"{drafts} draft(s) dated in {m}: post or delete them first "
                           f"(manage_journal_entry action=list status=draft date_from={m}-01).")
+        import plans
+        due = plans.due_in(self, m)
+        if due:
+            raise Refused("PLANS_LEFT", f"{sum(len(x) for _, x in due)} part(s) of accruals and depreciation up to {m} are not booked ({', '.join(p['name'] for p, _ in due[:5])}): "
+                          "book them first (manage_accrual_plan action=book), or stop a plan that no longer holds.")
         tot = self.q1("SELECT COUNT(DISTINCT e.id), COALESCE(SUM(l.debit_cents),0) FROM entries e JOIN lines l ON l.entry_id=e.id "
                       "WHERE e.status='posted' AND substr(e.entry_date,1,7)=?", (m,))
         with self.tx() as db:
@@ -1714,6 +1728,11 @@ class Book:
             if drafts:
                 raise Refused("DRAFTS_LEFT", "Drafts are left in " + ", ".join(f"{r[0]} ({r[1]})" for r in drafts) + ": post or delete "
                               "them first (manage_journal_entry action=list status=draft). No month was closed.")
+            import plans
+            due = plans.due_in(self, last)
+            if due:
+                raise Refused("PLANS_LEFT", f"{sum(len(x) for _, x in due)} part(s) of accruals and depreciation up to {last} are not booked: book them first "
+                              f"(manage_accrual_plan action=book month={last}). No month was closed.")
             return [self.close_month(m, by, notes) for m in todo]
 
     def reopen_month(self, month, by, reason):

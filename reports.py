@@ -1,5 +1,5 @@
 """Reports read from the posted ledger: trial balance, balance sheet, income statement, general ledger,
-and the two checklists (the books' health, a month's close). Nothing here writes."""
+and the check of the books' health. Nothing here writes. The month's close is in monthend.py, the year's in yearend.py."""
 from datetime import date, timedelta
 
 import ledger
@@ -388,6 +388,20 @@ def check_books(book, as_of=None):
         add("low", "EXPENSES_UNREPORTED", f"{old[0]} expense(s) older than 45 days are in no report ({old[1]} öre). "
             "generate_monthly_expense_report gathers them.",
             {"tool": "manage_expenses", "args": {"action": "list", "status": "unreported"}}, count=old[0], amount_cents=old[1])
+    import plans
+    ps = plans.context(book)
+    if ps["to_approve"]:
+        add("medium", "PLANS_TO_APPROVE", f"{ps['to_approve']} accrual or depreciation plan(s) wait for approval"
+            + (": the person approves them on the book page (Perioder)." if book.setting("plan_approval") == "person" else "."),
+            {"tool": "manage_accrual_plan", "args": {"action": "list", "status": "proposed"}}, count=ps["to_approve"])
+    if ps.get("parts_to_book"):
+        add("low", "PLANS_DUE", f"{ps['parts_to_book']} part(s) of accruals and depreciation up to {ps['up_to']} are not booked: the month does not close without them.",
+            {"tool": "manage_accrual_plan", "args": {"action": "book"}}, count=ps["parts_to_book"])
+    lost = [p for p in plans.live_plans(book) if p["status"] == "active" and plans.source_gone(book, p)]
+    if lost:
+        add("high", "PLAN_SOURCE_REVERSED", f"{len(lost)} plan(s) rest on a verification that has been reversed ({', '.join(p['name'] for p in lost[:5])}): stop the plan and "
+            "void what it booked, then make a new one from the right verification.",
+            {"tool": "manage_accrual_plan", "args": {"action": "get", "plan_id": lost[0]["id"]}}, count=len(lost))
     noreceipt = expenses.rows(book, without_receipt=True, limit=1)["total"]
     if noreceipt:
         add("medium", "EXPENSE_RECEIPT_MISSING", f"{noreceipt} expense(s) have no receipt attached: without one the cost and "
@@ -423,65 +437,5 @@ def left_unbooked(book, frm, to):
 
 
 def month_close_checklist(book, month):
-    from ledger import month_of
-    m = month_of(month)
-    today = book.today()
-    first, last = f"{m}-01", month_end(m)
-    checks = []
-
-    def check(key, ok, text, blocking=True, fix=None):
-        checks.append({"check": key, "ok": bool(ok), "blocking": blocking, "detail": text, **({"fix": fix} if fix and not ok else {})})
-
-    closed = bool(book.q1("SELECT 1 FROM periods WHERE month=?", (m,)))
-    check("month_ended", last < today, f"{m} ends {last}." if last >= today else f"{m} has ended.")
-    start = book.books_start()
-    prev = add_months(m, -1)
-    prev_ok = not start or prev < start or bool(book.q1("SELECT 1 FROM periods WHERE month=?", (prev,)))
-    check("previous_month_closed", prev_ok, f"{prev} is {'closed' if prev_ok else 'open'}.",
-          fix={"tool": "month_close_checklist", "args": {"month": prev}})
-    drafts = book.q1("SELECT COUNT(*) FROM entries WHERE status='draft' AND entry_date BETWEEN ? AND ?", (first, last))[0]
-    check("no_drafts", not drafts, f"{drafts} draft(s) dated in the month." if drafts else "No drafts.",
-          fix={"tool": "manage_journal_entry", "args": {"action": "list", "status": "draft", "date_from": first, "date_to": last}})
-    d, c = book.q1("SELECT COALESCE(SUM(l.debit_cents),0), COALESCE(SUM(l.credit_cents),0) FROM lines l JOIN entries e ON e.id=l.entry_id "
-                   "WHERE e.status='posted' AND e.entry_date BETWEEN ? AND ?", (first, last))
-    check("balanced", d == c, f"Debit {d} = credit {c} öre." if d == c else f"Debit {d} ≠ credit {c} öre.")
-    gaps = [g for g in book.voucher_gaps(book.fy_of(last))]
-    check("voucher_series_unbroken", not gaps, "Voucher series unbroken." if not gaps else f"{len(gaps)} gap(s).",
-          blocking=False, fix={"tool": "list_voucher_gaps", "args": {"fiscal_year": book.fy_of(last)}})
-    bare, sie_bare = book.q1(f"SELECT COALESCE(SUM(e.origin<>'sie'), 0), COALESCE(SUM(e.origin='sie'), 0) FROM entries e "
-                             f"WHERE {ledger.NEEDS_DOCUMENT} AND e.entry_date BETWEEN ? AND ?", (first, last))
-    imported = f" {sie_bare} imported from SIE have no document here (their underlag is in the system they came from)." if sie_bare else ""
-    check("documents_attached", not bare, (f"{bare} verification(s) booked here without a document." if bare else
-                                           "Every verification booked here has its document." if not sie_bare else
-                                           "No verification booked here lacks a document.") + imported,
-          blocking=False, fix={"tool": "manage_journal_entry", "args": {"action": "list", "without_documents": True,
-                                                                         "date_from": first, "date_to": last}})
-    import bank
-    n_bank, bank_sum, sid = bank.left_unbooked(book, first, last)
-    if n_bank or book.q1("SELECT 1 FROM bank_rows WHERE row_date BETWEEN ? AND ? LIMIT 1", (first, last)):
-        check("bank_rows_booked", not n_bank, "Every row of the bank statement is booked." if not n_bank else
-              f"{n_bank} row(s) of the bank statement in the month ({kr(bank_sum)}) are not booked. Closed now, they are booked in a later month.",
-              blocking=False, fix={"tool": "manage_bank_statement", "args": {"action": "get", "statement_id": sid, "show": "unbooked"}})
-    left = left_unbooked(book, first, last)
-    check("expenses_booked", not left["expenses"], "Every expense of the month is booked." if not left["expenses"] else
-          f"{left['expenses']} expense(s) of the month ({kr(left['expenses_cents'])}) are not booked: they are in no report, or the "
-          "report waits for approval. Closed now, they are booked in a later month.",
-          blocking=False, fix={"tool": "manage_expenses", "args": {"action": "list", "unbooked": True, "date_from": first, "date_to": last}})
-    check("invoices_issued", not left["invoice_drafts"], "No invoice drafts dated in the month." if not left["invoice_drafts"] else
-          f"{left['invoice_drafts']} invoice draft(s) dated in the month ({kr(left['invoice_drafts_cents'])}) are not issued: issue or "
-          "delete them, or they need a later date.",
-          blocking=False, fix={"tool": "manage_invoice", "args": {"action": "list", "status": "draft"}})
-    vp = book.setting("vat_period")
-    mo = int(m[5:])
-    vat_ends = vp == "monthly" or (vp == "quarterly" and mo % 3 == 0) or (vp == "yearly" and last == book.fy_range(book.fy_of(last))[1])
-    if vat_ends:
-        pf = first if vp == "monthly" else f"{m[:4]}-{mo - 2:02d}-01" if vp == "quarterly" else book.fy_range(book.fy_of(last))[0]
-        due = vat_se.vat_due(last, yearly=vp == "yearly", eu_trade=vat_se.eu_trade(book, pf, last), legal_form=book.setting("legal_form"))
-        check("vat_period_ends", True, f"A VAT period ends with the month ({pf} – {last}); its return is due {due}.",
-              blocking=False)
-        checks[-1]["fix"] = {"tool": "prepare_vat_return", "args": {"from": pf, "to": last}}
-    ready = all(x["ok"] for x in checks if x["blocking"]) and not closed
-    return {"month": m, "status": "closed" if closed else "open", "ready": ready, "checks": checks,
-            "blocking": [x["check"] for x in checks if x["blocking"] and not x["ok"]],
-            "next": ({"tool": "close_accounting_period", "args": {"month": m}} if ready else
-                     {"note": "Closed. A correction is a new entry in an open month; a person can reopen on the book page."} if closed else None)}
+    import monthend
+    return monthend.checklist(book, month)

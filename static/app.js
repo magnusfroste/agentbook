@@ -41,7 +41,7 @@
       ye: {
         title: "Bokslut", done: "Året är klart.", confirm: "Kontrollerat", book: "Bokför", loss: "Underskott kvar från förra deklarationen (kr, 0 om inget)", use: "Räkna om",
         waits: "Väntar på stegen före.", closeNow: "Stäng", tax: "Så räknas skatten",
-        name: { year_ended: "Året är slut", no_drafts: "Inga utkast kvar", expenses_booked: "Utläggen är bokförda", invoices_issued: "Fakturorna är utfärdade", bank_rows_booked: "Kontoutdraget är bokfört",
+        name: { year_ended: "Året är slut", no_drafts: "Inga utkast kvar", expenses_booked: "Utläggen är bokförda", invoices_issued: "Fakturorna är utfärdade", bank_rows_booked: "Kontoutdraget är bokfört", plans_booked: "Periodiseringar och avskrivningar är bokförda",
           documents: "Underlag finns", balances_agree: "Saldona stämmer", accruals: "Allt som hör till året är med", vat_settled: "Momsen är avräknad",
           tax: "Skatt på årets resultat", result_to_equity: "Årets resultat till eget kapital", months_closed: "Månaderna är stängda",
           next_year_opened: "Nya året är öppnat", filings: "Deklarationer och årsredovisning" },
@@ -51,9 +51,11 @@
           expenses_booked: { todo: (s) => s.unreported + " utlägg finns inte i någon rapport och " + s.to_approve + " rapporter väntar på godkännande, under Utlägg." },
           invoices_issued: { todo: (s) => s.count + " fakturautkast är daterade i året. Utfärda eller ta bort dem under Fakturor." },
           bank_rows_booked: { todo: (s) => s.count + " rader på kontoutdraget är inte bokförda. De finns under Bank." },
+          plans_booked: { todo: (s) => s.count + " delar är inte bokförda. Bokför dem under Perioder." },
           documents: { ask: (s) => [s.count ? s.count + " verifikationer saknar underlag" : "", s.receipts_missing ? s.receipts_missing + " utlägg som inte är bokförda saknar kvitto" : ""].filter(Boolean).join(" och ") + ". Leta upp dem, eller markera som kontrollerat om de inte finns." },
           balances_agree: { ask: () => "Stämmer banken och skattekontot med utdragen på årets sista dag?" },
-          accruals: { ask: (s) => "Saknas något som hör till året: leverantörsfakturor, förutbetalda kostnader eller intäkter, lager, räntor?" + (s.depreciation_missing ? " Det finns anläggningstillgångar men inga avskrivningar är bokförda." : "") },
+          accruals: { ask: (s) => "Saknas något som hör till året: leverantörsfakturor, förutbetalda kostnader eller intäkter, lager, räntor?" + (s.depreciation_missing ? " Det finns anläggningstillgångar men inga avskrivningar är bokförda." : "")
+            + (s.maybe ? " Kan gälla även nästa år: " + s.maybe.map((x) => x.voucher + " " + x.what + ", " + money(x.amount_cents) + " kr").join(" · ") + "." : "") },
           vat_settled: { none: () => "Företaget är inte momsregistrerat.", todo: (s) => (s.incomplete ? "Momsrapporten är inte komplett för " + s.incomplete.join(", ") + ". Läs varningarna under Moms." : "Momsen flyttas till 2650 i hela kronor.") },
           tax: { none: () => "Ingen bolagsskatt räknas ut för den här bolagsformen.",
             ask: (s) => "Böckerna visar " + money(s.previous_loss_cents) + " kr i förlust från tidigare. Ange det underskott som finns kvar enligt senaste inkomstdeklarationen, så räknas skatten rätt.",
@@ -118,9 +120,9 @@
       unlockedTitle: "Driften har dessutom gett agenter rätt att:",
       unlockedHint: "Det styrs av AGENT_UNLOCK i AgentHotel, inte här.",
       locks: { agent_posting: "ändra om agentens bokningar bokförs direkt", invoice_sending: "ändra vem som skickar fakturamejl",
-        expense_approval: "ändra vem som godkänner utlägg", mileage_rates: "sätta milersättningen", reopen_month: "öppna en stängd månad",
+        expense_approval: "ändra vem som godkänner utlägg", plan_approval: "ändra vem som godkänner periodiseringar", mileage_rates: "sätta milersättningen", reopen_month: "öppna en stängd månad",
         agent_keys: "skapa och spärra nycklar för andra agenter" },
-      rulesExpPerson: "Agenten för in utlägg; du godkänner rapporterna.", rulesExpAgent: "Agenten godkänner och bokför utlägg själv.",
+      rulesExpPerson: "Agenten för in utlägg; du godkänner rapporterna.", rulesExpAgent: "Agenten godkänner och bokför utlägg själv.", rulesPlanPerson: "Agenten föreslår periodiseringar; du godkänner varje plan en gång.", rulesPlanAgent: "Agenten periodiserar själv.",
       rulesChange: "Du ändrar det under Inställningar.", rulesTools: "verktyg över MCP", testIt: "Testa",
       switchBook: "Byt bolag", otherBooks: "Bolag du har öppnat här",
       monthCheck: {
@@ -131,7 +133,38 @@
         expenses_booked: ["Utläggen är bokförda", "Utlägg från månaden väntar på att redovisas eller godkännas. Stänger du nu bokförs de i en senare månad."],
         invoices_issued: ["Fakturorna är utfärdade", "Det finns fakturautkast daterade i månaden. Utfärda eller ta bort dem, annars behöver de ett senare datum."],
         vat_period_ends: ["En momsperiod slutar med månaden", ""],
+        bank_agrees: ["Boken och banken stämmer", (x) => stmtText(x)], tax_account_agrees: ["Skattekontot stämmer", (x) => stmtText(x)],
+        receivables_known: ["Kundfordringarna är aktuella", (x) => itemText(x)], payables_known: ["Leverantörsskulderna är aktuella", (x) => itemText(x)],
+        usual_costs: ["Det som brukar komma varje månad är med", (x) => "Saknas den här månaden: " + x.missing.map((u) => u.what + " (" + u.account_code + ", ungefär " + money(u.usual_cents) + " kr)").join(" · ") + ". Kommer fakturan senare kan agenten boka den som upplupen."],
+        plans_booked: ["Periodiseringar och avskrivningar är bokförda", (x) => "Månadens delar är inte bokförda: " + [...new Set(x.parts.map((q) => q.name))].join(", ") + "."],
+        accruals: ["Inget som hör till andra månader", (x) => [
+          x.spread ? "Kan gälla flera månader: " + x.spread.map((i) => i.voucher + " " + i.what + ", " + money(i.amount_cents) + " kr").join(" · ") + "." : "",
+          x.belongs_here ? "Bokfört senare men kan höra hit: " + x.belongs_here.map((i) => i.voucher + " " + i.what + ", " + money(i.amount_cents) + " kr").join(" · ") + "." : "",
+          x.to_approve ? x.to_approve + " planer väntar på ditt godkännande." : ""].filter(Boolean).join(" ")],
+        depreciation: ["Avskrivningar", (x) => "Tillgångar utan avskrivningsplan: " + x.assets.map((a) => a.account_code + " " + a.account_name + ", " + money(a.value_cents) + " kr").join(" · ") + ". Bestäm hur länge de används, senast vid bokslutet."],
       },
+      ckNone: (a) => a.account_code + ": inget kontoutdrag till månadens slut" + (a.statement_until ? " (det senaste slutar " + a.statement_until + ")" : "") + ". Boken har " + money(a.book_cents) + " kr.",
+      ckOff: (a) => a.account_code + ": boken har " + money(a.book_cents) + " kr och utdraget " + money(a.statement_cents) + " kr" + (a.unbooked_rows ? ", " + a.unbooked_rows + " rader är inte bokförda" : "") + ".",
+      ckItems: "Titta på: ", ckOpening: "ingående balans", ckNothing: "betalning utan faktura", lookTitle: "Går att stänga. Det som är markerat med ! är inte klart: rätta det, fråga, eller stäng ändå.",
+      bookParts: "Bokför månadens delar", monthReport: "Månad", printIt: "Skriv ut", preliminary: "Preliminär: månaden är inte stängd.",
+      mr: { month: "Månaden", previous_month: "Månaden före", same_month_last_year: "Samma månad i fjol", year_to_date: "Året hittills", last_year_to_date: "I fjol till samma tid",
+        changes: "Störst skillnad mot det vanliga", changesHint: (n) => n === 1 ? "mot månaden före" : "mot snittet av " + n + " månader före", usual: "Brukar vara", now: "Nu", diff: "Skillnad", position: "Ställning", open: "Inte klart",
+        margin: "Rörelsemarginal", none: "Inget konto avviker mer än 500 kr.",
+        pos: { bank_and_cash: "Bank och kassa", tax_account: "Skattekonto", customers_owe: "Kunderna är skyldiga", suppliers_owed: "Skuld till leverantörer", vat_to_pay: "Moms att betala",
+          paid_ahead: "Förutbetalt", accrued_and_received_ahead: "Upplupet och förskott" },
+        rows: {} },
+      pl: { title: "Periodiseringar och avskrivningar", hint: "bokförs månad för månad", add: "Ny plan…", name: "Vad det är", total: "Belopp", months: "Månader", per: "Per månad", left: "Kvar", start: "Första månaden",
+        kind: { prepaid_cost: "Förutbetald kostnad", prepaid_income: "Förutbetald intäkt", accrued_cost: "Upplupen kostnad", accrued_income: "Upplupen intäkt", depreciation: "Avskrivning" },
+        status: { proposed: "att godkänna", active: "pågår", done: "klar", stopped: "avslutad" }, period: "Tid", accounts: "Konton", source: "Bygger på", note: "Så är det räknat",
+        moved: (p) => money(p.total_cents) + " kr flyttas först från " + p.result_account + " till " + p.balance_account + ", för hela beloppet är bokfört på en gång.",
+        catches: (p) => p.catches_up.months + " månader är redan stängda. Deras del, " + money(p.catches_up.amount_cents) + " kr, bokförs samlat i " + monthName(p.catches_up.booked_in) + "."
+          + (p.catches_up.earlier_years_cents ? " " + money(p.catches_up.earlier_years_cents) + " kr av det hör till ett tidigare år." : ""),
+        turned: (p) => "Vänds i " + monthName(p.turned_back_in) + ", när fakturan väntas.", gone: "Verifikationen planen bygger på är rättad. Avsluta planen och rätta det den har bokfört.",
+        approve: "Godkänn", approveAsk: "Godkänna planen? Delarna bokförs sedan månad för månad utan fler frågor.", decline: "Neka", declineAsk: "Varför? (agenten ser det i historiken)",
+        book: "Bokför det som är dags", stop: "Avsluta…", stopAsk: "Varför avslutas planen?", restAsk: (n) => money(n) + " kr är kvar. OK tar det som kostnad eller intäkt nu. Avbryt låter det ligga kvar på balanskontot, till exempel för en tillgång som är såld.",
+        entries: "Bokfört", part: { move: "Flyttad till balansräkningen", part: "Månadens del", reverse: "Vänd" }, nothing: "Inget bokfört än.", voucher: "Verifikation (t.ex. A12)", voucherHint: "Fakturan eller köpet. Belopp och konto hämtas därifrån.",
+        amount: "Belopp utan moms, kr (tomt = verifikationens)", acc: "Kostnads- eller intäktskonto (tomt = verifikationens)", make: "Skapa plan", approval: "Agentens planer", person: "Väntar på att du godkänner", agent: "Gäller direkt",
+        empty: "Inga planer ännu. En årsförsäkring, en faktura som gäller flera månader eller en dator som ska skrivas av: be agenten föreslå en plan, så godkänner du den en gång." },
       vatWarn: {
         NOT_BOOKED_YET: (w) => "Rapporten visar bara det som är bokfört. " + [
           w.expenses ? w.expenses + " utlägg väntar på att redovisas eller godkännas (" + money(w.input_vat_cents) + " kr moms att dra av" + (w.reverse_charge_vat_cents ? ", " + money(w.reverse_charge_vat_cents) + " kr omvänd moms" : "") + ")." : "",
@@ -146,7 +179,7 @@
       menu: "Meny", activity: "Aktivitet", showActivity: "Visa aktivitet", hideActivity: "Dölj aktivitet", logout: "Logga ut",
       you: "Du", owner: "Bokens ägare · personlig länk", today: "Idag", yesterday: "Igår", noActivity: "Ingen aktivitet ännu.",
       system: "AgentBook",
-      act: { bank_statement_added: "läste in kontoutdraget för", bank_statement_removed: "tog bort kontoutdraget för", bank_row_matched: "prickade av en bankrad", bank_row_unmatched: "släppte en bankrad", created: "skapade en verifikation", posted: "bokförde", draft_deleted: "tog bort ett utkast", documents_attached: "bifogade underlag",
+      act: { bank_statement_added: "läste in kontoutdraget för", bank_statement_removed: "tog bort kontoutdraget för", bank_row_matched: "prickade av en bankrad", bank_row_unmatched: "släppte en bankrad", plan_proposed: "föreslog en periodisering:", plan_approved: "godkände planen", plan_stopped: "avslutade planen", plan_deleted: "tog bort planen", created: "skapade en verifikation", posted: "bokförde", draft_deleted: "tog bort ett utkast", documents_attached: "bifogade underlag",
         document_removed: "tog bort underlag", invoice_drafted: "skapade ett fakturautkast", credit_note_drafted: "skapade ett kreditfakturautkast",
         invoice_draft_updated: "ändrade ett fakturautkast", invoice_draft_deleted: "tog bort ett fakturautkast", invoice_issued: "utfärdade faktura",
         credit_issued: "utfärdade kreditfaktura", invoice_payment: "registrerade betalning på faktura", invoice_sent: "skickade faktura",
@@ -200,7 +233,7 @@
       f: {
         FILING_OVERDUE: "Deklaration inte registrerad som inlämnad", FILING_DUE_SOON: "Deklaration snart",
         DRAFTS: "Utkast som inte är bokförda", MONTHS_OPEN: "Månader som borde vara stängda",
-        NO_DOCUMENT: "Verifikationer utan underlag", BANK_ROWS_UNBOOKED: "Rader på kontoutdraget som inte är bokförda", BANK_DIFFERS: "Boken och banken stämmer inte", BANK_STATEMENT_GAP: "Ett kontoutdrag saknas emellan", RECEIPT_MISSING: "Köp utan kvitto (bara kontoutdraget)", VAT_ACCOUNT_UNMAPPED: "Momskonto utanför deklarationen",
+        NO_DOCUMENT: "Verifikationer utan underlag", BANK_ROWS_UNBOOKED: "Rader på kontoutdraget som inte är bokförda", BANK_DIFFERS: "Boken och banken stämmer inte", BANK_STATEMENT_GAP: "Ett kontoutdrag saknas emellan", RECEIPT_MISSING: "Köp utan kvitto (bara kontoutdraget)", PLANS_TO_APPROVE: "Periodiseringar att godkänna", PLANS_DUE: "Periodiseringar att bokföra", PLAN_SOURCE_REVERSED: "En periodisering bygger på en rättad verifikation", VAT_ACCOUNT_UNMAPPED: "Momskonto utanför deklarationen",
         VOUCHER_GAPS: "Luckor i verifikationsnummer (importerad historik)", YEAR_NOT_CLOSED: "Året är inte bokslutat",
         BRIDGE_UNBALANCED: "Ingående balanser balanserar inte", IB_DIFFERS: "Ingående balans skiljer sig från SIE-filen", IB_MISSING: "Ingående balans saknas", NO_COMPANY: "Företagsnamn saknas", EMPTY_BOOK: "Boken är tom",
         INVOICES_OVERDUE: "Förfallna kundfakturor", INVOICES_TO_SEND: "Fakturamejl att skicka", INVOICES_NOT_SENT: "Utfärdade fakturor som inte skickats",
@@ -242,7 +275,7 @@
       onlyPosted: "Posted", withoutDocs: "Without document", account: "Account", debit: "Debit", credit: "Credit",
       ye: { title: "Year-end", done: "The year is done.", confirm: "Checked", book: "Book", loss: "Loss left in the last tax return (kr, 0 if none)", use: "Recompute",
         waits: "Waits for the steps before.", closeNow: "Close", tax: "How the tax is computed", text: {},
-        name: { year_ended: "The year has ended", no_drafts: "No drafts left", expenses_booked: "Expenses are booked", bank_rows_booked: "The bank statement is booked", invoices_issued: "Invoices are issued",
+        name: { year_ended: "The year has ended", no_drafts: "No drafts left", expenses_booked: "Expenses are booked", bank_rows_booked: "The bank statement is booked", plans_booked: "Accruals and depreciation are booked", invoices_issued: "Invoices are issued",
           documents: "Documents are there", balances_agree: "Balances agree", accruals: "Everything of the year is in", vat_settled: "VAT is settled",
           tax: "Tax on the result", result_to_equity: "Result to equity", months_closed: "Months are closed", next_year_opened: "The new year is opened", filings: "Tax return and annual report" } },
       openingPage: "Opening balances", obWhere: "Comes from", obAccounts: "Opening balance per account", obYears: "Every year", obNoMeet: null, obAgainst: "against", expWarn: [], obStated: "According to the file", obDiff: "Difference",
@@ -291,16 +324,37 @@
       unlockedTitle: "The operator also lets agents:",
       unlockedHint: "That is AGENT_UNLOCK in AgentHotel, not set here.",
       locks: { agent_posting: "change whether the agent's bookings post directly", invoice_sending: "change who sends invoice mail",
-        expense_approval: "change who approves expenses", mileage_rates: "set the mileage rates", reopen_month: "reopen a closed month",
+        expense_approval: "change who approves expenses", plan_approval: "change who approves accruals", mileage_rates: "set the mileage rates", reopen_month: "reopen a closed month",
         agent_keys: "make and revoke keys for other agents" },
-      rulesExpPerson: "The agent records expenses; you approve the reports.", rulesExpAgent: "The agent approves and books expenses itself.",
+      rulesExpPerson: "The agent records expenses; you approve the reports.", rulesExpAgent: "The agent approves and books expenses itself.", rulesPlanPerson: "The agent proposes accruals; you approve each plan once.", rulesPlanAgent: "The agent makes accruals itself.",
       rulesChange: "You change this under Settings.", rulesTools: "tools over MCP", testIt: "Test",
       switchBook: "Switch company", otherBooks: "Companies opened here",
       monthCheck: {}, vatWarn: {},
+      ckItems: "", lookTitle: "It can be closed. What is marked ! is not settled: fix it, ask, or close anyway.",
+      bookParts: "Book the month's parts", monthReport: "Month", printIt: "Print", preliminary: "Preliminary: the month is not closed.",
+      mr: { month: "The month", previous_month: "The month before", same_month_last_year: "Same month last year", year_to_date: "Year so far", last_year_to_date: "Last year to the same time",
+        changes: "Differs most from the usual", changesHint: (n) => n === 1 ? "against the month before" : "against the mean of " + n + " months before", usual: "Usually", now: "Now", diff: "Difference", position: "Position", open: "Not settled",
+        margin: "Operating margin", none: "No account differs by more than 500 kr.",
+        pos: { bank_and_cash: "Bank and cash", tax_account: "Tax account", customers_owe: "Customers owe", suppliers_owed: "Owed to suppliers", vat_to_pay: "VAT to pay",
+          paid_ahead: "Paid ahead", accrued_and_received_ahead: "Accrued and received ahead" },
+        rows: { net_sales: "Net sales", other_operating_income: "Other operating income", goods: "Goods and materials", external: "Other external costs", personnel: "Personnel", depreciation: "Depreciation",
+          other_operating_costs: "Other operating costs", operating_result: "Operating result", financial: "Financial items", result_after_financial: "Result after financial items", appropriations: "Appropriations", tax: "Tax", net_result: "Result" } },
+      pl: { title: "Accruals and depreciation", hint: "booked month by month", add: "New plan…", name: "What it is", total: "Amount", months: "Months", per: "A month", left: "Left", start: "First month",
+        kind: { prepaid_cost: "Prepaid cost", prepaid_income: "Income received ahead", accrued_cost: "Accrued cost", accrued_income: "Accrued income", depreciation: "Depreciation" },
+        status: { proposed: "to approve", active: "running", done: "done", stopped: "ended" }, period: "Time", accounts: "Accounts", source: "Rests on", note: "How it was arrived at",
+        moved: (p) => money(p.total_cents) + " kr is first moved from " + p.result_account + " to " + p.balance_account + ", since all of it was booked at once.",
+        catches: (p) => p.catches_up.months + " months are closed. Their part, " + money(p.catches_up.amount_cents) + " kr, is booked together in " + monthName(p.catches_up.booked_in) + "."
+          + (p.catches_up.earlier_years_cents ? " " + money(p.catches_up.earlier_years_cents) + " kr of it belongs to an earlier year." : ""),
+        turned: (p) => "Turned back in " + monthName(p.turned_back_in) + ", when the invoice is expected.", gone: "The verification the plan rests on is reversed. End the plan and correct what it booked.",
+        approve: "Approve", approveAsk: "Approve the plan? Its parts are then booked month by month with no more questions.", decline: "Decline", declineAsk: "Why? (the agent sees it in the history)",
+        book: "Book what is due", stop: "End…", stopAsk: "Why does the plan end?", restAsk: (n) => money(n) + " kr is left. OK takes it to the result now. Cancel leaves it on the balance account, for an asset that was sold for example.",
+        entries: "Booked", part: { move: "Moved to the balance sheet", part: "The month's part", reverse: "Turned back" }, nothing: "Nothing booked yet.", voucher: "Verification (e.g. A12)", voucherHint: "The invoice or the purchase. Amount and account come from it.",
+        amount: "Amount without VAT, kr (empty = the verification's)", acc: "Cost or income account (empty = the verification's)", make: "Make the plan", approval: "The agent's plans", person: "Wait for you to approve", agent: "Run at once",
+        empty: "No plans yet. A yearly insurance, an invoice for several months or a computer to write down: ask the agent to propose a plan, and you approve it once." },
       menu: "Menu", activity: "Activity", showActivity: "Show activity", hideActivity: "Hide activity", logout: "Sign out",
       you: "You", owner: "Owner of the books · personal link", today: "Today", yesterday: "Yesterday", noActivity: "No activity yet.",
       system: "AgentBook",
-      act: { bank_statement_added: "read in the statement of", bank_statement_removed: "removed the statement of", bank_row_matched: "ticked off a bank row", bank_row_unmatched: "released a bank row", created: "created a verification", posted: "posted", draft_deleted: "deleted a draft", documents_attached: "attached documents",
+      act: { bank_statement_added: "read in the statement of", bank_statement_removed: "removed the statement of", bank_row_matched: "ticked off a bank row", bank_row_unmatched: "released a bank row", plan_proposed: "proposed an accrual:", plan_approved: "approved the plan", plan_stopped: "ended the plan", plan_deleted: "removed the plan", created: "created a verification", posted: "posted", draft_deleted: "deleted a draft", documents_attached: "attached documents",
         document_removed: "removed a document", invoice_drafted: "drafted an invoice", credit_note_drafted: "drafted a credit note",
         invoice_draft_updated: "changed an invoice draft", invoice_draft_deleted: "deleted an invoice draft", invoice_issued: "issued invoice",
         credit_issued: "issued credit note", invoice_payment: "recorded a payment on invoice", invoice_sent: "sent invoice",
@@ -354,7 +408,7 @@
       f: {
         FILING_OVERDUE: "Return not recorded as filed", FILING_DUE_SOON: "Return due soon",
         DRAFTS: "Drafts not posted", MONTHS_OPEN: "Months that should be closed",
-        NO_DOCUMENT: "Verifications without a document", BANK_ROWS_UNBOOKED: "Rows on the bank statement not booked", BANK_DIFFERS: "The book and the bank differ", BANK_STATEMENT_GAP: "A bank statement is missing in between", RECEIPT_MISSING: "Purchases without a receipt (only the statement)", VAT_ACCOUNT_UNMAPPED: "VAT account outside the return",
+        NO_DOCUMENT: "Verifications without a document", BANK_ROWS_UNBOOKED: "Rows on the bank statement not booked", BANK_DIFFERS: "The book and the bank differ", BANK_STATEMENT_GAP: "A bank statement is missing in between", PLANS_TO_APPROVE: "Accruals to approve", PLANS_DUE: "Accruals to book", PLAN_SOURCE_REVERSED: "An accrual rests on a reversed verification", RECEIPT_MISSING: "Purchases without a receipt (only the statement)", VAT_ACCOUNT_UNMAPPED: "VAT account outside the return",
         VOUCHER_GAPS: "Gaps in voucher numbers (imported history)", YEAR_NOT_CLOSED: "The year is not closed",
         BRIDGE_UNBALANCED: "Opening balances do not balance", IB_DIFFERS: "Opening balance differs from the SIE file", IB_MISSING: "Opening balance missing", NO_COMPANY: "Company name missing", EMPTY_BOOK: "The book is empty",
         INVOICES_OVERDUE: "Overdue customer invoices", INVOICES_TO_SEND: "Invoice emails to send", INVOICES_NOT_SENT: "Issued invoices not sent",
@@ -394,6 +448,9 @@
     : ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   const monthName = (m) => MONTHS[parseInt(m.slice(5), 10) - 1] + " " + m.slice(0, 4);
   const who = (by) => (by === "person" ? L.byPerson : by);
+  const stmtText = (x) => x.accounts.filter((a) => !a.covered || a.difference_cents).map((a) => (a.covered ? L.ckOff : L.ckNone)(a)).join(" ");
+  const itemText = (x) => L.ckItems + x.items.slice(0, 5).map((i) => (i.voucher ? i.voucher + " " + i.what : L.ckOpening) + ", " + i.date + ", " + money(i.amount_cents) + " kr" + (i.amount_cents < 0 ? " (" + L.ckNothing + ")" : "")).join(" · ")
+    + (x.items.length > 5 ? " …" : "") + ".";
 
   async function api(name, args) {
     const r = await fetch("/api/" + name, {
@@ -522,6 +579,7 @@
     }, ico(t), h("span", { class: "label" }, tabName(t)), t === "entries" && S.drafts ? h("span", { class: "count" }, S.drafts) : null,
       t === "invoices" && S.toSend ? h("span", { class: "count" }, S.toSend) : null,
       t === "bank" && S.bankLeft ? h("span", { class: "count" }, S.bankLeft) : null,
+      t === "periods" && S.plansWait ? h("span", { class: "count" }, S.plansWait) : null,
       t === "expenses" && S.toApprove ? h("span", { class: "count" }, S.toApprove) : null)));
     if (bar) bar.textContent = tabName(S.tab);
   }
@@ -555,7 +613,7 @@
     const extra = [];
     if (d.voucher) extra.push(d.voucher);
     if (d.number) extra.push(String(d.number));
-    if (d.name && (key === "customer_created" || key === "template_created" || key === "account_added" || key.startsWith("agent_key") || key.startsWith("expense_person"))) extra.push(d.name);
+    if (d.name && (key === "customer_created" || key === "template_created" || key === "account_added" || key.startsWith("agent_key") || key.startsWith("expense_person") || key.startsWith("plan_"))) extra.push(d.name);
     if (d.person && key.startsWith("expense_")) extra.push(d.person);
     if (d.n > 1) extra.push("(" + d.n + " " + L.nExp + ")");
     if (d.code && key.startsWith("bank_statement")) extra.push(d.code + (d.date_from ? " " + d.date_from + " – " + d.date_to : ""));
@@ -617,10 +675,10 @@
   }
   setInterval(async () => {
     if (document.hidden || !shell) return;
-    const before = [S.drafts, S.toSend, S.toApprove, S.bankLeft];
+    const before = [S.drafts, S.toSend, S.toApprove, S.bankLeft, S.plansWait];
     try { await refreshCtx(); } catch (_) { return; }
     if (S.activity) loadActivity();
-    if (before[0] !== S.drafts || before[1] !== S.toSend || before[2] !== S.toApprove || before[3] !== S.bankLeft) drawNav();
+    if (before[0] !== S.drafts || before[1] !== S.toSend || before[2] !== S.toApprove || before[3] !== S.bankLeft || before[4] !== S.plansWait) drawNav();
   }, 20000);
   async function refreshCtx() {
     S.ctx = await api("agent_context");
@@ -628,6 +686,7 @@
     S.toSend = (S.ctx.invoicing && S.ctx.invoicing.waiting_to_send) || 0;
     S.toApprove = (S.ctx.expenses && S.ctx.expenses.to_approve) || 0;
     S.bankLeft = (S.ctx.bank && S.ctx.bank.unbooked_rows) || 0;
+    S.plansWait = (S.ctx.accrual_plans && S.ctx.accrual_plans.to_approve) || 0;
     if (nav) drawNav();
   }
   async function show() {
@@ -698,7 +757,7 @@
       h("h3", null, L.documents),
       e.documents.length ? h("ul", null, e.documents.map((d) => h("li", null,
         d.url ? h("a", { href: d.url, target: "_blank", rel: "noopener noreferrer" }, d.label) : d.label,
-        d.ref && d.ref.startsWith("bank:") ? [" · ", h("a", { class: "small", href: "#bank/" + d.ref.slice(5).split("#")[0], onclick: () => closeDrawer() }, L.bk.stmt)] : d.ref ? h("span", { class: "muted small" }, " · " + d.ref) : null,
+        d.ref && d.ref.startsWith("plan:") ? [" · ", h("a", { class: "small", href: "#periods", onclick: (ev) => { ev.preventDefault(); openPlan(parseInt(d.ref.slice(5), 10)); } }, L.show)] : d.ref && d.ref.startsWith("bank:") ? [" · ", h("a", { class: "small", href: "#bank/" + d.ref.slice(5).split("#")[0], onclick: () => closeDrawer() }, L.bk.stmt)] : d.ref ? h("span", { class: "muted small" }, " · " + d.ref) : null,
         h("span", { class: "muted small" }, " · " + who(d.added_by))))) : h("p", { class: "empty" }, L.noDocs),
       (e.documents_removed || []).length ? h("ul", { class: "muted small" }, e.documents_removed.map((d) => h("li", null, h("s", null, d.label), " — " + L.removed + ": " + (d.removed_reason || "")))) : null,
       actions,
@@ -751,7 +810,7 @@
     else if (f.result_cents !== undefined) detail = f.fiscal_year + ": " + money(f.result_cents);
     return [title, detail];
   }
-  const FINDING_TAB = { DRAFTS: "entries/draft", NO_DOCUMENT: "entries/nodocs", BANK_ROWS_UNBOOKED: "bank/all", BANK_DIFFERS: "bank/all", BANK_STATEMENT_GAP: "bank/all", MONTHS_OPEN: "periods", FILING_OVERDUE: "vat",
+  const FINDING_TAB = { DRAFTS: "entries/draft", NO_DOCUMENT: "entries/nodocs", BANK_ROWS_UNBOOKED: "bank/all", BANK_DIFFERS: "bank/all", BANK_STATEMENT_GAP: "bank/all", MONTHS_OPEN: "periods", PLANS_TO_APPROVE: "periods", PLANS_DUE: "periods", PLAN_SOURCE_REVERSED: "periods", FILING_OVERDUE: "vat",
     FILING_DUE_SOON: "vat", VAT_ACCOUNT_UNMAPPED: "vat", BRIDGE_UNBALANCED: "opening", IB_DIFFERS: "opening", IB_MISSING: "opening", NO_COMPANY: "settings",
     EMPTY_BOOK: "settings", YEAR_NOT_CLOSED: "reports/income", VOUCHER_GAPS: "entries",
     INVOICES_OVERDUE: "invoices/overdue", INVOICES_TO_SEND: "invoices/to_send", INVOICES_NOT_SENT: "invoices/to_send", REMINDERS_DUE: "invoices/overdue" };
@@ -1335,11 +1394,50 @@
           h("tr", { class: "total" }, h("td", { colspan: 2 }, L.sum), numTd(sum), bad ? h("td") : null, bad ? h("td") : null)))) : h("p", { class: "empty" }, L.none)));
   };
 
+  async function monthReport(seg) {
+    const [from, to] = fyRange(), ended = S.ctx.today.slice(0, 7), months = [];
+    for (let m = from.slice(0, 7); m <= to.slice(0, 7) && m <= ended;) {
+      months.push(m);
+      const n = new Date(+m.slice(0, 4), +m.slice(5), 1); m = n.getFullYear() + "-" + String(n.getMonth() + 1).padStart(2, "0");
+    }
+    const kept = S.reportMonth && months.includes(S.reportMonth) ? S.reportMonth
+      : S.ctx.last_closed_month && months.includes(S.ctx.last_closed_month) ? S.ctx.last_closed_month : months.length > 1 ? months[months.length - 2] : months[0];
+    const sel = h("select", { onchange: (e) => { S.reportMonth = e.target.value; load(); } }, months.map((m) => h("option", { value: m, selected: m === kept }, monthName(m))));
+    const body = h("div");
+    fill(main, h("div", { class: "toolbar" }, seg, h("span", { class: "grow" }), sel, h("button", { class: "btn", onclick: () => window.print() }, L.printIt)), body);
+    async function load() {
+      const r = await api("accounting_reports", { type: "month_report", month: sel.value });
+      const cols = ["month", "previous_month", "same_month_last_year", "year_to_date", "last_year_to_date"].filter((k) => r.columns[k]);
+      const krTd = (c, cls) => h("td", { class: "num" + (c < 0 ? " neg" : "") + (cls || "") }, short(c));
+      const minor = (c) => (c === "previous_month" || c === "last_year_to_date" || c === "same_month_last_year" ? " hide-sm" : "");
+      fill(body,
+        h("h2", { class: "print-only" }, (r.company || "") + " · " + monthName(r.month)),
+        r.preliminary ? h("div", { class: "note warn gap-below" }, L.preliminary) : null,
+        card(monthName(r.month), r.entries + " " + L.entries.toLowerCase(), h("div", { class: "table-wrap" }, h("table", { class: "month-report" },
+          h("thead", null, h("tr", null, h("th"), cols.map((c) => h("th", { class: "num" + minor(c) }, L.mr[c])))),
+          h("tbody", null, r.rows.map((x) => h("tr", { class: x.total ? "total" : "" }, h("td", null, L.mr.rows[x.key] || x.label), cols.map((c) => krTd(x.amounts_cents[c], minor(c))))),
+            Object.values(r.operating_margin_percent).some((v) => v !== null) ? h("tr", { class: "muted" }, h("td", null, L.mr.margin), cols.map((c) => h("td", { class: "num" + minor(c) },
+              r.operating_margin_percent[c] === null ? "" : String(r.operating_margin_percent[c]).replace(".", LANG === "sv" ? "," : ".").replace("-", "−") + " %"))) : null)))),
+        h("div", { class: "section-gap" }, card(L.mr.changes, r.changes.length ? L.mr.changesHint(r.changes[0].compared_with_months) : null, r.changes.length ? h("div", { class: "table-wrap" }, h("table", null,
+            h("thead", null, h("tr", null, h("th", null, L.account), h("th", { class: "num hide-sm" }, L.mr.usual), h("th", { class: "num" }, L.mr.now), h("th", { class: "num" }, L.mr.diff))),
+            h("tbody", null, r.changes.map((x) => h("tr", { class: "click", onclick: () => { location.hash = "ledger/" + x.account_code; } },
+              h("td", { class: "words" }, x.account_code + " " + x.account_name, x.because.length ? h("div", { class: "small muted" }, x.because.map((b) => b.voucher + " " + b.what).join(" · ")) : null),
+              krTd(x.usual_cents, " hide-sm"), krTd(x.amount_cents), krTd(x.difference_cents)))))) : h("p", { class: "empty" }, L.mr.none))),
+          h("div", { class: "grid two section-gap" },
+            card(L.mr.position, r.position_cents.as_of, h("table", null, h("tbody", null, Object.keys(L.mr.pos).filter((k) => r.position_cents[k]).map((k) =>
+              h("tr", null, h("td", null, L.mr.pos[k]), krTd(r.position_cents[k])))))),
+            r.open_questions.length ? card(L.mr.open, null, h("ul", { class: "rules" }, r.open_questions.map((q) =>
+              h("li", null, L.monthCheck[q.check] ? said(q) : q.detail)))) : null));
+    }
+    await load();
+  }
+
   VIEWS.reports = async () => {
     const kind = S.sub.reports || "income";
     const [from, to] = fyRange();
-    const seg = h("div", { class: "seg" }, [["income", L.income], ["balance", L.balanceSheet], ["trial", L.trial]].map(([k, label]) =>
+    const seg = h("div", { class: "seg" }, [["month", L.monthReport], ["income", L.income], ["balance", L.balanceSheet], ["trial", L.trial]].map(([k, label]) =>
       h("button", { "aria-pressed": kind === k ? "true" : "false", onclick: () => { location.hash = "reports/" + k; } }, label)));
+    if (kind === "month") return monthReport(seg);
     const fromIn = h("input", { type: "date", value: from, min: from, max: to });
     const toIn = h("input", { type: "date", value: S.ctx.today < to && S.ctx.today > from ? S.ctx.today : to, min: from, max: to });
     const body = h("div");
@@ -1472,17 +1570,96 @@
     fill(el, card(L.ye.title, c.label, c.done ? h("div", { class: "note good" }, L.ye.done) : null, c.steps.map(row)));
   }
 
+  const said = (x) => { const t = L.monthCheck[x.check][1]; return typeof t === "function" ? t(x) : t; };
+
+  // --- plans: what is spread over months, approved once and booked month by month ------------------------------
+  const planChip = (p) => chip(L.pl.status[p.status], { proposed: "draft", active: "good", stopped: "closed" }[p.status]);
+  const planTime = (p) => monthName(p.start_month) + (p.end_month > p.start_month ? " – " + monthName(p.end_month) : "");
+  const afterPlan = async (id) => { await refreshCtx(); await show(); if (id) openPlan(id); };
+  async function openPlan(id) {
+    const p = await api("manage_accrual_plan", { action: "get", plan_id: id });
+    const run = (args, ok) => act(() => api("manage_accrual_plan", { plan_id: id, ...args }), ok);
+    const buttons = h("div", { class: "row section-gap" });
+    if (p.status === "proposed") {
+      buttons.append(
+        h("button", { class: "btn primary", onclick: async () => { if (confirm(L.pl.approveAsk) && await run({ action: "approve" }, L.saved)) afterPlan(id); } }, L.pl.approve),
+        h("button", { class: "btn danger", onclick: async () => {
+          const reason = prompt(L.pl.declineAsk);
+          if (reason !== null && await run({ action: "delete", reason }, L.removed)) { closeDrawer(); afterPlan(); }
+        } }, L.pl.decline));
+    } else {
+      if (p.due.length) buttons.append(h("button", { class: "btn primary", onclick: async () => { if (await run({ action: "book" }, L.posted)) afterPlan(id); } }, L.pl.book));
+      if (p.status === "active") buttons.append(h("button", { class: "btn", onclick: async () => {
+        const reason = prompt(L.pl.stopAsk);
+        if (!reason) return;
+        const rest = p.left_cents && confirm(L.pl.restAsk(p.left_cents)) ? "now" : "leave";
+        if (await run({ action: "stop", reason, rest }, L.saved)) afterPlan(id);
+      } }, L.pl.stop));
+    }
+    drawer(h("h2", null, p.name), h("div", { class: "row" }, planChip(p), h("span", { class: "muted" }, L.pl.kind[p.kind])),
+      p.source_reversed ? h("div", { class: "note bad section-gap" }, L.pl.gone) : null,
+      h("dl", { class: "facts" },
+        h("dt", null, L.pl.total), h("dd", null, money(p.total_cents) + " kr"),
+        h("dt", null, L.pl.period), h("dd", null, planTime(p) + " · " + p.months + " " + L.pl.months.toLowerCase()),
+        h("dt", null, L.pl.per), h("dd", null, money(p.month_cents) + " kr"),
+        h("dt", null, L.pl.left), h("dd", null, money(p.left_cents) + " kr"),
+        h("dt", null, L.pl.accounts), h("dd", null, p.result_account + " " + p.result_account_name + " · " + p.balance_account + " " + p.balance_account_name),
+        p.source ? [h("dt", null, L.pl.source), h("dd", null, h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); openEntry(p.source.entry_id); } }, p.source.voucher), " " + p.source.description)] : null,
+        p.document ? [h("dt", null, L.documents), h("dd", null, p.document.url ? h("a", { href: p.document.url, target: "_blank", rel: "noopener noreferrer" }, p.document.label) : p.document.label + (p.document.ref ? " · " + p.document.ref : ""))] : null,
+        p.note ? [h("dt", null, L.pl.note), h("dd", null, p.note)] : null,
+        h("dt", null, L.createdBy), h("dd", null, who(p.created_by) + (p.approved_by ? " · " + L.approvedBy.toLowerCase() + " " + who(p.approved_by).toLowerCase() : "")),
+        p.stop_reason ? [h("dt", null, L.pl.status.stopped), h("dd", null, p.stop_reason)] : null),
+      p.status === "proposed" && p.moved_first ? h("div", { class: "note section-gap" }, L.pl.moved(p)) : null,
+      p.catches_up ? h("div", { class: "note warn section-gap" }, L.pl.catches(p)) : null,
+      p.turned_back_in && p.status !== "done" ? h("div", { class: "note section-gap" }, L.pl.turned(p)) : null,
+      buttons, h("h3", null, L.pl.entries),
+      p.entries.length ? h("div", { class: "table-wrap" }, h("table", null, h("tbody", null, p.entries.map((e) => h("tr", { class: "click", onclick: () => openEntry(e.entry_id) },
+        h("td", { class: "code" }, e.voucher || chip(L.draft, "draft")), h("td", { class: "code" }, e.date),
+        h("td", null, L.pl.part[e.part], e.part === "part" ? h("div", { class: "small muted" }, monthName(e.months[0]) + (e.months[1] > e.months[0] ? " – " + monthName(e.months[1]) : "")) : null), numTd(e.amount_cents)))))) : h("p", { class: "empty" }, L.pl.nothing));
+  }
+  function newPlan() {
+    const kind = h("select", { name: "kind" }, Object.entries(L.pl.kind).map(([k, t]) => h("option", { value: k }, t)));
+    const row = (label, name, attrs) => h("label", null, h("span", null, label), h("input", { type: "text", name, ...attrs }));
+    const f = h("form", { class: "settings", onsubmit: async (e) => {
+      e.preventDefault();
+      const d = Object.fromEntries([...new FormData(f).entries()].filter(([, v]) => String(v).trim()));
+      const total = d.total ? parseKr(d.total) : null; delete d.total;
+      const p = await act(() => api("manage_accrual_plan", { action: "create", fiscal_year: S.fy, ...d, months: +d.months, ...(total ? { total_cents: total } : {}) }), L.saved);
+      if (p) afterPlan(p.id);
+    } }, h("label", null, h("span", null, L.kind), kind), row(L.pl.voucher, "source_voucher", {}), h("p", { class: "small muted" }, L.pl.voucherHint), row(L.pl.name, "name", { maxlength: 200 }),
+      row(L.pl.months, "months", { inputmode: "numeric", pattern: "\\d{1,3}", required: true }), row(L.pl.start + " (ÅÅÅÅ-MM)", "start_month", { pattern: "\\d{4}-\\d{2}", placeholder: S.ctx.today.slice(0, 7) }),
+      row(L.pl.amount, "total", { inputmode: "decimal" }), row(L.pl.acc, "result_account", { placeholder: "6310" }), row(L.pl.note, "note", {}),
+      h("button", { class: "btn primary", type: "submit" }, L.pl.make));
+    drawer(h("h2", null, L.pl.add.replace("…", "")), f);
+  }
+  async function planCard() {
+    const r = await api("manage_accrual_plan", { action: "list" });
+    return card(L.pl.title, L.pl.hint, r.plans.length ? h("div", { class: "table-wrap" }, h("table", null,
+      h("thead", null, h("tr", null, h("th", null, L.pl.name), h("th", { class: "hide-sm" }, L.pl.period), h("th", { class: "num hide-sm" }, L.pl.per), h("th", { class: "num" }, L.pl.left), h("th", null, L.status))),
+      h("tbody", null, r.plans.map((p) => h("tr", { class: "click", onclick: () => openPlan(p.id) },
+        h("td", { class: "wrap" }, p.name, h("div", { class: "small muted" }, L.pl.kind[p.kind] + " · " + money(p.total_cents) + " kr")), h("td", { class: "hide-sm" }, planTime(p)),
+        h("td", { class: "num hide-sm" }, money(p.month_cents)), h("td", { class: "num" }, money(p.left_cents)), h("td", { class: "nowrap" }, planChip(p))))))) : h("p", { class: "empty" }, L.pl.empty),
+      h("div", { class: "row section-gap" }, h("button", { class: "btn", onclick: newPlan }, L.pl.add),
+        r.summary.parts_to_book ? h("button", { class: "btn primary", onclick: async () => { if (await act(() => api("manage_accrual_plan", { action: "book" }), L.posted)) afterPlan(); } }, L.pl.book) : null));
+  }
+
   VIEWS.periods = async () => {
     const r = await api("list_accounting_periods", { fiscal_year: S.fy });
+    const plansCard = await planCard();
     const lastClosed = [...r.months].reverse().find((m) => m.status === "closed");
     const reload = () => { refreshCtx(); show(); };
     async function closeFlow(m) {
       const c = await api("month_close_checklist", { month: m.month });
       drawer(h("h2", null, L.checklist), h("p", { class: "muted" }, monthName(m.month)),
         c.checks.map((x) => h("div", { class: "check " + (x.ok ? "ok" : x.blocking ? "no" : "info") },
-          h("span", { class: "mark2" }, x.ok ? "✓" : x.blocking ? "✕" : "!"), L.monthCheck[x.check] ? h("div", null, h("div", null, L.monthCheck[x.check][0]), x.ok ? null : h("div", { class: "small muted" }, L.monthCheck[x.check][1]))
-            : h("div", null, h("div", null, x.check.replace(/_/g, " ")), h("div", { class: "small muted" }, x.detail)))),
-        h("div", { class: "note section-gap " + (c.ready ? "good" : "warn") }, c.ready ? L.ready : L.notReady + " " + c.blocking.map((k) => L.monthCheck[k] ? L.monthCheck[k][1] : k).join(" ")),
+          h("span", { class: "mark2" }, x.ok ? "✓" : x.blocking ? "✕" : "!"), h("div", { class: "grow" },
+            L.monthCheck[x.check] ? [h("div", null, L.monthCheck[x.check][0]), x.ok ? null : h("div", { class: "small muted" }, said(x))]
+              : [h("div", null, x.check.replace(/_/g, " ")), h("div", { class: "small muted" }, x.detail)],
+            x.check === "plans_booked" && !x.ok ? h("button", { class: "btn small", onclick: async () => {
+              if (await act(() => api("manage_accrual_plan", x.fix.args), L.posted)) { await refreshCtx(); closeFlow(m); }
+            } }, L.bookParts) : null))),
+        h("div", { class: "note section-gap " + (c.ready && !c.look_at.length ? "good" : "warn") }, c.ready ? (c.look_at.length ? L.lookTitle : L.ready)
+          : L.notReady + " " + c.checks.filter((x) => x.blocking && !x.ok).map((x) => L.monthCheck[x.check] ? said(x) : x.detail).join(" ")),
         h("div", { class: "row section-gap" }, h("button", { class: "btn primary", disabled: !c.ready, onclick: async () => {
           if (await act(() => api("close_accounting_period", { month: m.month }), L.closed)) { closeDrawer(); reload(); }
         } }, L.closeMonth)));
@@ -1499,7 +1676,7 @@
           lastClosed && m.month === lastClosed.month ? h("button", { class: "btn small", onclick: async () => {
             const reason = prompt(L.reopenPrompt);
             if (reason && await act(() => api("reopen_accounting_period", { month: m.month, reason }), L.open)) reload();
-          } }, L.reopen) : null)))))), ye);
+          } }, L.reopen) : null)))))), h("div", { class: "section-gap" }, plansCard), ye);
     if (r.date_from <= S.ctx.today) await yearEnd(ye, reload);
   };
 
@@ -1597,6 +1774,7 @@
             h("li", null, r.policy.agent_posting === "draft" ? L.rulesDraft : L.rulesDirect),
             h("li", null, r.policy.invoice_sending === "agent" ? L.rulesAgent : L.rulesPerson),
             h("li", null, r.policy.expense_approval === "agent" ? L.rulesExpAgent : L.rulesExpPerson),
+            h("li", null, r.policy.plan_approval === "agent" ? L.rulesPlanAgent : L.rulesPlanPerson),
             h("li", null, r.tools + " " + L.rulesTools)),
             r.unlocked && r.unlocked.length ? h("div", { class: "note warn section-gap" }, h("strong", null, L.unlockedTitle),
               h("ul", { class: "rules" }, r.unlocked.map((k) => h("li", null, L.locks[k] || k))), h("div", { class: "small" }, L.unlockedHint)) : null,
@@ -1624,6 +1802,7 @@
     field("fiscal_start_month", L.startMonth, sel("fiscal_start_month", MONTHS.map((m, i) => [String(i + 1), m]))),
     field("time_zone", L.tz, inp("time_zone")),
     field("agent_posting", L.agentPosting, sel("agent_posting", [["direct", L.direct], ["draft", L.asDraft]])),
+    field("plan_approval", L.pl.approval, sel("plan_approval", [["person", L.pl.person], ["agent", L.pl.agent]])),
     h("button", { class: "btn primary", type: "submit" }, L.save));
 
     const file = h("input", { type: "file", accept: ".se,.si,.sie,.txt" });

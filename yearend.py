@@ -149,6 +149,14 @@ def checklist(book, fiscal_year=None, loss_cents=None, adjustments_cents=None, c
         step("bank_rows_booked", "todo" if n_bank else "done", f"{n_bank} row(s) of the bank statement are not booked ({kr(bank_sum)})." if n_bank else
              "Every row of the bank statement is booked.",
              fix={"tool": "manage_bank_statement", "args": {"action": "get", "statement_id": sid, "show": "unbooked"}}, count=n_bank)
+    import monthend
+    import plans
+    upto = min(to[:7], plans.last_ended(book))
+    parts = plans.due_in(book, upto)
+    if parts or book.q1("SELECT 1 FROM plans WHERE status<>'proposed' LIMIT 1"):
+        n_parts = sum(len(x) for _, x in parts)
+        step("plans_booked", "todo" if parts else "done", f"{n_parts} part(s) of accruals and depreciation up to {upto} are not booked." if parts else
+             f"Every accrual and depreciation up to {upto} is booked.", fix={"tool": "manage_accrual_plan", "args": {"action": "book", "month": upto}}, count=n_parts)
     bare = book.q1(f"SELECT COUNT(*) FROM entries e WHERE {reports.ledger.NEEDS_DOCUMENT} AND e.origin<>'sie' AND e.entry_date BETWEEN ? AND ?",
                    (frm, to))[0]
     import expenses
@@ -173,11 +181,15 @@ def checklist(book, fiscal_year=None, loss_cents=None, adjustments_cents=None, c
          "Only the person can see the statements." + (f" In the book already, {'; '.join(known)}: ask about the others." if known else
                                                       " A statement to the last day, taken in with manage_bank_statement, answers it for that account."),
          accounts=accounts)
+    # what looks like it reaches into the next year; a cost of January's year is over by December
+    beyond = monthend.reach_beyond(book, frm, to)
     assets = sum(n for c, n in bal.items() if c[:2] in FIXED)
     written = any(a["debit_cents"] != a["credit_cents"] for c, a in tb.items() if c[:2] == "78")
     ask("accruals", "Is anything missing that belongs to the year: supplier invoices not yet booked, costs or income paid in "
          "advance, stock, interest" + (", this year's depreciation (there are fixed assets and no depreciation is booked)"
-                                       if assets and not written else "") + "?", depreciation_missing=bool(assets and not written))
+                                       if assets and not written else "") + "?"
+        + (" These look like they cover more than their own month; does any reach past the year's end? " + ", ".join(f"{x['voucher']} {x['what']} {kr(x['amount_cents'])}" for x in beyond[:8])
+           + "." if beyond else "") + " What does is spread with manage_accrual_plan.", depreciation_missing=bool(assets and not written), maybe=beyond[:20])
 
     # --- VAT
     periods = vat_periods(book, frm, to)

@@ -275,3 +275,18 @@ td.wrap { overflow-wrap: anywhere; }
 .ye-lines { margin: .4rem 0; max-width: 34rem; }
 input.short { width: 8rem; font: inherit; padding: .3rem .5rem; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: inherit; }
 .check form.row { flex-wrap: wrap; }
+
+/* the month's report, also on paper */
+.month-report td { white-space: nowrap; }
+.month-report th { white-space: normal; vertical-align: bottom; }
+.month-report td:first-child { white-space: normal; }
+td.words { white-space: normal; overflow-wrap: break-word; }
+.print-only { display: none; }
+@media print {
+  .side, header.bar, .activity, .toolbar, .toast, .scrim, .drawer { display: none !important; }
+  .print-only { display: block; }
+  .shell, main.view { display: block; margin: 0; padding: 0; max-width: none; }
+  .hide-sm { display: table-cell; }
+  .table-wrap { overflow: visible; }
+  .card { border: 0; padding: .4rem 0; break-inside: avoid; }
+}

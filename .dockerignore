@@ -13,6 +13,8 @@
 !yearend.py
 !words.py
 !bank.py
+!plans.py
+!monthend.py
 !entrypoint.sh
 !static
 !data
