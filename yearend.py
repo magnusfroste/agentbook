@@ -143,6 +143,12 @@ def checklist(book, fiscal_year=None, loss_cents=None, adjustments_cents=None, c
     unissued = book.q1("SELECT COUNT(*) FROM invoices WHERE status='draft' AND invoice_date BETWEEN ? AND ?", (frm, to))[0]
     step("invoices_issued", "todo" if unissued else "done", f"{unissued} invoice draft(s) are dated in the year: issue or delete them."
          if unissued else "No invoice drafts from the year.", fix={"tool": "manage_invoice", "args": {"action": "list", "status": "draft"}}, count=unissued)
+    import bank
+    n_bank, bank_sum, sid = bank.left_unbooked(book, frm, to)
+    if n_bank or book.q1("SELECT 1 FROM bank_rows WHERE row_date BETWEEN ? AND ? LIMIT 1", (frm, to)):
+        step("bank_rows_booked", "todo" if n_bank else "done", f"{n_bank} row(s) of the bank statement are not booked ({kr(bank_sum)})." if n_bank else
+             "Every row of the bank statement is booked.",
+             fix={"tool": "manage_bank_statement", "args": {"action": "get", "statement_id": sid, "show": "unbooked"}}, count=n_bank)
     bare = book.q1(f"SELECT COUNT(*) FROM entries e WHERE {reports.ledger.NEEDS_DOCUMENT} AND e.origin<>'sie' AND e.entry_date BETWEEN ? AND ?",
                    (frm, to))[0]
     import expenses
@@ -161,8 +167,12 @@ def checklist(book, fiscal_year=None, loss_cents=None, adjustments_cents=None, c
     bal = {c: a["closing_cents"] for c, a in tb.items()}
     accounts = [{"account_code": c, "account_name": tb[c]["account_name"], "amount_cents": n} for c, n in sorted(bal.items())
                 if n and c[:2] in ("16", "19", "28")]
+    last = [s for s in bank.listing(book) if s["date_from"] <= to <= s["date_to"] or s["date_to"] == to]
+    known = [f"{s['account_code']}: " + ("agrees with the statement" if s["agrees"] else f"{kr(s['difference_cents'])} off the statement") for s in last]
     ask("balances_agree", "Do the balances agree with the bank's statement and the tax account (skattekontot) on the last day? "
-         "Only the person can see the statements.", accounts=accounts)
+         "Only the person can see the statements." + (f" In the book already, {'; '.join(known)}: ask about the others." if known else
+                                                      " A statement to the last day, taken in with manage_bank_statement, answers it for that account."),
+         accounts=accounts)
     assets = sum(n for c, n in bal.items() if c[:2] in FIXED)
     written = any(a["debit_cents"] != a["credit_cents"] for c, a in tb.items() if c[:2] == "78")
     ask("accruals", "Is anything missing that belongs to the year: supplier invoices not yet booked, costs or income paid in "
@@ -198,10 +208,18 @@ def checklist(book, fiscal_year=None, loss_cents=None, adjustments_cents=None, c
              "legal_form is not set: set it with manage_book_settings to know whether the company pays tax.")
     else:
         est = tax_estimate(book, fy, inc, loss or 0, adj)
-        prev = reports.income_statement(book, fiscal_year=fy - 1)["net_result_cents"] if any(
-            x["fiscal_year"] == fy - 1 and x["entries"] for x in book.fiscal_years()) else 0
-        hint = (f" {fy - 1} made a loss of {kr(-prev)} in these books: ask what loss is left in the last tax return (INK2) and pass it "
-                "as tax_loss_carryforward_cents; it lowers the tax.") if prev < 0 and loss is None else ""
+        kept = any(x["fiscal_year"] == fy - 1 and x["entries"] for x in book.fiscal_years())
+        prev, told = 0, ""
+        if kept:
+            prev = reports.income_statement(book, fiscal_year=fy - 1)["net_result_cents"]
+            told = f"{fy - 1} made a loss of {kr(-prev)} in these books"
+        else:  # last year was kept elsewhere: a debit on equity in the opening balances is a loss brought along
+            lost = {c: n for c, n in book.opening(fy)[0].items() if c in ("2091", "2098", "2099") and n > 0}
+            if lost:
+                prev = -sum(lost.values())
+                told = f"The year opened with a loss in equity ({', '.join(f'{c} {kr(n)}' for c, n in sorted(lost.items()))})"
+        hint = (f" {told}: ask what loss is left in the last tax return (INK2) and pass it as tax_loss_carryforward_cents; it lowers the tax."
+                if prev < 0 and loss is None else "")
         booked = -inc["tax_cents"]
         if booked:
             step("tax", "done", f"Tax of {kr(booked)} is booked. The estimate from the books is {kr(est['tax_cents'])}." + hint,

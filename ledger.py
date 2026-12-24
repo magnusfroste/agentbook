@@ -451,6 +451,8 @@ class Book:
         self.db.execute("PRAGMA journal_mode = WAL")
         self.db.execute("PRAGMA synchronous = FULL")
         self.db.executescript(SCHEMA)
+        import bank
+        self.db.executescript(bank.SCHEMA)
         if not self.q1("SELECT 1 FROM accounts LIMIT 1"):
             self.seed()
         self.migrate()
@@ -973,9 +975,11 @@ class Book:
 
     def _create_entry(self, by, description, entry_date=None, lines=None, template_id=None, amount_cents=None,
                      reference=None, series=None, documents=None, post=True, origin="agent", reverses_id=None,
-                     guard=False, idempotency_key=None, allow_duplicate=False, allow_future=False, allow_earlier_year=False):
+                     guard=False, idempotency_key=None, allow_duplicate=False, allow_future=False, allow_earlier_year=False,
+                     bank_row=None, from_template=None):
         """guard: the checks an agent's booking gets (date, duplicate); idempotency_key: a retry of the same call
-        returns the verification it made the first time instead of booking it again."""
+        returns the verification it made the first time instead of booking it again; bank_row: the row of a bank
+        statement it is booked from (bank.py), its document, with from_template when a template gave the lines."""
         key = str(idempotency_key).strip()[:200] if idempotency_key not in (None, "") else None
         if key:
             r = self.q1("SELECT id FROM entries WHERE idempotency_key=?", (key,))
@@ -989,7 +993,7 @@ class Book:
         series = str(series or "A").strip().upper()
         if not re.fullmatch(r"[A-Z]{1,4}", series):
             raise Refused("BAD_SERIES", "series is 1-4 letters, like A.")
-        template = None
+        template = from_template
         if template_id not in (None, ""):
             if lines:
                 raise Refused("BAD_ENTRY", "Give either template_id with amount_cents, or lines, not both.")
@@ -997,10 +1001,28 @@ class Book:
         clean = self.clean_lines(lines, strict=guard and template is None)
         self.check_open(d)
         docs = self._clean_docs(documents)
+        self.check_bank_docs(docs)
         if guard:
             self.check_date(d, allow_future, allow_earlier_year)
-            if not allow_duplicate:
+            if not allow_duplicate and bank_row is not None:
+                import bank
+                twin, why = self.same_document(docs)
+                if twin:
+                    raise Refused("DUPLICATE", f"{voucher(twin) or 'draft ' + str(twin['id'])} {twin['entry_date']} \"{twin['description']}\" has {why}: "
+                                  "if it is this payment, tie the row to it (manage_bank_statement action=match); if one receipt was really paid in "
+                                  "parts, pass allow_duplicate=true.")
+                twin = bank.twin(self, bank_row)
+                if twin:
+                    raise Refused("DUPLICATE", f"{voucher(twin) or 'draft ' + str(twin['id'])} {twin['entry_date']} \"{twin['description']}\" has the same "
+                                  "amount on the account and no row: if it is this payment, tie them (action=match, row and voucher); if they are two, "
+                                  "pass allow_duplicate=true in the booking.")
+            elif not allow_duplicate:
                 twin, why = self.find_duplicate(d, sum(x["debit_cents"] for x in clean), reference, description, docs)
+                if twin and why.startswith("the same document"):
+                    raise Refused("DUPLICATE", f"This looks booked already: {voucher(twin) or 'draft ' + str(twin['id'])} "
+                                  f"{twin['entry_date']} \"{twin['description']}\" has {why}. Is the document a bank statement, with many "
+                                  "payments on it? Add it with manage_bank_statement and book its rows: each gets its row as the document. "
+                                  "If one receipt is really booked in two parts, pass allow_duplicate=true.")
                 if twin:
                     raise Refused("DUPLICATE", f"This looks booked already: {voucher(twin) or 'draft ' + str(twin['id'])} "
                                   f"{twin['entry_date']} \"{twin['description']}\" has {why}. If it really happened twice "
@@ -1009,13 +1031,13 @@ class Book:
         fy = self.fy_of(d)
         with self.tx() as db:
             eid = self._insert_entry(db, by, description, d, fy, clean, series, reference, docs, post, origin,
-                                     template, reverses_id)
+                                     template, reverses_id, bank_row)
             if key:
                 db.execute("UPDATE entries SET idempotency_key=? WHERE id=?", (key, eid))
         return self.entry_out(eid)
 
     def _insert_entry(self, db, by, description, d, fy, clean, series, reference, docs, post, origin,
-                      template=None, reverses_id=None):
+                      template=None, reverses_id=None, bank_row=None):
         """Write a checked verification inside the caller's transaction; its id."""
         cur = db.execute("INSERT INTO entries(series, fiscal_year, entry_date, description, reference, status, origin, "
                          "template_id, reverses_id, created_by, created_at) VALUES (?,?,?,?,?, 'draft', ?,?,?,?,?)",
@@ -1036,6 +1058,9 @@ class Book:
             db.execute("UPDATE templates SET usage_count=usage_count+1 WHERE id=?", (template["id"],))
         self.note(db, by, "created", eid, total_cents=sum(x["debit_cents"] for x in clean),
                   **({"template": template["name"]} if template else {}), **({"activated": activated} if activated else {}))
+        if bank_row is not None:
+            import bank
+            bank.tie(self, db, by, [bank_row], [eid], "booked")
         if post:
             self._post(db, eid, by)
         return eid
@@ -1049,6 +1074,11 @@ class Book:
         if e["reverses_id"]:
             db.execute("UPDATE entries SET reversed_by_id=? WHERE id=?", (eid, e["reverses_id"]))
         self.note(db, by, "posted", eid, voucher=f"{e['series']}{n}")
+        import bank
+        if e["reverses_id"]:  # the rows of a bank statement it stood for are to be booked again
+            bank.release(self, db, e["reverses_id"], by, "verifikationen är rättad")
+        else:
+            bank.posted(self, db, eid, by)
         return n
 
     def post_entry(self, entry_id, by):
@@ -1065,7 +1095,9 @@ class Book:
         if e["status"] == "posted":
             raise Refused("POSTED_IS_FINAL", f"{voucher(e)} is posted and stays in the books. Correct it with action=void "
                           "(a mirror entry), then book it right.")
+        import bank
         with self.tx() as db:
+            bank.release(self, db, entry_id, by, "utkastet togs bort")
             db.execute("DELETE FROM attachments WHERE entry_id=?", (entry_id,))
             db.execute("DELETE FROM lines WHERE entry_id=?", (entry_id,))
             db.execute("DELETE FROM entries WHERE id=?", (entry_id,))
@@ -1088,7 +1120,9 @@ class Book:
         if self.q1("SELECT 1 FROM periods WHERE month=?", (e["entry_date"][:7],)):
             raise Refused("PERIOD_CLOSED", f"{e['entry_date'][:7]} is closed: reopen it first.")
         total = self.q1("SELECT COALESCE(SUM(debit_cents), 0) FROM lines WHERE entry_id=?", (entry_id,))[0]
+        import bank
         with self.tx() as db, self._unguarded(db):
+            bank.release(self, db, entry_id, by, "verifikationen togs bort")
             if e["reverses_id"]:
                 db.execute("UPDATE entries SET reversed_by_id=NULL WHERE id=?", (e["reverses_id"],))
             db.execute("DELETE FROM attachments WHERE entry_id=?", (entry_id,))
@@ -1160,6 +1194,8 @@ class Book:
                 db.execute("UPDATE accounts SET active=1 WHERE code IN (SELECT account_code FROM lines WHERE entry_id=?) AND active=0", (entry_id,))
                 changed["lines"] = {"from": [[x["account_code"], x["debit_cents"], x["credit_cents"]] for x in old_lines],
                                     "to": [[x["account_code"], x["debit_cents"], x["credit_cents"]] for x in clean]}
+                import bank
+                bank.release(self, db, entry_id, by, "verifikationens belopp ändrades", only_changed=True)
             if not changed:
                 raise Refused("NOTHING_TO_CHANGE", "Give description, entry_date, reference or lines that differ from what is there.")
             self.note(db, by, "posted_edited" if e["status"] == "posted" else "draft_edited", entry_id, voucher=voucher(e),
@@ -1179,6 +1215,9 @@ class Book:
                           "starting over is for a book of verifications only.")
         n = self.q1("SELECT COUNT(*) FROM entries")[0]
         with self.tx() as db, self._unguarded(db):
+            db.execute("UPDATE bank_rows SET match_id=NULL")  # the statements stay, to be ticked off anew
+            db.execute("DELETE FROM bank_match_entries")
+            db.execute("DELETE FROM bank_matches")
             db.execute("DELETE FROM periods")
             db.execute("DELETE FROM attachments")
             db.execute("DELETE FROM lines")
@@ -1273,9 +1312,22 @@ class Book:
             out.append({"label": label[:200], "url": url and url[:1000], "ref": ref and ref[:200], "sha256": sha})
         return out
 
+    def check_bank_docs(self, docs):
+        """A bank statement is no document of its own for a verification: a row of it is, and only the row's own."""
+        import bank
+        if any((d["ref"] or "").startswith("bank:") for d in docs):
+            raise Refused("BAD_DOCUMENT", "A bank: reference is a row of a bank statement. It follows when the row is booked or matched "
+                          "(manage_bank_statement action=book or match): leave it out here.")
+        s, given = bank.of_document(self, docs)
+        if s:
+            raise Refused("WHOLE_STATEMENT", f"{given} is bank statement {s['id']} in this book. What is on it is booked from its row "
+                          f"(manage_bank_statement action=book, statement_id={s['id']}), which becomes the document. What is not on it needs its own: "
+                          "the receipt, the invoice, the minutes of the meeting, the calculation. If there is none yet, book without one and ask for it.")
+
     def attach(self, entry_id, documents, by):
         self.entry(entry_id)
         docs = self._clean_docs(documents)
+        self.check_bank_docs(docs)
         if not docs:
             raise Refused("BAD_DOCUMENT", "Give documents: [{label, url or ref, sha256?}].")
         with self.tx() as db:
@@ -1584,10 +1636,7 @@ class Book:
                           "there opens a year without opening balances: import that year's SIE file first, or pass "
                           "allow_earlier_year=true if the year is really to be kept here.")
 
-    def find_duplicate(self, d, total, reference=None, description=None, docs=(), exclude=None):
-        """A verification already in the book that this one repeats: the same day and amount with the same reference
-        (or, with none, the same text), or the same document. Reversed ones and reversals do not count."""
-        live = "e.reverses_id IS NULL AND e.reversed_by_id IS NULL" + (f" AND e.id<>{int(exclude)}" if exclude else "")
+    def same_document(self, docs, live="e.reverses_id IS NULL AND e.reversed_by_id IS NULL"):
         for doc in docs:
             for col in ("ref", "url"):
                 if doc.get(col):
@@ -1595,6 +1644,15 @@ class Book:
                                 f"AND t.removed_at IS NULL AND {live}", (doc[col],))
                     if r:
                         return self.entry(r[0]), f"the same document ({doc[col]})"
+        return None, None
+
+    def find_duplicate(self, d, total, reference=None, description=None, docs=(), exclude=None):
+        """A verification already in the book that this one repeats: the same day and amount with the same reference
+        (or, with none, the same text), or the same document. Reversed ones and reversals do not count."""
+        live = "e.reverses_id IS NULL AND e.reversed_by_id IS NULL" + (f" AND e.id<>{int(exclude)}" if exclude else "")
+        twin, why = self.same_document(docs, live)
+        if twin:
+            return twin, why
         rows = self.q("SELECT e.id, e.reference, e.description FROM entries e WHERE e.entry_date=? AND "
                       f"(SELECT SUM(debit_cents) FROM lines WHERE entry_id=e.id)=? AND {live}", (d, total))
         ref = (str(reference or "").strip().lower()) or None

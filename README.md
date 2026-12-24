@@ -36,11 +36,12 @@ The tools carry FlowWink's names and arguments, so an agent that has booked in o
 | `prepare_vat_return`, `manage_account_tax_boxes` | the same SKV 4700 box map, as data in the book |
 | `statutory_deadlines`, `manage_statutory_filing`, `check_books`, `list_voucher_gaps` | the same |
 | `read_sie_file`, `import_sie_file`, `export_accounting` | read, import and write SIE 4, in CP437 as the format says |
+| `manage_bank_statement` | new here: a bank statement row by row, checked against its balances, each row ticked off as it is booked |
 | `agent_context`, `manage_book_settings`, `book_history` | the company, today, the rules; settings; who did what |
 | `manage_customer`, `manage_invoice`, `create_credit_note`, `record_invoice_payment` | customer invoices: draft, issue, send, credit, pay |
 | `invoice_overdue_check`, `ar_aging_report`, `send_dunning_reminders` | what is late, by age, checked against account 1510; reminders |
 
-Left out on purpose: quotes, Peppol e-invoices, late-payment interest invoices, subscriptions, bank reconciliation, expenses, payroll, fixed assets, budgets, analytic accounts, approval chains and multi-currency. Those are other agent apps (AgentScan holds the receipts) or a later version.
+Left out on purpose: quotes, Peppol e-invoices, late-payment interest invoices, subscriptions, a live bank connection, payroll, fixed assets, budgets, analytic accounts, approval chains and multi-currency. Those are other agent apps (AgentScan holds the receipts) or a later version.
 
 ## What the ledger itself refuses
 
@@ -61,6 +62,31 @@ By default an agent posts directly. The person can switch the book to **drafts**
 ## Documents
 
 Every verification should carry its underlag (Bokföringslagen 5 kap. 7 §). AgentBook keeps a reference, not the file: a link, a `ref` such as `scan:412` for [AgentScan](https://github.com/magnusfroste/agentscan) document 412, and optionally its SHA-256. `check_books` and the month-close checklist name the verifications that have none.
+
+## Bank statements
+
+The statement says what happened; the book has to say what it was. The agent takes the statement in and books from its rows, so nothing on it is forgotten and nothing is booked twice.
+
+```text
+Person:  Here is October's bank statement (a photo). Book it.
+Agent:   manage_bank_statement(action="add", rows=[{date, text, amount_cents, balance_cents}, …], document={"ref": "scan:31"})
+                                             → statement 1, 7 rows, 1 in the book already, 6 to book
+         manage_bank_statement(action="book", statement_id=1, bookings=[
+              {"rows": [4, 7], "account_code": "6570", "description": "Bankavgift"},
+              {"row": 1, "account_code": "5010", "vat_rate": 25, "documents": [{"label": "Hyresavi", "ref": "scan:29"}]}])
+                                             → A2, A3, A4; 3 rows left: what were they?
+```
+
+- **It has to add up.** The opening balance plus the rows must be the closing balance, and each row's own balance must follow from the one before. A row misread from a picture, left out or read twice is named, and nothing is taken in.
+- **The rows** come from the agent, or from the bank's CSV export (`csv`, or `upload_id`), whatever the columns are called. The person can read a CSV file in on the page *Bank*.
+- **Each row is its own verification**, dated as the row, with the bank's side filled in and the row as its document (`bank:1#4`). The other side is an account (with VAT taken out of the price), lines or a template. Several are booked in one call; one that is refused says why and does not stop the others.
+- **What is booked already is ticked off** when day and amount are the same and there is no doubt: an invoice payment, an expense report paid back, a SIE import. What is a few days off is proposed, and `match` ties it. A voided verification gives its row back.
+- **A row not booked carries what is known**: how one like it was booked last time, the invoice or expense report it may be.
+- **The balances are compared**, and `get` says why they differ: rows not booked, verifications on the account that no row stands for, or something wrong before the statement begins.
+- The whole statement is refused as the document of a single verification: what is not on it, such as the annual meeting's decision, needs its own. A purchase that rests on the statement alone is named by `check_books`, since the statement shows the payment and not what was bought.
+- The same works for the tax account: `account_code=1630`.
+
+![A bank statement on the page](docs/bank.png)
 
 ## Invoices
 
