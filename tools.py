@@ -9,6 +9,8 @@ import expenses
 import invoicing
 import ledger
 import mailer
+import monthend
+import plans
 import reports
 import sie
 import vat_se
@@ -29,6 +31,8 @@ RULES = ("Double-entry bookkeeping, amounts as integer öre/cents (125,50 kr = 1
          "Expenses (utlägg) a person paid out of their own pocket: record each with manage_expenses, from its receipt, "
          "never as a verification of your own; generate_monthly_expense_report gathers them, and approving the report "
          "books what the company owes the person. "
+         "A cost or income for several months, and an asset that wears out, is spread with manage_accrual_plan, never by monthly "
+         "verifications of your own; the person approves the plan once. "
          "Book each thing once: pass idempotency_key (the bank transaction's id, the receipt's id) so a retry never books "
          "twice; DUPLICATE means it is in the book already, and allow_duplicate is only for what really happened twice. "
          "Date what happened when it happened: not after today, not before the book's first year. A test is booked in a "
@@ -43,6 +47,7 @@ LOCKS = {
     "agent_posting": "change agent_posting: whether what agents book posts directly or waits as a draft",
     "invoice_sending": "change invoice_sending: whether agents send invoice mail or only prepare it",
     "expense_approval": "change expense_approval: whether agents approve expense reports",
+    "plan_approval": "change plan_approval: whether agents' accrual and depreciation plans run without the person",
     "mileage_rates": "set the mileage rates",
     "reopen_month": "reopen a closed month (reopen_accounting_period)",
     "agent_keys": "make, list and revoke other agents' keys for this book (manage_agent_keys)",
@@ -182,6 +187,7 @@ def t_context(book, a, caller):
         "invoicing": invoicing_context(book),
         "bank": bank.context(book),
         "expenses": expenses_context(book),
+        "accrual_plans": plans.context(book),
         "unlocked_for_agents": {k: LOCKS[k] for k in sorted(unlocked(book))} or None,
         "rules": RULES, "you_are": caller,
     }
@@ -410,8 +416,36 @@ def t_suggest(book, a, caller):
     return {"suggestions": book.suggest_templates(a.get("min_occurrences") or 3, a.get("since_date") and day(a["since_date"]))}
 
 
+def t_plans(book, a, caller):
+    action, held = a.get("action"), posting_policy(book, caller)
+    own = caller == PERSON or book.setting("plan_approval") == "agent"
+    pid = a.get("plan_id")
+    if action == "list":
+        return plans.listing(book, a.get("status"))
+    if action == "create":
+        return plans.create(book, caller, a, active=own and not held)
+    if action == "book":
+        return plans.book_due(book, caller, month_arg(book, a) if a.get("month") not in (None, "") else None, pid, post=not held)
+    need(a, "plan_id")
+    if action == "get":
+        return plans.out(book, plans.plan(book, pid))
+    if action == "approve":
+        if not own:
+            raise Refused("HELD_FOR_PERSON", "In this book a person approves plans, on the book page (Perioder). Tell them the plan waits and what it does.")
+        held_issue(book, caller, "approving a plan")
+        return plans.approve(book, caller, pid)
+    if action == "stop":
+        held_issue(book, caller, "stopping a plan")
+        return plans.stop(book, caller, pid, a.get("reason"), a.get("month"), a.get("rest"))
+    if action == "delete":
+        return plans.delete(book, caller, pid, a.get("reason"))
+    raise Refused("BAD_ACTION", "action is list, get, create, approve, book, stop or delete.")
+
+
 def t_reports(book, a, caller):
     kind = a.get("type")
+    if kind == "month_report":
+        return monthend.report(book, month_arg(book, a) if a.get("month") not in (None, "") else None)
     args = {"from_date": a.get("from_date"), "to_date": a.get("to_date"), "fiscal_year": a.get("fiscal_year")}
     if kind == "balance_sheet":
         return reports.balance_sheet(book, a.get("to_date"), a.get("fiscal_year"))
@@ -421,7 +455,7 @@ def t_reports(book, a, caller):
         return reports.trial_balance(book, **args)
     if kind == "general_ledger":
         return reports.general_ledger(book, a.get("account_code"), **args, limit=a.get("limit") or 500)
-    raise Refused("BAD_TYPE", "type is balance_sheet, income_statement, trial_balance or general_ledger.")
+    raise Refused("BAD_TYPE", "type is balance_sheet, income_statement, trial_balance, general_ledger or month_report.")
 
 
 def t_opening(book, a, caller):
@@ -480,13 +514,19 @@ def t_close(book, a, caller):
         out = {"closed": [x["closed"] for x in done], "entries": sum(x["entries"] for x in done), "months": done}
         first, last = done[0]["closed"], done[-1]["closed"]
     else:
-        out = book.close_month(month_arg(book, a), caller, a.get("notes"))
+        m = month_arg(book, a)
+        look = [{"check": x["check"], "detail": x["detail"]} for x in monthend.checklist(book, m)["checks"] if not x["ok"] and not x["blocking"]]
+        out = book.close_month(m, caller, a.get("notes"))
         first = last = out["closed"]
+        if look:
+            out["closed_with"] = look
     left = reports.left_unbooked(book, f"{first}-01", ledger.month_end(last))
     if left["expenses"] or left["invoice_drafts"]:
         out["left_unbooked"] = left | {"note": "Dated in what was closed and not booked: tell the person. Approved now, the expenses are "
                                                "booked in an open month; an invoice draft needs a later date."}
-    out["note"] = "Nothing can be booked in the month now. A correction is dated in an open month; a person can reopen on the book page."
+    out["note"] = ("Nothing can be booked in the month now. A correction is dated in an open month; a person can reopen on the book page."
+                   + (" closed_with is what was not settled: tell the person." if out.get("closed_with") else ""))
+    out["report"] = {"tool": "accounting_reports", "args": {"type": "month_report", "month": last}}
     return out
 
 
@@ -940,9 +980,11 @@ TOOLS = [
      "year's result not yet closed to equity), income_statement (BAS structure: net sales, costs by group, operating "
      "result, financial items, appropriations, tax, net result; income positive, costs negative), trial_balance "
      "(opening, debit, credit, closing per account), general_ledger (one account, or all, with running balance). "
-     "A window stays inside one fiscal year; default the current one.",
-     schema({"type": {"type": "string", "enum": ["balance_sheet", "income_statement", "trial_balance", "general_ledger"]},
-             "from_date": DATE, "to_date": DATE, "fiscal_year": FY, "account_code": S, "limit": I}, ["type"])),
+     "A window stays inside one fiscal year; default the current one. month_report (month='YYYY-MM', default the last closed one): the month "
+     "against the one before, the same month last year and the year so far, the accounts that changed most and the verifications behind it, what is "
+     "owned and owed, and what was not settled at the close. It is what to show the person after a month-end.",
+     schema({"type": {"type": "string", "enum": ["balance_sheet", "income_statement", "trial_balance", "general_ledger", "month_report"]},
+             "month": MONTH, "from_date": DATE, "to_date": DATE, "fiscal_year": FY, "account_code": S, "limit": I}, ["type"])),
     ("manage_opening_balances", t_opening, False,
      "The bridge: the opening balances (IB) of the FIRST fiscal year the book carries, set once (from the old system's "
      "closing balances, or its SIE file's #IB 0). Every later year's opening balance is derived, never stored: set on "
@@ -975,10 +1017,34 @@ TOOLS = [
      schema({"fiscal_year": FY, "tax_loss_carryforward_cents": I, "tax_adjustments_cents": I,
              "confirmed": {"type": "array", "items": {"type": "string", "enum": list(yearend.CONFIRM)}}})),
     ("month_close_checklist", t_month_checklist, True,
-     "Before closing a month: has it ended, is the previous month closed (months close in order), any drafts, does "
-     "debit equal credit, is the voucher series unbroken, does each verification have its document, are the month's expenses "
-     "and invoices booked, does a VAT period end with it. ready=true means close_accounting_period will not refuse; next is the exact call.",
+     "The month-end (månadsbokslut): what to go through before closing a month. blocking stops the close: the month has not ended, an earlier one is "
+     "open, drafts, a plan's part not booked. look_at does not, but a careful close settles it or asks the person: does the book agree with the bank "
+     "statement and the tax account on the last day, old open items on customers and suppliers, a cost that comes every month and is missing, costs that "
+     "belong to other months, assets not depreciated, expenses, invoices and documents. Each check carries what it found and fix: the call that settles it. "
+     "ready=true means close_accounting_period will not refuse; next is the exact call.",
      schema({"month": MONTH, "year": FY}, ["month"])),
+    ("manage_accrual_plan", t_plans, False,
+     "Accruals and depreciation (periodisering, avskrivning) as a plan the person approves once; each month's part is then booked at the month's close. "
+     "create: kind prepaid_cost (a yearly insurance: source_voucher or source_entry_id of the invoice's verification, months, start_month; booked whole as a cost, it is "
+     "moved to 17xx first), prepaid_income (a year invoiced ahead), accrued_cost (belongs to the month, the invoice comes later: result_account, total_cents, note on "
+     "how the amount was arrived at; turned back the month after, or in reverse_month), accrued_income, depreciation (source_voucher of the purchase or asset_account, "
+     "months the asset will be used; accounts and amount are filled in). Amounts without VAT. Ask the person how long; never guess it. For a small company an invoice under "
+     "7 000 kr need not be spread. book: books every part due, up to month (default the last ended one). Months already closed are caught up in the first open one. "
+     "list, get. stop (reason; month: the last to book; rest: leave it on the balance account, or now) for a contract cancelled or an asset sold. "
+     "delete: a proposal, or a plan with nothing booked. approve: the person's, unless plan_approval is agent. A wrong part is voided and falls due again.",
+     schema({"action": {"type": "string", "enum": ["list", "get", "create", "approve", "book", "stop", "delete"]}, "plan_id": I,
+             "kind": {"type": "string", "enum": list(plans.KINDS)}, "name": {"type": "string", "description": "What it is, as the person knows it"},
+             "source_voucher": {"type": "string", "description": "The verification it concerns, A12 (with fiscal_year)"}, "source_entry_id": I, "fiscal_year": FY,
+             "total_cents": {"type": "integer", "description": "The whole amount to spread, without VAT; default the source's"},
+             "months": {"type": "integer", "description": "How many months it belongs to"}, "start_month": {"type": "string", "description": "YYYY-MM, the first of them; default the source's"},
+             "result_account": {"type": "string", "description": "The cost or income account; default the source's"},
+             "balance_account": {"type": "string", "description": "Where it waits; default 1710-1790, 2960-2990 or the asset's accumulated depreciation"},
+             "asset_account": {"type": "string", "description": "depreciation: 1220, 1250 ..."},
+             "reverse_month": {"type": "string", "description": "accrued: YYYY-MM the invoice is expected"},
+             "note": {"type": "string", "description": "How the amount or the time was arrived at"},
+             "document": {"type": "object", "properties": {"label": S, "url": S, "ref": S}},
+             "month": MONTH, "year": FY, "rest": {"type": "string", "enum": ["leave", "now"]}, "reason": S,
+             "status": {"type": "string", "enum": ["proposed", "active", "done", "stopped"]}}, ["action"])),
     ("close_accounting_period", t_close, False,
      "Close a month: nothing can be booked in it after. Run month_close_checklist first. Several months: through='YYYY-MM' "
      "closes every open month up to and including it, in order, all or none. The answer names what was left unbooked. Reopening "
