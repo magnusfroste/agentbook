@@ -394,6 +394,8 @@ class Report(Base):
         self.assertEqual(r["changes"][1]["because"][0]["what"], "Hyra 4")
         self.assertEqual((r["preliminary"], r["operating_margin_percent"]["month"], r["position_cents"]["bank_and_cash"]), (True, 65.0, 53100000))
         self.assertTrue(r["open_questions"])
+        self.assertEqual(next(x for x in r["rows"] if x["key"] == "net_result")["in_kr"]["month"], "13 000,00 kr")
+        self.assertEqual((r["position_in_kr"]["bank_and_cash"], r["changes"][1]["in_kr"]["difference"]), ("531 000,00 kr", "−2 000,00 kr"))
 
     def test_last_year(self):
         b = self.b
