@@ -41,7 +41,7 @@
       ye: {
         title: "Bokslut", done: "Året är klart.", confirm: "Kontrollerat", book: "Bokför", loss: "Underskott kvar från förra deklarationen (kr, 0 om inget)", use: "Räkna om",
         waits: "Väntar på stegen före.", closeNow: "Stäng", tax: "Så räknas skatten",
-        name: { year_ended: "Året är slut", no_drafts: "Inga utkast kvar", expenses_booked: "Utläggen är bokförda", invoices_issued: "Fakturorna är utfärdade",
+        name: { year_ended: "Året är slut", no_drafts: "Inga utkast kvar", expenses_booked: "Utläggen är bokförda", invoices_issued: "Fakturorna är utfärdade", bank_rows_booked: "Kontoutdraget är bokfört",
           documents: "Underlag finns", balances_agree: "Saldona stämmer", accruals: "Allt som hör till året är med", vat_settled: "Momsen är avräknad",
           tax: "Skatt på årets resultat", result_to_equity: "Årets resultat till eget kapital", months_closed: "Månaderna är stängda",
           next_year_opened: "Nya året är öppnat", filings: "Deklarationer och årsredovisning" },
@@ -50,12 +50,13 @@
           no_drafts: { todo: (s) => s.count + " utkast är daterade i året. Bokför eller ta bort dem under Verifikationer." },
           expenses_booked: { todo: (s) => s.unreported + " utlägg finns inte i någon rapport och " + s.to_approve + " rapporter väntar på godkännande, under Utlägg." },
           invoices_issued: { todo: (s) => s.count + " fakturautkast är daterade i året. Utfärda eller ta bort dem under Fakturor." },
+          bank_rows_booked: { todo: (s) => s.count + " rader på kontoutdraget är inte bokförda. De finns under Bank." },
           documents: { ask: (s) => [s.count ? s.count + " verifikationer saknar underlag" : "", s.receipts_missing ? s.receipts_missing + " utlägg som inte är bokförda saknar kvitto" : ""].filter(Boolean).join(" och ") + ". Leta upp dem, eller markera som kontrollerat om de inte finns." },
           balances_agree: { ask: () => "Stämmer banken och skattekontot med utdragen på årets sista dag?" },
           accruals: { ask: (s) => "Saknas något som hör till året: leverantörsfakturor, förutbetalda kostnader eller intäkter, lager, räntor?" + (s.depreciation_missing ? " Det finns anläggningstillgångar men inga avskrivningar är bokförda." : "") },
           vat_settled: { none: () => "Företaget är inte momsregistrerat.", todo: (s) => (s.incomplete ? "Momsrapporten är inte komplett för " + s.incomplete.join(", ") + ". Läs varningarna under Moms." : "Momsen flyttas till 2650 i hela kronor.") },
           tax: { none: () => "Ingen bolagsskatt räknas ut för den här bolagsformen.",
-            ask: (s) => "Förra året gick med " + money(s.previous_loss_cents) + " kr i förlust. Ange det underskott som finns kvar enligt senaste inkomstdeklarationen, så räknas skatten rätt.",
+            ask: (s) => "Böckerna visar " + money(s.previous_loss_cents) + " kr i förlust från tidigare. Ange det underskott som finns kvar enligt senaste inkomstdeklarationen, så räknas skatten rätt.",
             todo: (s) => "Skatten är en uppskattning från bokföringen: " + money(s.estimate.tax_cents) + " kr, 20,6 % av " + money(s.estimate.taxable_cents) + " kr. Deklarationen avgör. Ska något sättas av till periodiseringsfond bokförs det först.",
             wait: (s) => "Uppskattas till " + money(s.estimate.tax_cents) + " kr.", done: (s) => (s.booked_cents ? money(s.booked_cents) + " kr är bokfört." : "Ingen skatt: det finns ingen skattepliktig vinst i bokföringen.") },
           result_to_equity: { ask: (s) => "Resultatet är " + money(s.result_cents) + " kr. Vart det förs beror på bolagsformen och, i ett handelsbolag, på delägarna.",
@@ -126,6 +127,7 @@
         month_ended: ["Månaden är slut", "Månaden stängs efter sin sista dag."], previous_month_closed: ["Månaden före är stängd", "Månader stängs i ordning."],
         no_drafts: ["Inga utkast kvar", "Bokför eller ta bort utkasten under Verifikationer."], balanced: ["Debet och kredit är lika", "Debet och kredit skiljer sig."],
         voucher_series_unbroken: ["Obruten nummerserie", "Det saknas nummer i serien."], documents_attached: ["Underlag finns", "Verifikationer saknar underlag."],
+        bank_rows_booked: ["Kontoutdraget är bokfört", "Rader på kontoutdraget är inte bokförda, under Bank."],
         expenses_booked: ["Utläggen är bokförda", "Utlägg från månaden väntar på att redovisas eller godkännas. Stänger du nu bokförs de i en senare månad."],
         invoices_issued: ["Fakturorna är utfärdade", "Det finns fakturautkast daterade i månaden. Utfärda eller ta bort dem, annars behöver de ett senare datum."],
         vat_period_ends: ["En momsperiod slutar med månaden", ""],
@@ -144,7 +146,7 @@
       menu: "Meny", activity: "Aktivitet", showActivity: "Visa aktivitet", hideActivity: "Dölj aktivitet", logout: "Logga ut",
       you: "Du", owner: "Bokens ägare · personlig länk", today: "Idag", yesterday: "Igår", noActivity: "Ingen aktivitet ännu.",
       system: "AgentBook",
-      act: { created: "skapade en verifikation", posted: "bokförde", draft_deleted: "tog bort ett utkast", documents_attached: "bifogade underlag",
+      act: { bank_statement_added: "läste in kontoutdraget för", bank_statement_removed: "tog bort kontoutdraget för", bank_row_matched: "prickade av en bankrad", bank_row_unmatched: "släppte en bankrad", created: "skapade en verifikation", posted: "bokförde", draft_deleted: "tog bort ett utkast", documents_attached: "bifogade underlag",
         document_removed: "tog bort underlag", invoice_drafted: "skapade ett fakturautkast", credit_note_drafted: "skapade ett kreditfakturautkast",
         invoice_draft_updated: "ändrade ett fakturautkast", invoice_draft_deleted: "tog bort ett fakturautkast", invoice_issued: "utfärdade faktura",
         credit_issued: "utfärdade kreditfaktura", invoice_payment: "registrerade betalning på faktura", invoice_sent: "skickade faktura",
@@ -162,6 +164,21 @@
         expense_report_rejected: "skickade tillbaka utlägg för", expense_report_paid: "betalade ut utlägg till",
         expense_person_created: "lade till", expense_person_updated: "ändrade uppgifter för", expense_person_activated: "aktiverade",
         expense_person_deactivated: "inaktiverade" },
+      bank: "Bank", bk: {
+        empty: "Inget kontoutdrag i boken ännu. Ge agenten utdraget, som fil eller bild, eller läs in bankens CSV-fil här. Raderna prickas av när de bokförs, så att inget glöms.",
+        read: "Läs in kontoutdrag", readHint: "Bankens export som CSV, med datum, text, belopp och saldo. PDF och bilder läser agenten.", acc: "Konto",
+        period: "Period", rows: "Rader", left: "Ej bokförda", bankSays: "Enligt banken", bookSays: "I boken", diff: "Skillnad", agrees: "stämmer", off: "stämmer inte",
+        stmt: "Kontoutdrag", onDay: "saldo", leftSum: "att bokföra", all: "Alla rader", onlyLeft: "Ej bokförda", back: "Alla kontoutdrag", unbooked: "ej bokförd",
+        openDiff: (n) => "Boken hade " + n + " kr fel redan innan utdraget börjar: något tidigare är inte bokat än, saknas eller är fel bokat.",
+        loose: "Bokfört på kontot men inte på utdraget", looseHint: "Titta på var och en: fel konto, fel datum eller bokat två gånger.",
+        gap: (d) => "Ett kontoutdrag saknas före det här: det förra slutade " + d + " på ett annat saldo.",
+        what: "Vad var det?", maybe: "Kan vara", before: "Förra gången", tieIt: "Det är den här", invoice: "Kan vara betalning av faktura", report: "Kan vara utbetalning av",
+        booked: "Bokförd.", vat: "Moms i beloppet", noVat: "Ingen moms", accPh: "t.ex. 6570", remove: "Ta bort utdraget", confirmRemove: "Ta bort kontoutdraget? Bokförda verifikationer påverkas inte.",
+        err: { NOT_CSV: "Filen gick inte att läsa som CSV. Exportera kontoutdraget som CSV från banken, eller ge PDF:en eller bilden till agenten.",
+          STATEMENT_DOES_NOT_ADD_UP: "Utdraget går inte ihop: ingående saldo plus raderna blir inte utgående saldo. Inget lästes in.",
+          STATEMENT_OVERLAPS: "Perioden finns redan i ett annat kontoutdrag. Läs in bara raderna efter det.", MISSING: "Filen saknar saldo på raderna, så det går inte att se om den är komplett. Exportera med saldo, eller låt agenten läsa in den.",
+          DUPLICATE: "Det finns redan en verifikation på samma belopp de dagarna.", NO_SUCH_ACCOUNT: "Kontot finns inte i kontoplanen." },
+      },
       creative: "Kreativt läge", creativeShort: "Bokfört kan ändras och raderas. Stäng av före bokslutet.",
       creativeHint: "CREATIVE_MODE är på: bokförda verifikationer kan ändras och raderas, månader öppnas och en SIE-fil läsas in på nytt. Allt loggas. Det är ingen bok enligt bokföringslagen förrän driften stänger av det.",
       delTest: "Radera (kreativt läge)", confirmDelTest: "Radera den bokförda verifikationen? Den försvinner helt och numret blir en lucka i serien. Det står kvar i historiken.",
@@ -183,7 +200,7 @@
       f: {
         FILING_OVERDUE: "Deklaration inte registrerad som inlämnad", FILING_DUE_SOON: "Deklaration snart",
         DRAFTS: "Utkast som inte är bokförda", MONTHS_OPEN: "Månader som borde vara stängda",
-        NO_DOCUMENT: "Verifikationer utan underlag", VAT_ACCOUNT_UNMAPPED: "Momskonto utanför deklarationen",
+        NO_DOCUMENT: "Verifikationer utan underlag", BANK_ROWS_UNBOOKED: "Rader på kontoutdraget som inte är bokförda", BANK_DIFFERS: "Boken och banken stämmer inte", BANK_STATEMENT_GAP: "Ett kontoutdrag saknas emellan", RECEIPT_MISSING: "Köp utan kvitto (bara kontoutdraget)", VAT_ACCOUNT_UNMAPPED: "Momskonto utanför deklarationen",
         VOUCHER_GAPS: "Luckor i verifikationsnummer (importerad historik)", YEAR_NOT_CLOSED: "Året är inte bokslutat",
         BRIDGE_UNBALANCED: "Ingående balanser balanserar inte", IB_DIFFERS: "Ingående balans skiljer sig från SIE-filen", IB_MISSING: "Ingående balans saknas", NO_COMPANY: "Företagsnamn saknas", EMPTY_BOOK: "Boken är tom",
         INVOICES_OVERDUE: "Förfallna kundfakturor", INVOICES_TO_SEND: "Fakturamejl att skicka", INVOICES_NOT_SENT: "Utfärdade fakturor som inte skickats",
@@ -225,7 +242,7 @@
       onlyPosted: "Posted", withoutDocs: "Without document", account: "Account", debit: "Debit", credit: "Credit",
       ye: { title: "Year-end", done: "The year is done.", confirm: "Checked", book: "Book", loss: "Loss left in the last tax return (kr, 0 if none)", use: "Recompute",
         waits: "Waits for the steps before.", closeNow: "Close", tax: "How the tax is computed", text: {},
-        name: { year_ended: "The year has ended", no_drafts: "No drafts left", expenses_booked: "Expenses are booked", invoices_issued: "Invoices are issued",
+        name: { year_ended: "The year has ended", no_drafts: "No drafts left", expenses_booked: "Expenses are booked", bank_rows_booked: "The bank statement is booked", invoices_issued: "Invoices are issued",
           documents: "Documents are there", balances_agree: "Balances agree", accruals: "Everything of the year is in", vat_settled: "VAT is settled",
           tax: "Tax on the result", result_to_equity: "Result to equity", months_closed: "Months are closed", next_year_opened: "The new year is opened", filings: "Tax return and annual report" } },
       openingPage: "Opening balances", obWhere: "Comes from", obAccounts: "Opening balance per account", obYears: "Every year", obNoMeet: null, obAgainst: "against", expWarn: [], obStated: "According to the file", obDiff: "Difference",
@@ -283,7 +300,7 @@
       menu: "Menu", activity: "Activity", showActivity: "Show activity", hideActivity: "Hide activity", logout: "Sign out",
       you: "You", owner: "Owner of the books · personal link", today: "Today", yesterday: "Yesterday", noActivity: "No activity yet.",
       system: "AgentBook",
-      act: { created: "created a verification", posted: "posted", draft_deleted: "deleted a draft", documents_attached: "attached documents",
+      act: { bank_statement_added: "read in the statement of", bank_statement_removed: "removed the statement of", bank_row_matched: "ticked off a bank row", bank_row_unmatched: "released a bank row", created: "created a verification", posted: "posted", draft_deleted: "deleted a draft", documents_attached: "attached documents",
         document_removed: "removed a document", invoice_drafted: "drafted an invoice", credit_note_drafted: "drafted a credit note",
         invoice_draft_updated: "changed an invoice draft", invoice_draft_deleted: "deleted an invoice draft", invoice_issued: "issued invoice",
         credit_issued: "issued credit note", invoice_payment: "recorded a payment on invoice", invoice_sent: "sent invoice",
@@ -301,6 +318,21 @@
         expense_report_rejected: "sent back expenses for", expense_report_paid: "paid back expenses to",
         expense_person_created: "added", expense_person_updated: "changed the details of", expense_person_activated: "activated",
         expense_person_deactivated: "deactivated" },
+      bank: "Bank", bk: {
+        empty: "No bank statement in the book yet. Give it to the agent, as a file or a picture, or read the bank's CSV file here. The rows are ticked off as they are booked, so nothing is forgotten.",
+        read: "Read a statement", readHint: "The bank's CSV export, with date, text, amount and balance. The agent reads PDFs and pictures.", acc: "Account",
+        period: "Period", rows: "Rows", left: "Not booked", bankSays: "The bank says", bookSays: "In the book", diff: "Difference", agrees: "agrees", off: "differs",
+        stmt: "Bank statement", onDay: "balance", leftSum: "to book", all: "All rows", onlyLeft: "Not booked", back: "All statements", unbooked: "not booked",
+        openDiff: (n) => "The book was " + n + " kr off before the statement begins: something earlier is not booked yet, missing or booked wrong.",
+        loose: "Booked on the account but not on the statement", looseHint: "Look at each: the wrong account, the wrong date, or booked twice.",
+        gap: (d) => "A statement is missing before this one: the last ended " + d + " with another balance.",
+        what: "What was it?", maybe: "May be", before: "Last time", tieIt: "This is it", invoice: "May be a payment of invoice", report: "May be the payout of",
+        booked: "Booked.", vat: "VAT in the amount", noVat: "No VAT", accPh: "e.g. 6570", remove: "Remove the statement", confirmRemove: "Remove the statement? Booked verifications are not changed.",
+        err: { NOT_CSV: "The file could not be read as CSV. Export the statement as CSV from the bank, or give the PDF or picture to the agent.",
+          STATEMENT_DOES_NOT_ADD_UP: "The statement does not add up: the opening balance plus the rows is not the closing balance. Nothing was read in.",
+          STATEMENT_OVERLAPS: "The period is in another statement already. Read in only the rows after it.", MISSING: "The rows have no balance, so nothing shows whether the file is complete. Export with the balance, or let the agent read it.",
+          DUPLICATE: "There is a verification of the same amount around that day already.", NO_SUCH_ACCOUNT: "The account is not in the chart." },
+      },
       creative: "Creative mode", creativeShort: "Posted entries can change and go. Turn it off before year-end.",
       creativeHint: "CREATIVE_MODE is on: posted verifications can be changed and deleted, months reopened and an SIE file read in again. Everything is logged. It is not a book under the Swedish Bookkeeping Act until the operator turns it off.",
       delTest: "Delete (creative mode)", confirmDelTest: "Delete the posted verification? It is gone entirely and its number becomes a gap in the series. It stays in the history.",
@@ -322,7 +354,7 @@
       f: {
         FILING_OVERDUE: "Return not recorded as filed", FILING_DUE_SOON: "Return due soon",
         DRAFTS: "Drafts not posted", MONTHS_OPEN: "Months that should be closed",
-        NO_DOCUMENT: "Verifications without a document", VAT_ACCOUNT_UNMAPPED: "VAT account outside the return",
+        NO_DOCUMENT: "Verifications without a document", BANK_ROWS_UNBOOKED: "Rows on the bank statement not booked", BANK_DIFFERS: "The book and the bank differ", BANK_STATEMENT_GAP: "A bank statement is missing in between", RECEIPT_MISSING: "Purchases without a receipt (only the statement)", VAT_ACCOUNT_UNMAPPED: "VAT account outside the return",
         VOUCHER_GAPS: "Gaps in voucher numbers (imported history)", YEAR_NOT_CLOSED: "The year is not closed",
         BRIDGE_UNBALANCED: "Opening balances do not balance", IB_DIFFERS: "Opening balance differs from the SIE file", IB_MISSING: "Opening balance missing", NO_COMPANY: "Company name missing", EMPTY_BOOK: "The book is empty",
         INVOICES_OVERDUE: "Overdue customer invoices", INVOICES_TO_SEND: "Invoice emails to send", INVOICES_NOT_SENT: "Issued invoices not sent",
@@ -330,7 +362,7 @@
       },
     },
   }[LANG];
-  const TABS = ["overview", "invoices", "expenses", "entries", "ledger", "opening", "reports", "vat", "periods", "accounts", "agents", "settings"];
+  const TABS = ["overview", "invoices", "expenses", "bank", "entries", "ledger", "opening", "reports", "vat", "periods", "accounts", "agents", "settings"];
   const S = { ctx: null, years: [], fy: null, tab: "overview", sub: {}, drafts: 0 };
 
   const tabName = (t) => (t === "opening" ? L.openingPage : L[t]);  // L.opening is the column "Ingående"
@@ -392,6 +424,7 @@
     overview: "M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5",
     invoices: "M7 3h8l4 4v14H7zM14.5 3v4.5H19M10 12.5h6M10 16.5h6",
     expenses: "M6 3.5h12v17l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5zM9 8h6M9 11.5h6M9 15h3.5",
+    bank: "M4 9.5 12 4l8 5.5zM6 10v7M10 10v7M14 10v7M18 10v7M4 20h16",
     entries: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
     ledger: "M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19",
     opening: "M4 4.5v15M20 12H8M12.5 7.5 8 12l4.5 4.5",
@@ -488,6 +521,7 @@
       onclick: () => { location.hash = t; shell.classList.remove("side-open"); },
     }, ico(t), h("span", { class: "label" }, tabName(t)), t === "entries" && S.drafts ? h("span", { class: "count" }, S.drafts) : null,
       t === "invoices" && S.toSend ? h("span", { class: "count" }, S.toSend) : null,
+      t === "bank" && S.bankLeft ? h("span", { class: "count" }, S.bankLeft) : null,
       t === "expenses" && S.toApprove ? h("span", { class: "count" }, S.toApprove) : null)));
     if (bar) bar.textContent = tabName(S.tab);
   }
@@ -524,6 +558,7 @@
     if (d.name && (key === "customer_created" || key === "template_created" || key === "account_added" || key.startsWith("agent_key") || key.startsWith("expense_person"))) extra.push(d.name);
     if (d.person && key.startsWith("expense_")) extra.push(d.person);
     if (d.n > 1) extra.push("(" + d.n + " " + L.nExp + ")");
+    if (d.code && key.startsWith("bank_statement")) extra.push(d.code + (d.date_from ? " " + d.date_from + " – " + d.date_to : ""));
     if (d.code && key.startsWith("account_")) extra.unshift(d.code);
     if (d.month) extra.push(monthName(d.month));
     if (d.fiscal_year && key.startsWith("fiscal_year")) extra.push(String(d.fiscal_year));
@@ -582,16 +617,17 @@
   }
   setInterval(async () => {
     if (document.hidden || !shell) return;
-    const before = [S.drafts, S.toSend, S.toApprove];
+    const before = [S.drafts, S.toSend, S.toApprove, S.bankLeft];
     try { await refreshCtx(); } catch (_) { return; }
     if (S.activity) loadActivity();
-    if (before[0] !== S.drafts || before[1] !== S.toSend || before[2] !== S.toApprove) drawNav();
+    if (before[0] !== S.drafts || before[1] !== S.toSend || before[2] !== S.toApprove || before[3] !== S.bankLeft) drawNav();
   }, 20000);
   async function refreshCtx() {
     S.ctx = await api("agent_context");
     S.drafts = S.ctx.drafts_waiting || 0;
     S.toSend = (S.ctx.invoicing && S.ctx.invoicing.waiting_to_send) || 0;
     S.toApprove = (S.ctx.expenses && S.ctx.expenses.to_approve) || 0;
+    S.bankLeft = (S.ctx.bank && S.ctx.bank.unbooked_rows) || 0;
     if (nav) drawNav();
   }
   async function show() {
@@ -662,7 +698,7 @@
       h("h3", null, L.documents),
       e.documents.length ? h("ul", null, e.documents.map((d) => h("li", null,
         d.url ? h("a", { href: d.url, target: "_blank", rel: "noopener noreferrer" }, d.label) : d.label,
-        d.ref ? h("span", { class: "muted small" }, " · " + d.ref) : null,
+        d.ref && d.ref.startsWith("bank:") ? [" · ", h("a", { class: "small", href: "#bank/" + d.ref.slice(5).split("#")[0], onclick: () => closeDrawer() }, L.bk.stmt)] : d.ref ? h("span", { class: "muted small" }, " · " + d.ref) : null,
         h("span", { class: "muted small" }, " · " + who(d.added_by))))) : h("p", { class: "empty" }, L.noDocs),
       (e.documents_removed || []).length ? h("ul", { class: "muted small" }, e.documents_removed.map((d) => h("li", null, h("s", null, d.label), " — " + L.removed + ": " + (d.removed_reason || "")))) : null,
       actions,
@@ -715,7 +751,7 @@
     else if (f.result_cents !== undefined) detail = f.fiscal_year + ": " + money(f.result_cents);
     return [title, detail];
   }
-  const FINDING_TAB = { DRAFTS: "entries/draft", NO_DOCUMENT: "entries/nodocs", MONTHS_OPEN: "periods", FILING_OVERDUE: "vat",
+  const FINDING_TAB = { DRAFTS: "entries/draft", NO_DOCUMENT: "entries/nodocs", BANK_ROWS_UNBOOKED: "bank/all", BANK_DIFFERS: "bank/all", BANK_STATEMENT_GAP: "bank/all", MONTHS_OPEN: "periods", FILING_OVERDUE: "vat",
     FILING_DUE_SOON: "vat", VAT_ACCOUNT_UNMAPPED: "vat", BRIDGE_UNBALANCED: "opening", IB_DIFFERS: "opening", IB_MISSING: "opening", NO_COMPANY: "settings",
     EMPTY_BOOK: "settings", YEAR_NOT_CLOSED: "reports/income", VOUCHER_GAPS: "entries",
     INVOICES_OVERDUE: "invoices/overdue", INVOICES_TO_SEND: "invoices/to_send", INVOICES_NOT_SENT: "invoices/to_send", REMINDERS_DUE: "invoices/overdue" };
@@ -1115,6 +1151,98 @@
     fill(main, h("div", { class: "toolbar" }, seg), kpis,
       card({ submitted: L.toApprove, to_pay: L.toPayBack, all: L.allReports }[st], r.total + "", empty ? h("p", { class: "empty" }, L.expEmpty) : reportTable(r.reports)));
   };
+
+  // --- bank: the statements, row by row, and whether the book and the bank agree ---------------------------
+  const bankErr = (e) => { const c = (e.message || "").split(":")[0]; return L.bk.err[c] || e.message; };
+  async function bankAct(fn, okText) {
+    try { const r = await fn(); if (okText) toast(okText); return r; } catch (e) { toast(L.error + ": " + bankErr(e), true); return null; }
+  }
+  const agreeChip = (s) => s.unbooked ? chip(s.unbooked + " " + L.bk.unbooked, "draft") : s.in_drafts ? chip(s.in_drafts + " " + L.draft, "draft") : s.agrees ? chip(L.bk.agrees, "good") : chip(L.bk.off, "bad");
+  VIEWS.bank = async () => {
+    if (S.sub.bank && S.sub.bank !== "all") return bankStatement(S.sub.bank);
+    const r = await api("manage_bank_statement", { action: "list" });
+    const acc = h("input", { type: "text", value: "1930", size: "5", "aria-label": L.bk.acc, inputmode: "numeric" });
+    const file = h("input", { type: "file", accept: ".csv,.txt,text/csv", "aria-label": L.bk.read, onchange: async () => {
+      const f = file.files[0];
+      if (!f) return;
+      const s = await bankAct(async () => api("manage_bank_statement", { action: "add", account_code: acc.value.trim(), content_base64: b64(await f.arrayBuffer()), document: { ref: f.name, label: f.name } }), L.saved);
+      file.value = "";
+      if (s) { await refreshCtx(); location.hash = "bank/" + s.id; }
+    } });
+    const list = r.statements.slice().reverse();
+    fill(main,
+      card(L.bank, r.statements.length + "", list.length ? h("div", { class: "table-wrap" }, h("table", null,
+        h("thead", null, h("tr", null, h("th", null, L.bk.period), h("th", null, L.bk.acc), h("th", { class: "num hide-sm" }, L.bk.rows), h("th", { class: "num hide-sm" }, L.bk.bankSays),
+          h("th", { class: "num hide-sm" }, L.bk.bookSays), h("th", { class: "num" }, L.bk.diff), h("th", null, L.status))),
+        h("tbody", null, list.map((s) => h("tr", { class: "click", onclick: () => { location.hash = "bank/" + s.id; } },
+          h("td", { class: "code" }, s.date_from + " – " + s.date_to, s.gap_before ? h("div", { class: "small muted" }, L.bk.gap(s.gap_before.after)) : null), h("td", { class: "code" }, s.account_code),
+          h("td", { class: "num hide-sm" }, s.rows), h("td", { class: "num hide-sm" }, money(s.closing_cents)), h("td", { class: "num hide-sm" }, money(s.book_balance_cents)),
+          numTd(s.difference_cents), h("td", { class: "nowrap" }, agreeChip(s))))))) : h("p", { class: "empty" }, L.bk.empty)),
+      h("div", { class: "grid two section-gap" }, card(L.bk.read, null, h("p", { class: "small muted" }, L.bk.readHint),
+        h("div", { class: "row" }, h("label", { class: "row small" }, h("span", null, L.bk.acc), acc), file))));
+  };
+  async function bankStatement(id) {
+    const s = await api("manage_bank_statement", { action: "get", statement_id: id, limit: 1000 });
+    let only = s.unbooked > 0 && (S.sub.bankOnly !== false);
+    const list = h("div");
+    const seg = h("div", { class: "seg" });
+    const draw = () => {
+      fill(seg, [[true, L.bk.onlyLeft + " (" + s.unbooked + ")"], [false, L.bk.all + " (" + s.rows + ")"]].map(([v, t]) =>
+        h("button", { "aria-pressed": only === v ? "true" : "false", onclick: () => { only = v; S.sub.bankOnly = v; draw(); } }, t)));
+      const rows = s.statement_rows.filter((r) => !only || !r.booked);
+      fill(list, rows.length ? h("div", { class: "table-wrap" }, h("table", null,
+        h("thead", null, h("tr", null, h("th", { class: "hide-sm" }, "#"), h("th", null, L.date), h("th", null, L.text), h("th", { class: "num" }, L.amount), only ? null : h("th", null, L.voucher))),
+        h("tbody", null, rows.map((r) => h("tr", { class: "click", onclick: () => (r.booked ? openEntry(r.entry_ids[0]) : bookRow(s, r)) },
+          h("td", { class: "code muted hide-sm" }, r.row), h("td", { class: "code" }, r.date), h("td", null, r.text, r.reference ? h("div", { class: "small muted" }, r.reference) : null),
+          numTd(r.amount_cents), only ? null : h("td", { class: "nowrap" }, r.booked ? h("span", { class: "code" }, r.booked.join(", ")) : chip(L.bk.unbooked, "draft"))))))) : h("p", { class: "empty" }, L.none));
+    };
+    draw();
+    const kpi = (label, value, note, cls) => h("div", { class: "card kpi" }, h("div", { class: "label" }, label), h("div", { class: "value" + (cls ? " " + cls : "") }, value), h("div", { class: "kpi-note" }, note));
+    fill(main,
+      h("div", { class: "toolbar" }, h("button", { class: "btn small", onclick: () => { location.hash = "bank/all"; } }, "← " + L.bk.back),
+        h("strong", null, L.bk.stmt + " " + s.account_code), h("span", { class: "muted" }, s.date_from + " – " + s.date_to), agreeChip(s), h("span", { class: "grow" }), seg),
+      h("div", { class: "grid kpis gap-below" },
+        kpi(L.bk.bankSays, money(s.closing_cents), L.bk.onDay + " " + s.date_to), kpi(L.bk.bookSays, money(s.book_balance_cents), L.bk.onDay + " " + s.date_to),
+        kpi(L.bk.diff, money(s.difference_cents), s.agrees ? L.bk.agrees : "", s.difference_cents ? "neg" : ""), kpi(L.bk.left, String(s.unbooked), money(s.unbooked_cents) + " kr " + L.bk.leftSum)),
+      s.opening_difference_cents ? h("div", { class: "note warn gap-below" }, L.bk.openDiff(money(s.opening_difference_cents))) : null,
+      card(L.bk.rows, s.document ? s.document.label || s.document.ref : null, list),
+      s.not_on_statement ? h("div", { class: "section-gap" }, card(L.bk.loose, s.not_on_statement.length + "", h("p", { class: "small muted" }, L.bk.looseHint),
+        h("div", { class: "table-wrap" }, h("table", null, h("tbody", null, s.not_on_statement.map((e) => h("tr", { class: "click", onclick: () => openEntry(e.id) },
+          h("td", { class: "code" }, e.voucher), h("td", { class: "code" }, e.date), h("td", null, e.description), numTd(e.amount_cents)))))))) : null,
+      s.statement_rows.some((r) => r.booked) ? null : h("div", { class: "row end section-gap" }, h("button", { class: "btn small danger", onclick: async () => {
+        if (confirm(L.bk.confirmRemove) && await bankAct(() => api("manage_bank_statement", { action: "remove", statement_id: s.id }), L.removed)) { await refreshCtx(); location.hash = "bank/all"; }
+      } }, L.bk.remove)));
+  }
+  function bookRow(s, r) {
+    const done = async (x) => { if (x) { closeDrawer(); await refreshCtx(); show(); } };
+    const book = (extra) => bankAct(async () => {
+      const x = await api("manage_bank_statement", { action: "book", statement_id: s.id, bookings: [{ row: r.row, ...extra }] });
+      if (x.refused) throw new Error(x.refused[0].error);
+      return x;
+    }, L.bk.booked);
+    const acc = h("input", { type: "text", name: "account_code", required: true, list: "bank-accounts", placeholder: L.bk.accPh, value: r.before && r.before.accounts.length === 1 ? r.before.accounts[0] : "", autocomplete: "off" });
+    const opts = h("datalist", { id: "bank-accounts" });
+    let timer;
+    acc.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(async () => {
+      if (acc.value.trim().length < 2) return;
+      try { fill(opts, (await api("manage_chart_of_accounts", { action: "list", search: acc.value.trim(), limit: 10 })).accounts.map((a) => h("option", { value: a.code }, a.code + " " + a.name))); } catch (_) { /* typing on */ }
+    }, 250); });
+    const f = h("form", { class: "settings", onsubmit: async (e) => {
+      e.preventDefault();
+      const d = Object.fromEntries(new FormData(f).entries());
+      done(await book({ account_code: d.account_code.trim().split(" ")[0], description: d.description, ...(d.vat_rate !== "0" ? { vat_rate: +d.vat_rate } : {}) }));
+    } },
+      h("label", null, h("span", null, L.account), acc, opts),
+      h("label", null, h("span", null, L.bk.vat), h("select", { name: "vat_rate" }, [["0", L.bk.noVat], ["25", "25 %"], ["12", "12 %"], ["6", "6 %"]].map(([k, t]) => h("option", { value: k }, t)))),
+      h("label", null, h("span", null, L.text), h("input", { type: "text", name: "description", value: r.text, maxlength: 200 })),
+      h("button", { class: "btn primary", type: "submit" }, L.post));
+    drawer(h("h2", null, r.text), h("div", { class: "row" }, h("strong", null, money(r.amount_cents) + " kr"), h("span", { class: "muted" }, r.date)),
+      (r.maybe || []).length ? [h("h3", null, L.bk.maybe), h("ul", { class: "rules" }, r.maybe.map((m) => h("li", null, m.voucher + " · " + m.date + " · " + m.description + " ",
+        h("button", { class: "btn small", onclick: async () => done(await bankAct(() => api("manage_bank_statement", { action: "match", statement_id: s.id, row: r.row, entry_id: m.id }), L.saved)) }, L.bk.tieIt))))] : null,
+      (r.invoices || []).map((i) => h("p", null, L.bk.invoice + " ", h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); openInvoice(i.invoice_id); } }, String(i.number)), " · " + i.customer + " · " + money(i.outstanding_cents) + " kr")),
+      (r.expense_reports || []).map((x) => h("p", null, L.bk.report + " ", h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); openReport(x.report_id); } }, x.title))),
+      h("h3", null, L.bk.what), r.before ? h("p", { class: "small muted" }, L.bk.before + ": " + r.before.voucher + " · " + r.before.accounts.join(", ")) : null, f);
+  }
 
   // Date order, newest or oldest on top: kept per list in the browser.
   function newestFirst(list, dflt) {

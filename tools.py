@@ -4,6 +4,7 @@ import json
 import os
 import re
 
+import bank
 import expenses
 import invoicing
 import ledger
@@ -19,7 +20,8 @@ PERSON = "person"
 RULES = ("Double-entry bookkeeping, amounts as integer öre/cents (125,50 kr = 12550). A posted verification is final: "
          "correct it with manage_journal_entry action=void (a mirror entry in an open month), never by editing. "
          "Attach the underlag to every verification (the receipt, invoice or statement you booked from): a link, or "
-         "a reference like scan:412 when it lies in AgentScan. Months close in order; a closed month is corrected in the "
+         "a reference like scan:412 when it lies in AgentScan. A bank statement is never one verification's document: take it in "
+         "with manage_bank_statement and book its rows, so each gets its row and nothing on it is forgotten. Months close in order; a closed month is corrected in the "
          "current one. Prefer a template (manage_accounting_template action=list search=...) over inventing accounts. "
          "Opening balances are set once, for the first year the book carries; every later year's is derived (UB becomes IB). "
          "Invoices: fill in manage_invoice and let AgentBook calculate, number, book and render them; never write an "
@@ -178,6 +180,7 @@ def t_context(book, a, caller):
         "counts": book.counts(),
         "next_deadlines": next_deadlines(cal["deadlines"]),
         "invoicing": invoicing_context(book),
+        "bank": bank.context(book),
         "expenses": expenses_context(book),
         "unlocked_for_agents": {k: LOCKS[k] for k in sorted(unlocked(book))} or None,
         "rules": RULES, "you_are": caller,
@@ -320,6 +323,51 @@ def t_post(book, a, caller):
     if posting_policy(book, caller):
         raise Refused("PERSON_POSTS", "This book holds agents' bookings as drafts: a person posts them on the book page.")
     return book.post_entry(entry_id_arg(book, a), caller)
+
+
+def many(a, *keys):
+    """The values of the first key given, one or a list."""
+    for k in keys:
+        if a.get(k) not in (None, "", []):
+            return a[k] if isinstance(a[k], list) else [a[k]]
+    return []
+
+
+def t_bank(book, a, caller):
+    action = a.get("action") or "list"
+    if action == "list":
+        rows = bank.listing(book, a.get("account_code"))
+        return {"statements": rows, **({} if rows else {"note": "No bank statement in the book: action=add with its rows (or the bank's CSV file)."})}
+    if action == "add":
+        rows = a.get("rows")
+        if a.get("csv") or a.get("upload_id") or a.get("content_base64"):
+            if rows:
+                raise Refused("BAD_ROWS", "Give either rows or the CSV file, not both.")
+            rows = bank.read_csv(a["csv"] if a.get("csv") else file_bytes(book, a))
+        res = bank.add(book, caller, rows, a.get("account_code"), a.get("opening_cents"), a.get("closing_cents"),
+                       a.get("date_from"), a.get("date_to"), a.get("document"))
+        if res["unbooked"]:
+            res["next"] = ("Book every row you can say what it is: action=book, bookings=[{rows: [2, 4], account_code: '6570'}, {row: 7, account_code, vat_rate}, "
+                           "{row: 9, lines}]. Ask the person about the others, all at once; never guess.")
+        return res
+    need(a, "statement_id")
+    sid = a["statement_id"]
+    if action == "get":
+        return bank.out(book, sid, a.get("show") or "all", a.get("limit") or 300, a.get("offset") or 0)
+    if action == "book":
+        held = posting_policy(book, caller)
+        res = bank.book_rows(book, caller, sid, a.get("bookings"), post=a.get("post", True) not in (False, "false", 0) and not held,
+                             origin=PERSON if caller == PERSON else "agent")
+        if held and res["booked"]:
+            res["waiting_for"] = "a person to post them on the book page (this book holds agents' bookings as drafts)"
+        return res
+    if action == "match":
+        return bank.match(book, caller, sid, many(a, "rows", "row"), many(a, "vouchers", "voucher", "entry_ids", "entry_id"))
+    if action == "unmatch":
+        return bank.unmatch(book, caller, sid, many(a, "rows", "row"))
+    if action == "remove":
+        return bank.remove(book, caller, sid, a.get("reason"))
+    raise Refused("BAD_ACTION", "action is add, list, get, book, match, unmatch or remove.")
 
 
 def t_documents(book, a, caller):
@@ -815,7 +863,7 @@ TOOLS = [
      "either lines [{account_code, debit_cents|credit_cents}] or template_id + amount_cents (the NET amount; a 25% VAT "
      "sale of 1000 kr books 1510 1250 / 3001 1000 / 2610 250). Attach the underlag in documents. post=false keeps it a "
      "draft. void does NOT erase: it books a mirror entry (dated today or entry_date) that cancels the original, which "
-     "stays posted; a period already declared stays as declared. Reversing twice is refused. list filters by dates, "
+     "stays posted; a period already declared stays as declared. Booking from a bank statement: manage_bank_statement instead. Reversing twice is refused. list filters by dates, "
      "fiscal_year, status, account_code, search, without_documents. get takes entry_id or voucher (A12) and shows lines, "
      "documents and history. create refuses what looks booked already (DUPLICATE: same day, amount and reference, "
      "or the same document), a date after today (FUTURE_DATE) or before the book's first year (BEFORE_BOOKS_START), "
@@ -837,6 +885,34 @@ TOOLS = [
      "Post a draft that manage_journal_entry left unposted (post=false), so it enters the books and gets its voucher "
      "number. Not needed for ordinary booking: manage_journal_entry create already posts. Refused while the book holds "
      "agents' bookings for a person (agent_posting=draft): the person posts those on the page.", schema({"entry_id": I, "voucher": S}, ["entry_id"])),
+    ("manage_bank_statement", t_bank, False,
+     "Bank statements, row by row: what is on the statement and not in the books, and whether the balances agree. Start here "
+     "whenever you are given a statement (a file, a picture, a PDF, a list). add: every row of it as rows [{date, text, amount_cents: "
+     "+ in, - out, balance_cents}], or the bank's CSV as csv (its text) or upload_id, with opening_cents and closing_cents unless "
+     "each row has its balance; document is where the statement is kept. It is taken in only if it adds up, so a misread row is "
+     "found at once. Rows already booked are ticked off; the others come with what they may be (before: how such a row was booked "
+     "last, maybe: a verification of the same amount, invoices, expense_reports). book: bookings, each row its own verification, "
+     "dated and documented by the row, the bank's side filled in: {row or rows, account_code (what it was for), vat_rate when the "
+     "price includes VAT} or {row, lines (the other side only)} or {row, template_id}; add description and documents (the receipt). "
+     "match ties a row to a verification already in the book. A customer's invoice is paid with record_invoice_payment and an expense report with "
+     "mark_expense_report_paid, dated as the row: the row is ticked off by itself. get shows the rows (show=unbooked) and, when the "
+     "book and the bank differ, why. unmatch and remove undo. Also for the tax account (account_code 1630).",
+     schema({"action": {"type": "string", "enum": ["add", "list", "get", "book", "match", "unmatch", "remove"]},
+             "statement_id": I, "account_code": {"type": "string", "description": "The account the statement is of; default 1930"},
+             "rows": {"type": "array", "description": "add: the statement's rows. match, unmatch: row numbers", "items": {"type": ["object", "integer"], "properties": {
+                 "date": DATE, "text": S, "amount_cents": {"type": "integer", "description": "Öre, + in and - out"}, "balance_cents": I, "reference": S}}},
+             "csv": {"type": "string", "description": "add: the bank's CSV export as text, with its heading"}, "upload_id": S, "content_base64": S,
+             "opening_cents": {"type": "integer", "description": "Ingående saldo"}, "closing_cents": {"type": "integer", "description": "Utgående saldo"},
+             "date_from": DATE, "date_to": DATE,
+             "document": {"type": "object", "description": "Where the statement is kept", "properties": {"label": S, "url": S, "ref": S}},
+             "bookings": {"type": "array", "items": {"type": "object", "properties": {
+                 "row": I, "rows": {"type": "array", "items": I, "description": "Several rows of the same kind: one verification each"},
+                 "account_code": S, "vat_rate": {"type": "integer", "enum": [25, 12, 6, 0]},
+                 "vat_cents": {"type": "integer", "description": "The VAT on the receipt, when it is not simply the rate"},
+                 "lines": LINES, "template_id": I, "description": S, "reference": S, "documents": DOCS,
+                 "entry_date": {"type": "string", "description": "Only when the row's month is closed"}, "allow_duplicate": B}}},
+             "row": I, "voucher": S, "vouchers": {"type": "array", "items": S}, "entry_id": I, "entry_ids": {"type": "array", "items": I},
+             "show": {"type": "string", "enum": ["all", "unbooked"]}, "post": B, "limit": I, "offset": I, "reason": S}, ["action"])),
     ("manage_journal_entry_document", t_documents, False,
      "The documents a verification rests on (Bokföringslagen 5 kap. 7 §): list, attach, remove. A document is a link or "
      "a reference to where it is kept: ref 'scan:412' for AgentScan document 412 (then mark that document with the "

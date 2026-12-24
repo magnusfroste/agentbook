@@ -379,6 +379,8 @@ def import_file(book, raw, sections, by, dry_run=True, series_from_file=True, co
                 num = db.execute("SELECT COALESCE(MAX(number),0)+1 FROM entries WHERE series=? AND fiscal_year=?", (series, fy)).fetchone()[0]
             db.execute("UPDATE entries SET status='posted', number=?, posted_by=?, posted_at=? WHERE id=?", (num, by, now_utc(), eid))
             n += 1
+        import bank
+        bank.tick_all(book, db, by)
         if moves:  # an earlier year is finished: close its months, so nothing in it can move the later years
             for m in book.months(book.fy_range(ob_year)[0], book.fy_range(ob_year)[1]):
                 tot = db.execute("SELECT COUNT(DISTINCT e.id), COALESCE(SUM(l.debit_cents),0) FROM entries e JOIN lines l ON l.entry_id=e.id "

@@ -298,6 +298,32 @@ def check_books(book, as_of=None):
         add("medium", "NO_DOCUMENT", f"{n_bare} posted verification(s) have no document attached. Bokföringslagen (5 kap. 7 §) "
             "wants the underlag on each: the receipt, invoice or statement it was booked from.",
             {"tool": "manage_journal_entry", "args": {"action": "list", "without_documents": True}}, count=n_bare)
+    import bank
+    statements = bank.listing(book)
+    open_ = [s for s in statements if s["unbooked"]]
+    if open_:
+        n = sum(s["unbooked"] for s in open_)
+        add("medium", "BANK_ROWS_UNBOOKED", f"{n} row(s) on bank statement {', '.join(str(s['id']) for s in open_)} are not booked "
+            f"({kr(sum(s['unbooked_cents'] for s in open_))}).",
+            {"tool": "manage_bank_statement", "args": {"action": "get", "statement_id": open_[0]["id"], "show": "unbooked"}}, count=n)
+    off = [s for s in statements if not s["unbooked"] and not s.get("in_drafts") and not s["agrees"]]
+    if off:
+        s = off[-1]
+        add("high", "BANK_DIFFERS", f"Every row of bank statement {s['id']} is booked, but on {s['date_to']} the book has {kr(s['book_balance_cents'])} on "
+            f"{s['account_code']} and the statement {kr(s['closing_cents'])}: {kr(s['difference_cents'])} apart. get says why.",
+            {"tool": "manage_bank_statement", "args": {"action": "get", "statement_id": s["id"]}}, count=len(off), statement=s["id"])
+    gaps_ = [s for s in statements if s.get("gap_before")]
+    if gaps_:
+        s = gaps_[0]
+        add("low", "BANK_STATEMENT_GAP", f"Statement {s['id']} ({s['account_code']}) opens on {s['date_from']} with {kr(s['opening_cents'])}, but the one before closed on "
+            f"{s['gap_before']['after']} with {kr(s['gap_before']['closed_with_cents'])}: a statement is missing between them.",
+            {"tool": "manage_bank_statement", "args": {"action": "list"}}, count=len(gaps_))
+    n_receipt = book.q1(f"SELECT COUNT(*) FROM entries e WHERE {bank.NO_RECEIPT}")[0]
+    if n_receipt:
+        some = [ledger.voucher(r) for r in book.q(f"SELECT * FROM entries e WHERE {bank.NO_RECEIPT} ORDER BY e.entry_date LIMIT 10")]
+        add("medium", "RECEIPT_MISSING", f"{n_receipt} purchase(s) rest on the bank statement alone ({', '.join(some)}): it shows the payment, not what was "
+            "bought. Attach the receipt or invoice; without it the VAT is not deductible.",
+            {"tool": "manage_journal_entry_document", "args": {"action": "attach", "voucher": some[0]}}, count=n_receipt)
     # the same thing booked twice
     dups = book.q("SELECT a.id, b.id, a.entry_date FROM entries a JOIN entries b ON b.id > a.id AND b.entry_date = a.entry_date "
                   "AND COALESCE(a.reference, '') <> '' AND lower(trim(a.reference)) = lower(trim(b.reference)) "
@@ -430,6 +456,12 @@ def month_close_checklist(book, month):
                                            "No verification booked here lacks a document.") + imported,
           blocking=False, fix={"tool": "manage_journal_entry", "args": {"action": "list", "without_documents": True,
                                                                          "date_from": first, "date_to": last}})
+    import bank
+    n_bank, bank_sum, sid = bank.left_unbooked(book, first, last)
+    if n_bank or book.q1("SELECT 1 FROM bank_rows WHERE row_date BETWEEN ? AND ? LIMIT 1", (first, last)):
+        check("bank_rows_booked", not n_bank, "Every row of the bank statement is booked." if not n_bank else
+              f"{n_bank} row(s) of the bank statement in the month ({kr(bank_sum)}) are not booked. Closed now, they are booked in a later month.",
+              blocking=False, fix={"tool": "manage_bank_statement", "args": {"action": "get", "statement_id": sid, "show": "unbooked"}})
     left = left_unbooked(book, first, last)
     check("expenses_booked", not left["expenses"], "Every expense of the month is booked." if not left["expenses"] else
           f"{left['expenses']} expense(s) of the month ({kr(left['expenses_cents'])}) are not booked: they are in no report, or the "
