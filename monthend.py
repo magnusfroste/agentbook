@@ -388,20 +388,21 @@ def report(book, month=None):
     for key, total in ROWS:
         cells = {c: inc[total or key] for c, inc in cols.items()}
         if total or any(cells.values()):
-            rows.append({"key": key, "label": LABELS[key], **({"total": True} if total else {}), "amounts_cents": cells})
+            rows.append({"key": key, "label": LABELS[key], **({"total": True} if total else {}), "amounts_cents": cells, "in_kr": {c: kr(n) for c, n in cells.items()}})
     tb = {a["account_code"]: a["closing_cents"] for a in reports.trial_balance(book, to_date=last, fiscal_year=book.fy_of(last))["accounts"]}
     of = lambda *starts: sum(n for c, n in tb.items() if c.startswith(starts))
     check = checklist(book, m)
     open_ = [x for x in check["checks"] if not x["ok"] and x["check"] not in ("month_ended", "previous_month_closed")]
+    position = {"bank_and_cash": of("19"), "tax_account": of("163"), "customers_owe": of("15"), "suppliers_owed": -of("244"),
+                "vat_to_pay": -of("26"), "paid_ahead": of("17"), "accrued_and_received_ahead": -of("29")}
     margin = lambda inc: round(100 * inc["operating_result_cents"] / inc["net_sales"], 1) if inc["net_sales"] > 0 else None
     return {"month": m, "company": book.setting("company_name") or None, "status": check["status"], "preliminary": check["status"] == "open",
             "columns": {k: {"from_date": spans[k][0], "to_date": spans[k][1]} for k in cols}, "sign": "income positive, costs negative", "rows": rows,
             "operating_margin_percent": {k: margin(inc) for k, inc in cols.items()},
             "changes": changes(book, m), "entries": book.q1("SELECT COUNT(*) FROM entries WHERE status='posted' AND entry_date BETWEEN ? AND ?", (first, last))[0],
-            "position_cents": {"as_of": last, "bank_and_cash": of("19"), "tax_account": of("163"), "customers_owe": of("15"), "suppliers_owed": -of("244"),
-                               "vat_to_pay": -of("26"), "paid_ahead": of("17"), "accrued_and_received_ahead": -of("29")},
+            "position_cents": {"as_of": last, **position}, "position_in_kr": {k: kr(v) for k, v in position.items() if v},
             "open_questions": [{k: v for k, v in x.items() if k not in ("ok", "blocking", "fix")} for x in open_],
-            "note": "Give the person the result, what changed and why in your own words, then the open questions. An amount not in a column means the book does not reach that far back."}
+            "note": "Quote amounts from in_kr as they stand: they are in kronor, the _cents ones in öre. Give the person the result, what changed and why in your own words, then the open questions. An amount not in a column means the book does not reach that far back."}
 
 
 def changes(book, month, most=6):
@@ -424,4 +425,5 @@ def changes(book, month, most=6):
         rows = book.q("SELECT e.id, e.series, e.number, e.description, l.credit_cents - l.debit_cents AS n FROM lines l JOIN entries e ON e.id=l.entry_id WHERE e.status='posted' "
                       "AND l.account_code=? AND e.entry_date BETWEEN ? AND ? ORDER BY ABS(n) DESC, e.id LIMIT 3", (x["account_code"], month + "-01", month_end(month)))
         x["because"] = [{"entry_id": r["id"], "voucher": voucher(r), "what": r["description"], "amount_cents": r["n"]} for r in rows]
-    return [{**x, "compared_with_months": len(before)} for x in out[:most]]
+    return [{**x, "compared_with_months": len(before), "in_kr": {"now": kr(x["amount_cents"]), "usually": kr(x["usual_cents"]), "difference": kr(x["difference_cents"])}}
+            for x in out[:most]]
