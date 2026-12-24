@@ -1313,9 +1313,9 @@ class Book:
             url, ref = str(d.get("url") or "").strip() or None, str(d.get("ref") or "").strip() or None
             sha = str(d.get("sha256") or "").strip().lower() or None
             if not label or not (url or ref):
-                raise Refused("BAD_DOCUMENT", f"document {i}: a label and a url or a ref (like scan:412) are required.")
+                raise Refused("BAD_DOCUMENT", f"document {i}: a label and a url or a ref (like scan:412) are required. For a file with no address, its name is the ref.")
             if url and not re.match(r"https?://", url):
-                raise Refused("BAD_DOCUMENT", f"document {i}: url must start with http(s)://.")
+                raise Refused("BAD_DOCUMENT", f"document {i}: url must start with http(s)://. For a file with no such address, give its name as ref instead.")
             if sha and not re.fullmatch(r"[0-9a-f]{64}", sha):
                 raise Refused("BAD_DOCUMENT", f"document {i}: sha256 is 64 hex characters.")
             out.append({"label": label[:200], "url": url and url[:1000], "ref": ref and ref[:200], "sha256": sha})

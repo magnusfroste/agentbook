@@ -167,6 +167,34 @@ def booked_late(book, month):
             if re.search(rf"\b{name}\b", r["description"].lower()) and not re.search(r"\b20\d\d\b", r["description"].replace(month[:4], ""))]
 
 
+def waits_without_plan(book, last):
+    """What lies on 17xx (paid ahead) and 296x-299x (accrued, received ahead), booked by hand, and no plan will bring back: a part of a
+    yearly premium set aside and forgotten, an accrual nobody turns back when the invoice comes."""
+    accs = [r[0] for r in book.q("SELECT code FROM accounts WHERE code LIKE '17%' OR code BETWEEN '2960' AND '2999' ORDER BY code")]
+    out = []
+    for acc in accs:
+        # one that brings its own amount to the account (move) says nothing about what was there before
+        ps = book.q("SELECT source_entry_id, total_cents FROM plans WHERE balance_account=? AND move=0 AND status<>'stopped' AND kind IN ('prepaid_cost','prepaid_income')", (acc,))
+        sources, loose = {p[0] for p in ps if p[0]}, sum(p[1] for p in ps if not p[0])
+        for i in open_items(book, acc, last, "SELECT entry_id FROM plan_entries"):
+            if i.get("entry_id") in sources:
+                continue
+            if 0 < i["amount_cents"] <= loose:
+                loose -= i["amount_cents"]
+                continue
+            if abs(i["amount_cents"]) >= 100000:
+                out.append({"account_code": acc, "account_name": book.account(acc)["name"], **i})
+    return out
+
+
+def vat_before_the_invoice(book, first, last):
+    """Accruals with input VAT in them: it is deducted when the invoice is there, never on a cost estimated ahead of it."""
+    rows = book.q(f"SELECT e.id, e.series, e.number, e.entry_date, e.description, (SELECT SUM(l.debit_cents) FROM lines l WHERE l.entry_id=e.id AND l.account_code LIKE '264%') AS vat "
+                  f"FROM entries e WHERE {STANDS} AND e.entry_date BETWEEN ? AND ? AND vat > 0 AND EXISTS (SELECT 1 FROM lines l WHERE l.entry_id=e.id AND l.credit_cents>0 "
+                  "AND l.account_code BETWEEN '2960' AND '2999') ORDER BY e.entry_date, e.id", (first, last))
+    return [{"entry_id": r["id"], "voucher": voucher(r), "date": r["entry_date"], "what": r["description"], "amount_cents": r["vat"]} for r in rows]
+
+
 def not_written_down(book, last):
     """Assets that wear out, with a value left, and neither a plan nor depreciation booked in the last twelve months."""
     fy = book.fy_of(last)
@@ -287,15 +315,22 @@ def checklist(book, month):
               fix={"tool": "manage_accrual_plan", "args": {"action": "book", **({"month": m} if last <= today else {})}},
               parts=[{"plan": p["id"], "name": p["name"], "part": w, "month": mm, "amount_cents": n_} for p, x in parts for w, mm, n_ in x][:40])
     beyond, late = reach_beyond(book, first, last), booked_late(book, m)
+    alone, vat_ahead = waits_without_plan(book, last), vat_before_the_invoice(book, first, last)
     waits = book.q1("SELECT COUNT(*) FROM plans WHERE status='proposed'")[0]
     says = ([f"may belong to more months than this one: {names([x['voucher'] + ' ' + x['what'] + ' ' + kr(x['amount_cents']) for x in beyond])}"] if beyond else []) + \
            ([f"booked later but may belong here: {names([x['voucher'] + ' ' + x['what'] + ' ' + kr(x['amount_cents']) for x in late])}"] if late else []) + \
+           ([f"set aside with no plan that brings it back: {names([(x.get('voucher') or 'opening balance') + ' ' + kr(x['amount_cents']) + ' on ' + x['account_code'] for x in alone])} "
+             "(17xx: make a plan from it, kind=prepaid_cost, source_voucher, months left, start_month; 29xx: turn it back when the invoice comes, or void it and make an accrued_cost plan, which does)"]
+            if alone else []) + \
+           ([f"input VAT deducted before there is an invoice: {names([x['voucher'] + ' ' + kr(x['amount_cents']) for x in vat_ahead])}; void it and accrue the cost without VAT"] if vat_ahead else []) + \
            ([f"{waits} plan(s) wait for the person's approval"] if waits else [])
     check("accruals", not says, "Nothing booked in the month looks like it belongs to other months." if not says else
           "To ask the person about: " + "; ".join(says) + ". What covers several months is spread with manage_accrual_plan (kind=prepaid_cost, source_voucher, months).",
           blocking=False, fix={"tool": "manage_accrual_plan", "args": {"action": "create", "kind": "prepaid_cost", "source_voucher": beyond[0]["voucher"], "fiscal_year": book.fy_of(beyond[0]["date"]),
-                               "result_account": beyond[0]["account_code"], "months": "<how many>"}} if beyond else {"tool": "manage_accrual_plan", "args": {"action": "list"}},
-          spread=beyond[:20], belongs_here=late[:20], to_approve=waits)
+                               "result_account": beyond[0]["account_code"], "months": "<how many>"}} if beyond else
+          {"tool": "manage_accrual_plan", "args": {"action": "create", "kind": "prepaid_cost", "source_voucher": alone[0]["voucher"], "fiscal_year": book.fy_of(alone[0]["date"]),
+                                                   "months": "<how many are left>", "start_month": add_months(m, 1)}} if alone and alone[0].get("voucher") and alone[0]["account_code"][:2] == "17" else {"tool": "manage_accrual_plan", "args": {"action": "list"}},
+          spread=beyond[:20], belongs_here=late[:20], set_aside=alone[:20], vat_ahead=vat_ahead[:20], to_approve=waits)
     worn = not_written_down(book, last)
     if worn:
         check("depreciation", False, "Assets with no depreciation plan: " + names([f"{w['account_code']} {w['account_name']} {kr(w['value_cents'])}" for w in worn])

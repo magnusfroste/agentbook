@@ -344,6 +344,34 @@ class Checklist(Base):
         self.pay("2026-06-05", "6550", 1000000, "Konsult maj")
         self.assertEqual([i["what"] for i in self.check("2026-05")[1]["accruals"]["belongs_here"]], ["Konsult maj"])
 
+    def test_set_aside_by_hand_and_forgotten(self):
+        e = self.do("manage_journal_entry", action="create", description="Årspremie", entry_date="2026-05-05", documents=DOC, lines=[
+            {"account_code": "6310", "debit_cents": 100000}, {"account_code": "1730", "debit_cents": 1100000}, {"account_code": "1930", "credit_cents": 1200000}])
+        x = self.check("2026-05")[1]["accruals"]
+        self.assertEqual((x["ok"], [(i["account_code"], i["amount_cents"]) for i in x["set_aside"]]), (False, [("1730", 1100000)]))
+        p = self.running(**{k: v for k, v in x["fix"]["args"].items() if k != "action"} | {"months": 11})
+        self.assertEqual((p["total_cents"], p["start_month"], p.get("moved_first")), (1100000, "2026-06", None))
+        self.assertTrue(self.check("2026-05")[1]["accruals"]["ok"])
+        self.now = "2026-08-02"
+        self.plan("book")
+        self.assertEqual([self.cost("6310", f"2026-0{m}") for m in (5, 6, 7)], [100000] * 3)
+        self.assertTrue(self.check("2026-07")[1]["accruals"]["ok"])
+        self.assertEqual(self.plan("create", kind="prepaid_cost", name="Utan start", source_voucher=self.do("manage_journal_entry", action="create", description="Hyra juli-sept", entry_date="2026-07-01",
+            documents=[{"label": "h", "ref": "scan:h"}], lines=[{"account_code": "5010", "debit_cents": 1000}, {"account_code": "1710", "debit_cents": 2000}, {"account_code": "1930", "credit_cents": 3000}])["voucher"],
+            months=2)["start_month"], "2026-08")
+        self.assertEqual(e["voucher"], "A1")
+
+    def test_vat_deducted_before_the_invoice(self):
+        self.do("manage_journal_entry", action="create", description="Upplupen el", entry_date="2026-05-31", documents=DOC, lines=[
+            {"account_code": "5020", "debit_cents": 200000}, {"account_code": "2640", "debit_cents": 50000}, {"account_code": "2990", "credit_cents": 250000}])
+        x = self.check("2026-05")[1]["accruals"]
+        self.assertEqual(([i["amount_cents"] for i in x["vat_ahead"]], [i["amount_cents"] for i in x["set_aside"]]), ([50000], [250000]))
+        self.plan("create", kind="accrued_cost", name="El", result_account="5020", total_cents=200000, start_month="2026-05", note="avtal")
+        self.b.set_settings({"plan_approval": "agent"}, "person")
+        self.plan("approve", plan_id=1)
+        self.plan("book")
+        self.assertEqual(len(self.check("2026-05")[1]["accruals"]["set_aside"]), 1)   # the plan's own is not named
+
     def test_the_close_says_what_was_not_settled(self):
         self.pay("2026-01-05", "6110", 100, "x")
         self.close("2026-04")
