@@ -287,6 +287,8 @@ def create(book, by, a, active):
         raise Refused("MISSING", "months is required: how many months the amount belongs to (a yearly insurance 12, a computer over five years 60)."
                       + (" Ask the person how long the asset will be used; never guess it." if kind == "depreciation" else ""))
     start = month_of(a["start_month"]) if a.get("start_month") else src["entry_date"][:7] if src else None
+    if start and not a.get("start_month") and kind in PREPAID and not move and net.get(result, 0) * sign > 0:
+        start = add_months(start, 1)  # its first month's part was booked with it
     if not start:
         raise Refused("MISSING", "start_month is required: the first month the amount belongs to, YYYY-MM.")
     books = book.books_start()
@@ -359,7 +361,8 @@ def _prepaid(book, kind, src, net, sign, result, balance, total):
         for r in book.q("SELECT move, SUM(total_cents) FROM plans WHERE source_entry_id=? AND status<>'stopped' GROUP BY move", (src["id"],)):
             taken[r[0]] = r[1]
         on_result, on_balance = net.get(result, 0) * sign - taken[1], net.get(balance, 0) * sign - taken[0]
-        for free, move in ((on_result, 1), (on_balance, 0)):
+        # what was set aside by hand comes first: the rest of such a verification is the month's own cost already
+        for free, move in ((on_balance, 0), (on_result, 1)):
             if free > 0 and (total is None or total <= free):
                 return total or free, move
         if sum(taken.values()):

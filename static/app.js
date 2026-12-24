@@ -140,6 +140,8 @@
         accruals: ["Inget som hör till andra månader", (x) => [
           x.spread ? "Kan gälla flera månader: " + x.spread.map((i) => i.voucher + " " + i.what + ", " + money(i.amount_cents) + " kr").join(" · ") + "." : "",
           x.belongs_here ? "Bokfört senare men kan höra hit: " + x.belongs_here.map((i) => i.voucher + " " + i.what + ", " + money(i.amount_cents) + " kr").join(" · ") + "." : "",
+          x.set_aside ? "Ligger på balanskonto utan plan: " + x.set_aside.map((i) => (i.voucher || L.ckOpening) + ", " + money(i.amount_cents) + " kr på " + i.account_code).join(" · ") + ". Be agenten göra en plan, så kommer det tillbaka rätt månad." : "",
+          x.vat_ahead ? "Moms avdragen innan fakturan har kommit: " + x.vat_ahead.map((i) => i.voucher + ", " + money(i.amount_cents) + " kr").join(" · ") + "." : "",
           x.to_approve ? x.to_approve + " planer väntar på ditt godkännande." : ""].filter(Boolean).join(" ")],
         depreciation: ["Avskrivningar", (x) => "Tillgångar utan avskrivningsplan: " + x.assets.map((a) => a.account_code + " " + a.account_name + ", " + money(a.value_cents) + " kr").join(" · ") + ". Bestäm hur länge de används, senast vid bokslutet."],
       },
