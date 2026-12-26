@@ -148,7 +148,7 @@ class Gaps(unittest.TestCase):
         e = expenses.approve(self.b, "person", rid)["verification"]["id"]
         docs = self.b.entry_out(e)["documents"]
         self.assertEqual((docs[1]["url"], docs[1]["label"]), ("https://example.com/f1.pdf", "Kvitto Serverhotell GmbH F1 2026-10-14"))
-        self.assertIn(f"entry_id={e}", self.refused("EXPENSE_IS_FINAL", "manage_expenses", action="update", expense_id=x["id"], reference="F2"))
+        self.assertIn("expense_id and document", self.refused("EXPENSE_IS_FINAL", "manage_expenses", action="update", expense_id=x["id"], reference="F2"))
 
     def test_mileage_in_a_waiting_report_keeps_its_rate(self):
         x = self.call("manage_expenses", action="create", person="Anna", kind="mileage", distance_km=10, purpose="Kundbesök", spent_on="2026-11-01")
@@ -162,6 +162,58 @@ class Gaps(unittest.TestCase):
         s = {x["step"]: x for x in yearend.checklist(self.b, 2026)["steps"]}
         self.assertEqual((s["documents"]["status"], s["documents"]["receipts_missing"]), ("ask", 1))
         self.assertNotIn("not complete", s["vat_settled"]["text"])
+
+    # 2026-12-26: 180 booked expenses without a receipt, and the year-end said every document was there
+    def documents(self, **kw):
+        return {x["step"]: x for x in yearend.checklist(self.b, 2026, **kw)["steps"]}["documents"]
+
+    def test_a_booked_expense_without_a_receipt_is_still_missing_it(self):
+        x = self.x()
+        y = self.call("manage_expenses", action="create", person="Anna", spent_on="2026-10-20", merchant="Pappershandeln", purpose="Pärmar",
+                      account_code="6110", total_cents=5000, vat_cents=1000, vat_rate=25)
+        e = expenses.approve(self.b, "person", self.call("generate_monthly_expense_report", person="Anna", month="2026-10")["id"])["verification"]["id"]
+        self.assertEqual((self.documents()["status"], self.documents()["receipts_missing"], self.documents()["count"]), ("ask", 2, 0))
+        self.assertEqual(self.codes()["EXPENSE_RECEIPT_MISSING"]["count"], 2)
+        month = {c["check"]: c for c in self.call("month_close_checklist", month="2026-10")["checks"]}["documents_attached"]
+        self.assertEqual((month["ok"], month["blocking"], month["receipts_missing"], month["fix"]["tool"]), (False, False, 2, "manage_expenses"))
+        self.assertIn("2 expense(s) lack their receipt", self.documents(confirmed=["documents"])["text"])
+        # found later: the receipt goes on the verification, as that expense's; the month may be closed by then
+        self.call("close_accounting_period", through="2026-10")
+        u = self.call("manage_expenses", action="update", expense_id=x["id"], document={"ref": "scan:9"})
+        self.assertEqual((u["document"]["ref"], u["verification"]["id"]), ("scan:9", e))
+        self.call("manage_expenses", action="update", expense_id=x["id"], document={"ref": "scan:9"})  # again: nothing new
+        self.assertEqual([(d["ref"], d.get("expense_id")) for d in self.b.entry_out(e)["documents"]][1:], [("scan:9", x["id"])])
+        self.assertIn("scan:9", self.refused("DUPLICATE", "manage_expenses", action="update", expense_id=y["id"], document={"ref": "scan:9"}))
+        self.assertEqual([r["id"] for r in self.call("manage_expenses", action="list", without_receipt=True)["expenses"]], [y["id"]])
+        self.call("manage_expenses", action="update", expense_id=y["id"], document={"url": "https://example.com/p.pdf"})
+        self.assertEqual(self.documents()["status"], "done")
+        self.assertNotIn("EXPENSE_RECEIPT_MISSING", self.codes())
+        self.assertFalse([w for w in self.call("list_expense_reports", report_id=u["report_id"])["warnings"] if w.startswith("No receipt")])
+        # taken off the verification, it is missing again
+        self.call("manage_journal_entry_document", action="remove", attachment_id=self.b.entry_out(e)["documents"][-1]["id"], reason="fel kvitto")
+        self.assertEqual(self.documents()["receipts_missing"], 1)
+
+    def test_receipts_put_on_the_verification_itself_count(self):
+        x, _ = self.x(), self.call("manage_expenses", action="create", person="Anna", spent_on="2026-10-20", merchant="Pappershandeln", purpose="Pärmar",
+                                   account_code="6110", total_cents=5000, vat_cents=1000, vat_rate=25)
+        e = expenses.approve(self.b, "person", self.report())["verification"]["id"]
+        self.call("manage_journal_entry_document", action="attach", entry_id=e, documents=[{"label": "Kvitto", "ref": "scan:1"}])
+        self.assertEqual(self.documents()["receipts_missing"], 2)  # which of the two it is for is not said
+        self.call("manage_expenses", action="update", expense_id=x["id"], document={"ref": "scan:1"})  # now it is
+        self.assertEqual((self.documents()["receipts_missing"], len(self.b.entry_out(e)["documents"])), (1, 2))
+        self.call("manage_journal_entry_document", action="attach", entry_id=e, documents=[{"label": "Kvitto", "ref": "scan:2"}])
+        self.assertEqual(self.documents()["status"], "done")
+
+    def test_a_receipt_that_came_later_stays_when_the_report_is_taken_back(self):
+        x = self.x()
+        rid = self.report()
+        expenses.approve(self.b, "person", rid)
+        self.call("manage_expenses", action="update", expense_id=x["id"], document={"ref": "scan:9"})
+        ledger.CREATIVE = True
+        self.addCleanup(setattr, ledger, "CREATIVE", False)
+        self.call("approve_expense_report", report_id=rid, decision="reject", reason="om")
+        got = self.call("manage_expenses", action="get", expense_id=x["id"])
+        self.assertEqual((got["status"], got["document"]["ref"]), ("unreported", "scan:9"))
 
     # 7
     def test_many_months_close_in_one_call_or_none(self):

@@ -8,6 +8,7 @@ import re
 from datetime import date, timedelta
 
 import bank
+import expenses
 import ledger
 import plans
 import reports
@@ -249,11 +250,13 @@ def checklist(book, month):
     bare, sie_bare = book.q1(f"SELECT COALESCE(SUM(e.origin<>'sie'), 0), COALESCE(SUM(e.origin='sie'), 0) FROM entries e "
                              f"WHERE {ledger.NEEDS_DOCUMENT} AND e.entry_date BETWEEN ? AND ?", (first, last))
     imported = f" {sie_bare} imported from SIE have no document here (their underlag is in the system they came from)." if sie_bare else ""
-    check("documents_attached", not bare, (f"{bare} verification(s) booked here without a document." if bare else
-                                           "Every verification booked here has its document." if not sie_bare else
-                                           "No verification booked here lacks a document.") + imported,
-          blocking=False, fix={"tool": "manage_journal_entry", "args": {"action": "list", "without_documents": True,
-                                                                         "date_from": first, "date_to": last}})
+    noreceipt = expenses.rows(book, date_from=first, date_to=last, without_receipt=True, limit=1)["total"]
+    lack = ([f"{bare} verification(s) booked here without a document."] if bare else []) + ([f"{noreceipt} expense(s) without a receipt."] if noreceipt else [])
+    check("documents_attached", not lack, (" ".join(lack) or ("Every verification booked here has its document." if not sie_bare else
+                                                              "No verification booked here lacks a document.")) + imported,
+          blocking=False, fix={"tool": "manage_journal_entry", "args": {"action": "list", "without_documents": True, "date_from": first, "date_to": last}}
+          if bare or not noreceipt else {"tool": "manage_expenses", "args": {"action": "list", "without_receipt": True, "date_from": first, "date_to": last}},
+          **({"receipts_missing": noreceipt} if noreceipt else {}))
 
     # does the book agree with the bank, the tax account, the customers and the suppliers
     n_bank, bank_sum, sid = bank.left_unbooked(book, first, last)

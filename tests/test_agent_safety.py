@@ -25,7 +25,7 @@ T = {t[0]: t[1] for t in tools.TOOLS}
 LINES = [{"account_code": "6540", "debit_cents": 10000}, {"account_code": "1930", "credit_cents": 10000}]
 
 
-def sie_file(org="556616-1658"):
+def sie_file(org="556677-8899"):
     text = (f"#FLAGGA 0\r\n#SIETYP 4\r\n#FNAMN \"Test AB\"\r\n#ORGNR {org}\r\n#RAR 0 20260101 20261231\r\n"
             "#VER \"A\" \"1\" 20260205 \"Hyra\"\r\n{\r\n#TRANS 5010 {} 500.00\r\n#TRANS 1930 {} -500.00\r\n}\r\n")
     return text.encode("cp437")
@@ -34,7 +34,7 @@ def sie_file(org="556616-1658"):
 class Base(unittest.TestCase):
     def setUp(self):
         self.b = ledger.Book("safe", path=os.path.join(tempfile.mkdtemp(), "book.sqlite"))
-        self.b.set_settings({"company_name": "Test AB", "org_number": "556616-1658", "legal_form": "AB"}, "person")
+        self.b.set_settings({"company_name": "Test AB", "org_number": "556677-8899", "legal_form": "AB"}, "person")
 
     def je(self, **kw):
         return T["manage_journal_entry"](self.b, {"action": "create", "description": "AutoVersio", "entry_date": "2026-12-01",
@@ -170,7 +170,7 @@ class Upload(unittest.TestCase):
     def test_a_file_is_sent_as_bytes_and_imported_by_its_id(self):
         import server
         b = ledger.book("upl")
-        b.set_settings({"org_number": "556616-1658"}, "person")
+        b.set_settings({"org_number": "556677-8899"}, "person")
         httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         self.addCleanup(httpd.shutdown)

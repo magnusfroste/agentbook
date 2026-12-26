@@ -410,7 +410,7 @@ def check_books(book, as_of=None):
     noreceipt = expenses.rows(book, without_receipt=True, limit=1)["total"]
     if noreceipt:
         add("medium", "EXPENSE_RECEIPT_MISSING", f"{noreceipt} expense(s) have no receipt attached: without one the cost and "
-            "its VAT are not deductible. Attach it (manage_expenses action=update document=...), also while the report waits.",
+            "its VAT are not deductible. Attach it (manage_expenses action=update expense_id=... document=...), also when it is booked.",
             {"tool": "manage_expenses", "args": {"action": "list", "without_receipt": True}}, count=noreceipt)
     waiting = book.q1("SELECT COUNT(*) FROM invoices WHERE send_request IS NOT NULL")[0]
     if waiting:

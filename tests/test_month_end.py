@@ -26,7 +26,7 @@ class Base(unittest.TestCase):
 
     def setUp(self):
         self.b = ledger.Book("month", path=os.path.join(tempfile.mkdtemp(), "book.sqlite"))
-        self.b.set_settings({"company_name": "Test AB", "org_number": "556616-1658", "legal_form": "AB"}, "person")
+        self.b.set_settings({"company_name": "Test AB", "org_number": "556677-8899", "legal_form": "AB"}, "person")
         self.now = self.TODAY
         self.b.today = lambda: self.now
         self.b.set_opening(2026, [{"account_code": "1930", "amount_cents": 50000000}, {"account_code": "2081", "amount_cents": -50000000}], "person")

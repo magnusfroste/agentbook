@@ -1,4 +1,5 @@
 """Bank statements: rows that add up, each booked once, and what is left. From the whole-year test of 2026-12-24."""
+import base64
 import os
 import sys
 import tempfile
@@ -28,7 +29,7 @@ CSV = """Bokföringsdag;Text;Belopp;Saldo
 class Base(unittest.TestCase):
     def setUp(self):
         self.b = ledger.Book("bank", path=os.path.join(tempfile.mkdtemp(), "book.sqlite"))
-        self.b.set_settings({"company_name": "Test AB", "org_number": "556616-1658", "legal_form": "AB"}, "person")
+        self.b.set_settings({"company_name": "Test AB", "org_number": "556677-8899", "legal_form": "AB"}, "person")
         self.b.today = lambda: "2026-12-10"
         self.b.set_opening(2026, [{"account_code": "1930", "amount_cents": 1000000}, {"account_code": "2081", "amount_cents": -1000000}], "person")
 
@@ -92,10 +93,35 @@ class TakingIn(Base):
     def test_banks_name_their_columns_differently(self):
         for text in ('Bokföringsdatum,Valutadatum,Text,Insättning/uttag\n', "Datum\tText\tKommentar\n"):
             self.refused("NOT_CSV", bank.read_csv, text)
-        r = bank.read_csv("Transaktionsdag;Beskrivning;Meddelande;Insättningar;Uttag;Saldo\n2026-03-01;Swish;Kaffe;\"1 000,50\";;2 000,50\n2026-03-02;Hyra;;;500;1500,50".encode("cp1252"))
+        r, _ = bank.read_csv("Transaktionsdag;Beskrivning;Meddelande;Insättningar;Uttag;Saldo\n2026-03-01;Swish;Kaffe;\"1 000,50\";;2 000,50\n2026-03-02;Hyra;;;500;1500,50".encode("cp1252"))
         self.assertEqual([(x["text"], x["amount_cents"], x["balance_cents"]) for x in r], [("Swish Kaffe", 100050, 200050), ("Hyra", -50000, 150050)])
         self.assertEqual([bank.money_text(x) for x in ("−1.234,56 kr", "1,234.56", "12", "50,00-")], [-123456, 123456, 1200, -5000])
         self.refused("NOT_CSV", bank.read_csv, b"PK\x03\x04...")
+
+    def test_the_tax_accounts_file_has_no_heading(self):
+        """Skatteverket's export: the company first, no heading, the balances on lines of their own."""
+        text = ('\ufeff"TEST AB";"556677-8899";"";""\r\n"";"";"";""\r\n"";"Ingående saldo 2026-01-01";"";"506"\r\n"2026-01-03";"Intäktsränta";"1";"507"\r\n'
+                '"2026-01-17";"Inbetalning bokförd 260116";"1 000";"1 507"\r\n"2026-01-19";"Debiterad preliminärskatt";"-1 000";"507"\r\n'
+                '"";"Utgående saldo 2026-01-31";"";"507"\r\n')
+        s = self.bank("add", content_base64=base64.b64encode(text.encode()).decode())
+        self.assertEqual((s["account_code"], s["date_from"], s["date_to"], s["opening_cents"], s["closing_cents"], s["rows"]),
+                         ("1630", "2026-01-01", "2026-01-31", 50600, 50700, 3))
+        self.assertEqual([(r["date"], r["text"], r["amount_cents"]) for r in s["statement_rows"]][1], ("2026-01-17", "Inbetalning bokförd 260116", 100000))
+        self.assertEqual(bank.read_csv(text)[0], bank.read_csv(text.encode("cp1252", "ignore"))[0])
+        # one row is enough when the file says what it opened with; what the caller says goes before the file
+        one = "".join(ln + "\r\n" for ln in text.split("\r\n") if "Inbet" not in ln and "Debit" not in ln)
+        self.assertEqual(bank.read_csv(one)[0][0]["amount_cents"], 100)
+        self.bank("remove", statement_id=s["id"], reason="om")
+        self.assertEqual(self.bank("add", csv=text, account_code="1640")["account_code"], "1640")
+
+    def test_without_a_heading_the_columns_are_proved_or_refused(self):
+        rows, frame = bank.read_csv("2026-02-02;Kund;1250,00;10104,50\n2026-01-30;Avgift;-95,50;8854,50\n2026-01-16;Skatt;-800,00;8950,00")  # newest first
+        self.assertEqual(([r["amount_cents"] for r in rows], frame), ([125000, -9550, -80000], {}))
+        self.assertEqual(bank.read_csv("2026-01-16;8950,00;-800,00;Skatt\n2026-01-30;8854,50;-95,50;Avgift")[0][1]["balance_cents"], 885450)
+        for text in ("2026-01-16;Skatt;-800,00;8950,00\n2026-01-30;Avgift;-95,50;8854,00",  # does not run
+                     "2026-01-16;Skatt;-800,00;8950,00",                                     # one row proves nothing
+                     "2026-01-16;Skatt;-800,00\n2026-01-30;Avgift;-95,50"):                 # no balance
+            self.refused("NOT_CSV", bank.read_csv, text)
 
 
 class Booking(Base):

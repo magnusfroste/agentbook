@@ -16,6 +16,8 @@ from decimal import Decimal, InvalidOperation
 from ledger import Refused, cents, day, kr, now_utc, voucher
 
 BANK = "1930"
+TAX_ACCOUNT = "1630"
+TAX_ACCOUNT_ROW = re.compile(r"(Debiterad preliminärskatt|Tillgodoförd debiterad preliminärskatt|Inbetalning bokförd \d{6})\b")  # what only skattekontot says
 INPUT_VAT = "2641"
 OUTPUT_VAT = {25: "2611", 12: "2621", 6: "2631"}
 NEAR = 5             # days between a row and a verification that may be the same thing
@@ -98,7 +100,16 @@ def day_text(text, what="date"):
 
 
 def read_csv(raw):
-    """The rows of a bank's CSV export, whatever its columns are called; the lines above the heading are passed over."""
+    """The rows of a bank's CSV export, and what the file says around them: its balances and period, when it has no
+    heading, and that it is the tax account's (skattekontot), when it is."""
+    rows, frame = _read(raw)
+    if any(TAX_ACCOUNT_ROW.match(r["text"]) for r in rows):
+        frame["account_code"] = TAX_ACCOUNT
+    return rows, frame
+
+
+def _read(raw):
+    """Whatever the columns are called; the lines above the heading are passed over."""
     if isinstance(raw, bytes):
         if raw[:4] == b"PK\x03\x04" or raw[:4] == b"%PDF":
             raise Refused("NOT_CSV", "This is an Excel or PDF file, not CSV: export the statement as CSV, or read it and give the rows.")
@@ -106,7 +117,7 @@ def read_csv(raw):
             raw = raw.decode("utf-8-sig")
         except UnicodeDecodeError:
             raw = raw.decode("cp1252", "replace")
-    lines = [ln for ln in str(raw).splitlines() if ln.strip()]
+    lines = [ln for ln in str(raw).lstrip("\ufeff").splitlines() if ln.strip()]
 
     def columns(cells):
         cells, cols = [c.strip().strip('"').lower() for c in cells], {}
@@ -138,9 +149,66 @@ def read_csv(raw):
             out.append({"date": day_text(cell("date"), f"row {n} date"), "text": " ".join(dict.fromkeys(texts)) or "(utan text)",
                         "amount_cents": amount, "balance_cents": money_text(cell("balance"), f"row {n} balance") if cell("balance") else None,
                         "reference": cell("reference") or None})
-        return out
-    raise Refused("NOT_CSV", "No heading with a date and an amount was found (Bokföringsdag;Text;Belopp;Saldo or the like). Read the "
-                  "file yourself and give rows: [{date, text, amount_cents, balance_cents}].")
+        return out, {}
+    got = _headless(lines)
+    if got:
+        return got
+    raise Refused("NOT_CSV", "No heading with a date and an amount was found (Bokföringsdag;Text;Belopp;Saldo or the like), and without one the "
+                  "columns do not show by themselves which is the amount and which the balance. Read the file yourself and give rows: "
+                  "[{date, text, amount_cents, balance_cents}].")
+
+
+def _headless(lines):
+    """A file without a heading, as Skatteverket's from skattekontot. Which column is the amount and which the balance
+    is not guessed: the balance is the one that runs, on every row, by the other. None when no pair of columns does,
+    or more than one."""
+    def number(s):
+        try:
+            return money_text(s) if s.strip() else None
+        except Refused:
+            return None
+
+    def is_day(s):
+        try:
+            return day_text(s) if re.match(r"\d{4}-?\d\d-?\d\d$", s.strip()) else None
+        except Refused:
+            return None
+
+    for sep in (";", "\t", ","):
+        table = [[c.strip() for c in cells] for cells in csv.reader(io.StringIO("\n".join(lines)), delimiter=sep)]
+        data = [r for r in table if len(r) > 2 and is_day(r[0])]
+        if not data or len({len(r) for r in data}) > 1:
+            continue
+        # 'Ingående saldo 2026-01-01' and 'Utgående saldo 2026-12-26', which carry no date of their own
+        ends = {}
+        for r in table:
+            said = " ".join(r).lower()
+            for key in ("ingående", "utgående"):
+                if r not in data and f"{key} saldo" in said and len(r) == len(data[0]):
+                    on = re.search(r"\d{4}-\d\d-\d\d", said)
+                    ends[key] = (r, on and on.group())
+        first = ends.get("ingående")
+        cols = [i for i in range(1, len(data[0])) if all(number(r[i]) is not None for r in data)]
+
+        def runs(rows, a, b):
+            start = number(first[0][b]) if first else None
+            if start is None and len(rows) < 2:
+                return False
+            return ((start is None or start + number(rows[0][a]) == number(rows[0][b]))
+                    and all(number(x[b]) + number(y[a]) == number(y[b]) for x, y in zip(rows, rows[1:])))
+
+        pairs = [(a, b) for a in cols for b in cols if a != b and (runs(data, a, b) or runs(data[::-1], a, b))]
+        if len(pairs) != 1:
+            continue
+        a, b = pairs[0]
+        rows = [{"date": day_text(r[0]), "text": " ".join(c for i, c in enumerate(r) if i and i not in (a, b) and c) or "(utan text)",
+                 "amount_cents": number(r[a]), "balance_cents": number(r[b]), "reference": None} for r in data]
+        frame = {}
+        for key, cents_key, date_key in (("ingående", "opening_cents", "date_from"), ("utgående", "closing_cents", "date_to")):
+            if key in ends and number(ends[key][0][b]) is not None:
+                frame |= {cents_key: number(ends[key][0][b])} | ({date_key: ends[key][1]} if ends[key][1] else {})
+        return rows, frame
+    return None
 
 
 # --- taking a statement in --------------------------------------------------------------------------
