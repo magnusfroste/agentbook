@@ -168,7 +168,8 @@ class Archive(Base):
         self.put(PNG, "bild.png")
         a = self.post(documents=[{"label": "Kvitto Pappershandeln/Lund", "ref": "file:1"}])
         self.post("2026-04-01", 20000, "=SUMMA(A1)", documents=[{"ref": "file:1"}, {"label": "Avtal", "url": "https://example.com/avtal"}], allow_duplicate=True)
-        self.post("2026-05-01", 30000, "Utan underlag")
+        bare = self.post("2026-05-01", 30000, "Utan underlag")
+        self.call("manage_journal_entry", action="void", entry_id=bare["id"], entry_date="2026-05-02", reason="fel")
         self.call("manage_expense_person", action="create", name="Anna")
         self.call("manage_expenses", action="create", person="Anna", spent_on="2026-10-20", merchant="Pappershandeln", purpose="Pärmar", account_code="6110", total_cents=5000,
                   vat_cents=1000, vat_rate=25, document={"ref": "file:2"})
@@ -184,7 +185,7 @@ class Archive(Base):
     def test_the_zip_says_which_file_belongs_to_what(self):
         self.year()
         said = self.call("export_accounting", fiscal_year=2026, format="archive")
-        self.assertEqual((said["verifications"], said["files"], said["verifications_without_document"], said["files_on_nothing"]), (4, 2, 1, 1))
+        self.assertEqual((said["verifications"], said["files"], said["verifications_without_document"], said["files_on_nothing"]), (5, 2, 1, 1))
         p, made = self.build()
         self.assertEqual((made["files"], "problems" in made), (2, False))
         with zipfile.ZipFile(p) as z:
@@ -198,6 +199,7 @@ class Archive(Base):
             self.assertIn("A2;2026-04-01;'=SUMMA(A1);", reg)  # a text is not a formula
             self.assertIn("https://example.com/avtal", reg)
             self.assertIn("A3;2026-05-01;Utan underlag;300,00;(inget underlag)", reg)
+            self.assertIn("(rättelse)", reg)
             self.assertIn("Verifikationer utan underlag: 1", z.read("LÄS MIG.txt").decode())
             for line in z.read("SHA256SUMS").decode().splitlines():
                 sha, name = line.split("  ", 1)
@@ -228,7 +230,7 @@ class Archive(Base):
         dry = self.load(new, p)
         self.assertEqual((dry["dry_run"], dry["documents"]["files"], new.q1("SELECT COUNT(*) FROM entries")[0], new.q1("SELECT COUNT(*) FROM files")[0]), (True, 3, 0, 0))
         got = self.load(new, p, dry_run=False)
-        self.assertEqual((got["sie"]["imported"]["verifications"], got["documents"]["files"], "damaged" in got["documents"]), (4, 3, False))
+        self.assertEqual((got["sie"]["imported"]["verifications"], got["documents"]["files"], "damaged" in got["documents"]), (5, 3, False))
         for y in (self.b, new):
             y.rows = [(a["account_code"], a["closing_cents"]) for a in reports.trial_balance(y, fiscal_year=2026)["accounts"]]
         self.assertEqual(self.b.rows, new.rows)
