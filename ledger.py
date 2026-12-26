@@ -26,7 +26,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get("DATA_DIR", "/data")
 # Creative mode: for a book being put together after the fact (a year not booked as it went, receipts found
 # in the mail later) or for testing: a posted verification can be changed or deleted, a closed month reopened
-# by an agent, and an SIE file imported over again from scratch. Everything is still in the history. A book
+# by an agent, and an SIE file imported over again from scratch. The agent does everything itself: nothing waits
+# for a person's approval, whatever the settings say. Everything is still in the history. A book
 # run like this is not a book under Bokföringslagen (5 kap. 5 §: an entry is permanent); the page and the
 # agent are told so. ALLOW_DELETE_POSTED, its first name, still turns it on for every book.
 # CREATIVE_MODE=true (or all) is every book; a list of book names (main,demo) is only those; false is none.
@@ -439,6 +440,11 @@ class Book:
     def creative(self):
         """CREATIVE_MODE covers this book: every book, or this one named in the list."""
         return CREATIVE or self.slug in CREATIVE_BOOKS
+
+    @property
+    def holds_drafts(self):
+        """What an agent books waits as a draft for a person. Never in creative mode, where the agent does it all."""
+        return self.setting("agent_posting") == "draft" and not self.creative
 
     def __init__(self, slug, path=None):
         if not SLUG.fullmatch(slug):
@@ -1125,32 +1131,39 @@ class Book:
         tied = self._tied(entry_id)
         if tied:
             raise Refused("LINKED", f"{voucher(e)} is the booking of {tied[0]}, which would point at nothing. "
-                          + ("Credit the invoice instead." if "invoice" in tied[0] else "Leave it, or start the book anew."))
-        if e["reversed_by_id"] or self.q1("SELECT 1 FROM entries WHERE reverses_id=?", (entry_id,)):
-            raise Refused("LINKED", f"{voucher(e)} has a reversal: delete the reversal first.")
-        if self.q1("SELECT 1 FROM periods WHERE month=?", (e["entry_date"][:7],)):
-            raise Refused("PERIOD_CLOSED", f"{e['entry_date'][:7]} is closed: reopen it first.")
-        total = self.q1("SELECT COALESCE(SUM(debit_cents), 0) FROM lines WHERE entry_id=?", (entry_id,))[0]
-        import bank
+                          + ("Credit the invoice instead." if "invoice" in tied[0] else
+                             "Undo the report instead: approve_expense_report decision=reject."))
+        self._removable(e)
         with self.tx() as db, self._unguarded(db):
-            bank.release(self, db, entry_id, by, "verifikationen togs bort")
-            if e["reverses_id"]:
-                db.execute("UPDATE entries SET reversed_by_id=NULL WHERE id=?", (e["reverses_id"],))
-            db.execute("DELETE FROM attachments WHERE entry_id=?", (entry_id,))
-            db.execute("DELETE FROM lines WHERE entry_id=?", (entry_id,))
-            db.execute("DELETE FROM entries WHERE id=?", (entry_id,))
-            self.note(db, by, "posted_deleted", entry_id, voucher=voucher(e), description=e["description"],
-                      total_cents=total, **({"reason": reason} if reason else {}))
+            self._remove_posted(db, e, by, reason)
         return {"deleted": entry_id, "voucher": voucher(e), "creative_mode": True,
                 "note": "Creative mode: the verification is gone and its number is a gap in the series."}
 
+    def _removable(self, e):
+        if e["reversed_by_id"] or self.q1("SELECT 1 FROM entries WHERE reverses_id=?", (e["id"],)):
+            raise Refused("LINKED", f"{voucher(e)} has a reversal: delete the reversal first.")
+        if self.q1("SELECT 1 FROM periods WHERE month=?", (e["entry_date"][:7],)):
+            raise Refused("PERIOD_CLOSED", f"{e['entry_date'][:7]} is closed: reopen it first.")
+
+    def _remove_posted(self, db, e, by, reason=None):
+        """Inside the caller's transaction, unguarded: the verification goes, and the history says what it was."""
+        import bank
+        total = db.execute("SELECT COALESCE(SUM(debit_cents), 0) FROM lines WHERE entry_id=?", (e["id"],)).fetchone()[0]
+        bank.release(self, db, e["id"], by, "verifikationen togs bort")
+        if e["reverses_id"]:
+            db.execute("UPDATE entries SET reversed_by_id=NULL WHERE id=?", (e["reverses_id"],))
+        for sql in ("DELETE FROM attachments WHERE entry_id=?", "DELETE FROM lines WHERE entry_id=?", "DELETE FROM entries WHERE id=?"):
+            db.execute(sql, (e["id"],))
+        self.note(db, by, "posted_deleted", e["id"], voucher=voucher(e), description=e["description"],
+                  total_cents=total, **({"reason": reason} if reason else {}))
+
     @contextlib.contextmanager
-    def _unguarded(self, db):
+    def _unguarded(self, db, guards=GUARDS):
         """Inside the caller's transaction: lift the triggers that keep posted verifications final, and put them
         back before it commits. Only creative mode comes here."""
         assert self.creative
         kept = [(n, sql) for n, sql in db.execute("SELECT name, sql FROM sqlite_master WHERE type='trigger' AND name IN (%s)"
-                                                  % ",".join("?" * len(GUARDS)), GUARDS)]
+                                                  % ",".join("?" * len(guards)), guards)]
         for n, _ in kept:
             db.execute(f"DROP TRIGGER {n}")
         yield

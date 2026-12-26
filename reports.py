@@ -227,7 +227,7 @@ def check_books(book, as_of=None):
     import ledger
     if book.creative:
         n = book.q1("SELECT COUNT(*) FROM history WHERE action IN ('posted_deleted', 'posted_edited')")[0]
-        add("medium", "CREATIVE_MODE", "This book is in CREATIVE_MODE: posted verifications can be changed and deleted"
+        add("medium", "CREATIVE_MODE", "This book is in CREATIVE_MODE: posted verifications can be changed and deleted, and agents approve by themselves"
             + (f" ({n} so far, each in the history)" if n else "") + ". Right for putting a year together after the fact or "
             "testing; before the books are final (the annual accounts, the tax return), turn it off.", count=n)
     start = book.books_start()
@@ -262,7 +262,7 @@ def check_books(book, as_of=None):
     old = (date.fromisoformat(today) - timedelta(days=7)).isoformat()
     n_drafts, n_old = book.q1("SELECT COUNT(*), SUM(substr(created_at,1,10) < ?) FROM entries WHERE status='draft'", (old,))
     if n_drafts:
-        policy = s["agent_posting"] == "draft"
+        policy = book.holds_drafts
         add("medium" if n_old else "low", "DRAFTS", f"{n_drafts} draft(s) are not in the books" +
             (f", {n_old} older than a week" if n_old else "") +
             (". Agents' bookings wait for a person to post them on the book page." if policy else "."),
