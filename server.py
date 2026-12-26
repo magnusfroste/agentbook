@@ -42,7 +42,7 @@ import sie
 import tools
 from ledger import Refused
 
-SERVER_NAME, SERVER_VERSION = "agentbook", "0.17.2"
+SERVER_NAME, SERVER_VERSION = "agentbook", "0.18.0"
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 SECRET = (os.environ.get("LINK_SECRET") or secrets.token_hex(32)).encode()
 OPERATOR = os.environ.get("OPERATOR_TOKEN", "")
@@ -249,6 +249,7 @@ def t_upload_link(book, a, caller):
     return {"upload_url": url, "upload_id": upload_id, "valid_minutes": LINK_SECONDS // 60, "max_mb": UPLOAD_MAX // (1024 * 1024),
             "curl": f"curl --data-binary @<file> {url}",
             "then": (f"manage_bank_statement {{action: 'add', upload_id: '{upload_id}'}}" if a.get("purpose") == "bank" else
+                     f"manage_expenses {{action: 'import', upload_id: '{upload_id}', dry_run: true}}" if a.get("purpose") == "expenses" else
                      f"import_sie_file {{upload_id: '{upload_id}', dry_run: true}} (or read_sie_file with upload_id)"),
             "note": "Send the file exactly as it is, as bytes: no base64, no text conversion. The upload is kept a day."}
 
@@ -264,9 +265,10 @@ def _sweep_uploads(book):
 
 TOOLS = tools.TOOLS + [
     ("create_upload_link", t_upload_link, False,
-     "A link to send a file's bytes to with curl --data-binary, valid an hour, for a SIE file or a bank's CSV too big to write "
-     "out: the upload returns upload_id, which import_sie_file, read_sie_file and manage_bank_statement take.",
-     tools.schema({"purpose": {"type": "string", "enum": ["sie", "bank"]}})),
+     "A link to send a file's bytes to with curl --data-binary, valid an hour, for a SIE file, a bank's CSV or a list of "
+     "expenses (Excel or CSV): the upload returns upload_id, which import_sie_file, read_sie_file, manage_bank_statement and "
+     "manage_expenses action=import take.",
+     tools.schema({"purpose": {"type": "string", "enum": ["sie", "bank", "expenses"]}})),
     ("export_accounting", t_export, True,
      "The fiscal year as a SIE 4 file, the Swedish standard every accounting program and auditor reads: a download link "
      "for the person, valid an hour. Use for the accountant, the year-end, or moving to another system.",
@@ -625,7 +627,8 @@ class Handler(BaseHTTPRequestHandler):
                 fh.write(raw)
             log(f"{b.slug}: upload {parts[2]} ({len(raw)} bytes) from {client_ip(self)}")
             return self.say(200, upload_id=parts[2], bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest(),
-                            next="import_sie_file {upload_id, dry_run: true}, or manage_bank_statement {action: add, upload_id} for a bank's CSV")
+                            next="import_sie_file {upload_id, dry_run: true}, manage_bank_statement {action: add, upload_id} for a bank's CSV, "
+                                 "or manage_expenses {action: import, upload_id} for a list of expenses")
         if path == "/logout":  # the person signs out on this browser; the link still works
             b = session_book(self)
             if b:
