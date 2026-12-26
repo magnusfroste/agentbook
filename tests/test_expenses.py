@@ -28,7 +28,7 @@ class Expenses(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
         self.book = ledger.Book("x", path=os.path.join(self.dir, "book.sqlite"))
-        self.book.set_settings({"company_name": "Test AB", "legal_form": "AB"}, "person")
+        self.book.set_settings({"company_name": "Test AB", "legal_form": "AB", "approvals": "person"}, "person")
         self.anna = call(self.book, "manage_expense_person", {"action": "create", "name": "Anna Andersson"})
 
     def add(self, **kw):
@@ -56,7 +56,7 @@ class Expenses(unittest.TestCase):
         self.assertEqual(rep["title"], "Utlägg Anna Andersson november 2026")
         with self.assertRaises(Refused) as r:
             call(self.book, "approve_expense_report", {"report_id": rep["id"]})
-        self.assertEqual(r.exception.code, "HELD_FOR_PERSON")  # expense_approval defaults to person
+        self.assertEqual(r.exception.code, "HELD_FOR_PERSON")  # this book approves on the page
         with self.assertRaises(Refused):
             call(self.book, "manage_expense_rate", {"action": "set", "key": "own_car", "cents_per_mil": 9999})
 

@@ -89,7 +89,7 @@ class Unlock(unittest.TestCase):
         def run(v):
             env = dict(os.environ, AGENT_UNLOCK=v, DATA_DIR=tempfile.mkdtemp())
             return subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True).stdout.strip()
-        self.assertEqual(run(""), "[]")
+        self.assertEqual(run(""), "['reopen_accounting_period']")  # offered; asks the person, or is refused
         self.assertEqual(run("reopen_month"), "['reopen_accounting_period']")
         self.assertEqual(run("all"), "['manage_agent_keys', 'reopen_accounting_period']")
         self.assertEqual(run("liteit:reopen_month"), "['reopen_accounting_period']")  # offered; refused in other books

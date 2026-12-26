@@ -235,6 +235,10 @@ class Depreciation(Base):
 
 
 class WhoDecides(Base):
+    def setUp(self):
+        super().setUp()
+        self.b.set_settings({"approvals": "person"}, "person")
+
     def test_an_agent_proposes_and_the_person_approves(self):
         e = self.pay("2026-03-12", "6310", 1200000, "Försäkring")
         p = self.plan("create", kind="prepaid_cost", source_voucher=e["voucher"], months=12)

@@ -17,6 +17,7 @@
 !bank.py
 !plans.py
 !monthend.py
+!approvals.py
 !entrypoint.sh
 !static
 !data

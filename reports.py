@@ -2,6 +2,7 @@
 and the check of the books' health. Nothing here writes. The month's close is in monthend.py, the year's in yearend.py."""
 from datetime import date, timedelta
 
+import approvals
 import ledger
 import vat_se
 from ledger import BALANCE_TYPES, Refused, add_months, day, kr, month_end
@@ -39,6 +40,10 @@ BS_SECTIONS = [
     ("long_term_liabilities", "Långfristiga skulder", "2300", "2399", "equity_liabilities"),
     ("current_liabilities", "Kortfristiga skulder", "2400", "2999", "equity_liabilities"),
 ]
+
+
+TO_APPROVE = {"person": ": the person approves them on the book page.", "agent": ".", "chat": ": ask for the approval, put the question to the person in the chat, "
+              "and pass their answer on (person_approval)."}
 
 
 def window(book, from_date=None, to_date=None, fiscal_year=None):
@@ -376,7 +381,7 @@ def check_books(book, as_of=None):
     ex = expenses.summary(book)
     if ex["to_approve"]:
         add("medium", "EXPENSES_TO_APPROVE", f"{ex['to_approve']} expense report(s) wait for approval ({ex['to_approve_cents']} öre)"
-            + (": the person approves them on the book page." if book.setting("expense_approval") == "person" else "."),
+            + TO_APPROVE[approvals.mode(book, "expense_approval")],
             {"tool": "list_expense_reports", "args": {"status": "submitted"}}, count=ex["to_approve"], amount_cents=ex["to_approve_cents"])
     if ex["to_pay"]:
         add("low", "EXPENSES_TO_PAY", f"The company owes {ex['to_pay']} approved expense report(s) ({ex['to_pay_cents']} öre). "
@@ -392,7 +397,7 @@ def check_books(book, as_of=None):
     ps = plans.context(book)
     if ps["to_approve"]:
         add("medium", "PLANS_TO_APPROVE", f"{ps['to_approve']} accrual or depreciation plan(s) wait for approval"
-            + (": the person approves them on the book page (Perioder)." if book.setting("plan_approval") == "person" else "."),
+            + TO_APPROVE[approvals.mode(book, "plan_approval")],
             {"tool": "manage_accrual_plan", "args": {"action": "list", "status": "proposed"}}, count=ps["to_approve"])
     if ps.get("parts_to_book"):
         add("low", "PLANS_DUE", f"{ps['parts_to_book']} part(s) of accruals and depreciation up to {ps['up_to']} are not booked: the month does not close without them.",

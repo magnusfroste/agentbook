@@ -233,7 +233,7 @@ class Sending(Base):
 
 class Policy(Base):
     def test_held_books_hold_issuing_and_payments(self):
-        self.b.set_settings({"agent_posting": "draft"}, tools.PERSON)
+        self.b.set_settings({"agent_posting": "draft", "approvals": "person"}, tools.PERSON)
         d = self.draft()
         with self.assertRaises(Refused) as cm:
             tools.t_invoice(self.b, {"action": "issue", "invoice_id": d["id"]}, "hermes")
