@@ -194,7 +194,7 @@
         book_created: "boken skapades", tax_box_map_updated: "momsrutorna uppdaterades", templates_updated: "konteringsmallarna rättades", template_created: "skapade konteringsmallen",
         template_updated: "ändrade en konteringsmall", account_added: "lade till konto", account_updated: "ändrade konto",
         agent_key_created: "gav en nyckel till agenten", agent_key_revoked: "spärrade nyckeln för agenten",
-        posted_deleted: "raderade (kreativt läge)", posted_edited: "ändrade (kreativt läge)", book_started_over: "tömde boken för ny import", expense_created: "förde in ett utlägg för", expense_created_n: "förde in utlägg för", expense_updated: "ändrade ett utlägg för", expense_deleted: "tog bort ett utlägg",
+        posted_deleted: "raderade (kreativt läge)", posted_edited: "ändrade (kreativt läge)", book_started_over: "tömde boken för ny import", expense_created: "förde in ett utlägg för", expenses_imported: "läste in en lista med utlägg för", expense_created_n: "förde in utlägg för", expense_updated: "ändrade ett utlägg för", expense_deleted: "tog bort ett utlägg",
         expense_report_submitted: "sammanställde utlägg för", expense_report_approved: "godkände och bokförde utlägg för",
         expense_report_rejected: "skickade tillbaka utlägg för", expense_report_paid: "betalade ut utlägg till",
         expense_person_created: "lade till", expense_person_updated: "ändrade uppgifter för", expense_person_activated: "aktiverade",
@@ -229,6 +229,18 @@
       newPerson: "Ny person", kindEmployee: "Anställd", kindOwner: "Ägare", kind: "Typ", reportsN: "rapporter",
       expRules: "Regler för utlägg", approval: "Godkänns av", approvalPerson: "Du godkänner varje rapport", approvalAgent: "Agenten godkänner själv",
       ownCar: "Milersättning egen bil (kr/mil)", ownCarHint: "Skatteverkets skattefria belopp är 25 kr/mil. Mer än så är lön.",
+      xl: { btn: "Läs in lista…", title: "Läs in en lista med utlägg", hint: "Excel eller CSV med en rad per kvitto: datum, leverantör, vad det var, belopp i SEK och konto. AgentBook läser filen själv och visar vad som finns i den innan något sparas.",
+        person: "Vem betalade?", noPerson: "Lägg först till personen under Personer.", pick: "Välj fil", rows: "Rader i filen", sum: "Summa", vat: "Varav moms", fresh: "Nya", known: "Finns redan", columns: "Kolumner",
+        notUsed: "Används inte", month: "Månad", n: "Antal", left: "Utelämnade rader", row: "Rad", go: (n) => "Läs in " + n + " utlägg", nothing: "Allt i filen finns redan i boken.",
+        problems: "Inget läses in förrän det här är rättat", differs: (n) => n + " utlägg finns redan i boken men med annat datum, belopp, konto eller annan moms.",
+        extra: (n, kr) => n + " utlägg i boken (" + kr + " kr) under samma tid finns inte i filen. Kontrollera dem om filen ska vara hela listan.", pairs: (n) => n + " par har samma dag, leverantör och belopp men olika nummer. De läses in som egna köp.",
+        remarks: "Anmärkningar i filen", noReceipt: (n) => n + " saknar bifogat kvitto. Utan kvitto får varken kostnad eller moms dras av.", sumOk: "stämmer med filens egen summa", why: { skip_rows: "utelämnad", "the file's own sum": "filens summarad", "no date and no amount": "varken datum eller belopp" },
+        f: { spent_on: "Datum", merchant: "Säljare", purpose: "Syfte", total: "Belopp", vat: "Moms", vat_rate: "Momssats", account_code: "Konto", currency: "Valuta", reference: "Nummer", document: "Fil", attendees: "Deltagare", reverse_charge: "Omvänd moms", remark: "Anmärkning" },
+        err: { NOT_IN_SEK: "Beloppet är i utländsk valuta och ingen kolumn anger det i SEK.", NO_VALUE: "Cellen är en formel utan sparat resultat. Öppna och spara filen i Excel.", BAD_AMOUNT: "Beloppet går inte att läsa, eller är inte större än 0.",
+          BAD_DATE: "Datumet går inte att läsa.", MISSING: "Konto eller syfte saknas på raden. Lägg till det i filen, eller låt agenten läsa in listan.", NO_SUCH_ACCOUNT: "Kontot finns inte i kontoplanen.", BAD_ACCOUNT: "Kontot är inget kostnadskonto.",
+          USE_REVERSE_CHARGE: "Kontot är för omvänd moms. Låt agenten läsa in listan.", BAD_VAT: "Momsen är högre än beloppet kan innehålla.", SUM_DIFFERS: "Filens egen summa stämmer inte med raderna.", TWICE_IN_FILE: "Samma kvittonummer finns flera gånger i filen.",
+          DUPLICATE: "Kvittolänken finns redan på ett annat utlägg.", FUTURE_DATE: "Datumet ligger efter dagens datum.", NO_HEADING: "Hittar ingen rubrikrad med datum, belopp och leverantör eller syfte.", BAD_FILE: "Filen går inte att läsa. Spara den som .xlsx eller CSV.",
+          WHICH_SHEET: "Flera blad ser ut som listor. Spara bladet med utläggen som en egen fil.", EMPTY: "Listan har inga rader.", INACTIVE: "Personen är inaktiverad." } },
       expEmpty: "Inga utlägg ännu. Be agenten föra in kvittona: den skapar personen, ett utlägg per kvitto och en rapport per månad.",
       setup: "Boken är ny. Fyll i företagsuppgifterna och importera förra årets SIE-fil, eller låt agenten lägga in ingående balanser.",
       nobank: "inga bankkonton bokförda",
@@ -369,7 +381,7 @@
         book_created: "the book was created", tax_box_map_updated: "the VAT boxes were updated", templates_updated: "the posting templates were corrected", template_created: "created the posting template",
         template_updated: "changed a posting template", account_added: "added account", account_updated: "changed account",
         agent_key_created: "gave a key to the agent", agent_key_revoked: "revoked the key of the agent",
-        posted_deleted: "deleted (creative mode)", posted_edited: "changed (creative mode)", book_started_over: "emptied the book to import again", expense_created: "recorded an expense for", expense_created_n: "recorded expenses for", expense_updated: "changed an expense for", expense_deleted: "deleted an expense",
+        posted_deleted: "deleted (creative mode)", posted_edited: "changed (creative mode)", book_started_over: "emptied the book to import again", expense_created: "recorded an expense for", expenses_imported: "read in a list of expenses for", expense_created_n: "recorded expenses for", expense_updated: "changed an expense for", expense_deleted: "deleted an expense",
         expense_report_submitted: "gathered expenses for", expense_report_approved: "approved and booked expenses for",
         expense_report_rejected: "sent back expenses for", expense_report_paid: "paid back expenses to",
         expense_person_created: "added", expense_person_updated: "changed the details of", expense_person_activated: "activated",
@@ -404,6 +416,13 @@
       newPerson: "New person", kindEmployee: "Employee", kindOwner: "Owner", kind: "Kind", reportsN: "reports",
       expRules: "Rules for expenses", approval: "Approved by", approvalPerson: "You approve each report", approvalAgent: "The agent approves",
       ownCar: "Mileage, own car (kr/mil)", ownCarHint: "Skatteverket's tax-free rate is 25 kr/mil. Above it is salary.",
+      xl: { btn: "Read in a list…", title: "Read in a list of expenses", hint: "Excel or CSV with one row per receipt: date, merchant, what it was, the amount in SEK and the account. AgentBook reads the file itself and shows what is in it before anything is saved.",
+        person: "Who paid?", noPerson: "Add the person under People first.", pick: "Choose a file", rows: "Rows in the file", sum: "Total", vat: "VAT in it", fresh: "New", known: "In the book already", columns: "Columns",
+        notUsed: "Not used", month: "Month", n: "Number", left: "Rows left out", row: "Row", go: (n) => "Read in " + n + " expenses", nothing: "Everything in the file is in the book already.",
+        problems: "Nothing is read in until this is corrected", differs: (n) => n + " expenses are in the book already, with another date, amount, account or VAT.",
+        extra: (n, kr) => n + " expenses in the book (" + kr + " kr) of the same time are not in the file. Check them if the file should be the whole list.", pairs: (n) => n + " pairs have the same day, merchant and amount but different numbers. They are read in as purchases of their own.",
+        remarks: "Remarks in the file", noReceipt: (n) => n + " have no receipt attached. Without it neither the cost nor the VAT is deductible.", sumOk: "agrees with the file's own sum", why: { skip_rows: "left out", "the file's own sum": "the file's sum row", "no date and no amount": "neither date nor amount" },
+        f: { spent_on: "Date", merchant: "Merchant", purpose: "Purpose", total: "Amount", vat: "VAT", vat_rate: "VAT rate", account_code: "Account", currency: "Currency", reference: "Number", document: "File", attendees: "Attendees", reverse_charge: "Reverse charge", remark: "Remark" }, err: {} },
       expEmpty: "No expenses yet. Ask the agent to record the receipts: it adds the person, one expense per receipt and a report per month.",
       setup: "The book is new. Fill in the company, then import last year's SIE file or let the agent set the opening balances.",
       nobank: "no bank accounts booked",
@@ -616,7 +635,7 @@
     if (d.voucher) extra.push(d.voucher);
     if (d.number) extra.push(String(d.number));
     if (d.name && (key === "customer_created" || key === "template_created" || key === "account_added" || key.startsWith("agent_key") || key.startsWith("expense_person") || key.startsWith("plan_"))) extra.push(d.name);
-    if (d.person && key.startsWith("expense_")) extra.push(d.person);
+    if (d.person && /^expenses?_/.test(key)) extra.push(d.person);
     if (d.n > 1) extra.push("(" + d.n + " " + L.nExp + ")");
     if (d.code && key.startsWith("bank_statement")) extra.push(d.code + (d.date_from ? " " + d.date_from + " – " + d.date_to : ""));
     if (d.code && key.startsWith("account_")) extra.unshift(d.code);
@@ -1163,10 +1182,53 @@
         } }, p.active ? L.deactivate : L.activate) : null));
     drawer(h("h2", null, p ? p.name : L.newPerson), f);
   }
+  // A list of expenses in a file: AgentBook reads it, the person sees what is in it, then all of it goes in.
+  async function readList() {
+    const X = L.xl, people = (await api("manage_expense_person", { action: "list" })).people;
+    if (!people.length) { drawer(h("h2", null, X.title), h("p", { class: "note" }, X.noPerson)); return; }
+    const say = (code, message) => X.err[code] || message;
+    const who_ = h("select", { "aria-label": X.person }, people.map((p) => h("option", { value: p.id }, p.name)));
+    const file = h("input", { type: "file", accept: ".xlsx,.csv,.txt,text/csv", "aria-label": X.pick });
+    const plan = h("div", { class: "section-gap" });
+    let content = null;
+    const send = (dry) => api("manage_expenses", { action: "import", person_id: Number(who_.value), content_base64: content, dry_run: dry });
+    const look = async () => {
+      if (!file.files[0]) return;
+      content = b64(await file.files[0].arrayBuffer());
+      fill(plan, h("p", { class: "muted" }, "…"));
+      let r;
+      try { r = await send(true); } catch (e) { const m = (e.message || "").split(":"); fill(plan, h("div", { class: "note bad" }, say(m[0], e.message))); return; }
+      const left = r.left_out.filter((x) => x.why !== "the file's own sum"), extra = r.in_book_not_in_file;
+      const fact = (k, v) => [h("dt", null, k), h("dd", null, v)];
+      const list = (items) => h("ul", { class: "rules" }, items.map((t) => h("li", null, t)));
+      fill(plan,
+        r.problems ? h("div", { class: "note bad" }, h("strong", null, X.problems), list(r.problems.map((p) => X.row + " " + p.rows.slice(0, 12).join(", ") + (p.rows.length > 12 ? " …" : "") + ": " + say(p.code, p.message)))) : null,
+        h("dl", { class: "facts" },
+          fact(X.rows, String(r.rows)), fact(X.sum, money(r.total_cents) + " kr" + (r.file_sum && r.file_sum.agrees ? " · " + X.sumOk : "")), fact(X.vat, money(r.vat_cents) + " kr"),
+          fact(X.fresh, r.new + " · " + money(r.new_cents) + " kr"), r.already_in_book ? fact(X.known, String(r.already_in_book)) : null,
+          fact(X.columns, Object.entries(r.columns).map(([k, v]) => X.f[k] + " = " + v).join(", ")), r.columns_not_used.length ? fact(X.notUsed, r.columns_not_used.join(", ")) : null),
+        extra || r.in_book_but_different || r.same_day_and_amount || r.without_receipt ? h("div", { class: "note warn section-gap" }, list([
+          extra ? X.extra(extra.expenses, money(extra.total_cents)) : null, r.in_book_but_different ? X.differs(r.in_book_but_different.length) : null,
+          r.same_day_and_amount ? X.pairs(r.same_day_and_amount.length) : null, r.without_receipt ? X.noReceipt(r.without_receipt) : null].filter(Boolean))) : null,
+        r.problems ? null : r.new ? h("div", { class: "row section-gap" }, h("button", { class: "btn primary", onclick: async (ev) => {
+          ev.target.disabled = true;
+          if (await act(() => send(false), L.saved)) { closeDrawer(); await refreshCtx(); if (location.hash === "#expenses/unreported") show(); else location.hash = "expenses/unreported"; } else ev.target.disabled = false;
+        } }, X.go(r.new))) : h("div", { class: "note good section-gap" }, X.nothing),
+        h("div", { class: "table-wrap section-gap" }, h("table", null, h("thead", null, h("tr", null, h("th", null, X.month), h("th", { class: "num" }, X.n), h("th", { class: "num" }, X.sum))),
+          h("tbody", null, Object.entries(r.months).map(([m, v]) => h("tr", null, h("td", null, monthName(m)), h("td", { class: "num" }, v.expenses), h("td", { class: "num" }, money(v.total_cents))))))),
+        r.remarks ? h("details", { class: "section-gap" }, h("summary", null, X.remarks + " (" + r.remarks.length + ")"), list(r.remarks.map((x) => X.row + " " + x.row + ", " + (x.merchant || "") + " " + money(x.total_cents) + ": " + x.remark))) : null,
+        left.length ? h("details", { class: "section-gap" }, h("summary", null, X.left + " (" + left.length + ")"), list(left.map((x) => X.row + " " + x.row + ", " + (X.why[x.why] || x.why) + ": " + x.text))) : null);
+    };
+    file.addEventListener("change", look);
+    who_.addEventListener("change", look);
+    drawer(h("h2", null, X.title), h("p", { class: "small muted" }, X.hint),
+      h("div", { class: "row" }, people.length > 1 ? h("label", { class: "row small" }, h("span", null, X.person), who_) : h("span", { class: "small muted" }, people[0].name), file), plan);
+  }
   VIEWS.expenses = async () => {
     const st = S.sub.expenses || (S.toApprove ? "submitted" : "all");
     const seg = h("div", { class: "seg" }, [["submitted", L.toApprove], ["to_pay", L.toPayBack], ["all", L.allReports], ["unreported", L.unreported], ["people", L.people]].map(([k, label]) =>
       h("button", { "aria-pressed": st === k ? "true" : "false", onclick: () => { location.hash = "expenses/" + k; } }, label)));
+    const listBtn = h("button", { class: "btn", onclick: readList }, L.xl.btn);
     const sum = (await api("list_expense_reports", { status: "submitted", limit: 1 })).summary;
     const kpis = h("div", { class: "grid kpis gap-below" },
       h("div", { class: "card kpi" }, h("div", { class: "label" }, L.toApprove), h("div", { class: "value" }, short(sum.to_approve_cents) + " kr"), h("div", { class: "kpi-note" }, sum.to_approve + " " + L.reportsN)),
@@ -1204,12 +1266,12 @@
     }
     if (st === "unreported") {
       const r = await api("manage_expenses", { action: "list", status: "unreported", limit: 500 });
-      fill(main, h("div", { class: "toolbar" }, seg), kpis, card(L.unreported, r.total + "", r.total ? expenseTable(r.expenses, true) : h("p", { class: "empty" }, L.none)));
+      fill(main, h("div", { class: "toolbar" }, seg, h("span", { class: "grow" }), listBtn), kpis, card(L.unreported, r.total + "", r.total ? expenseTable(r.expenses, true) : h("p", { class: "empty" }, L.none)));
       return;
     }
     const r = await api("list_expense_reports", { status: st === "all" ? null : st, limit: 200 });
     const empty = !r.total && !sum.unreported && st === "all";
-    fill(main, h("div", { class: "toolbar" }, seg), kpis,
+    fill(main, h("div", { class: "toolbar" }, seg, h("span", { class: "grow" }), listBtn), kpis,
       card({ submitted: L.toApprove, to_pay: L.toPayBack, all: L.allReports }[st], r.total + "", empty ? h("p", { class: "empty" }, L.expEmpty) : reportTable(r.reports)));
   };
 

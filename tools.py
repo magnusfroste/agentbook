@@ -5,6 +5,7 @@ import os
 import re
 
 import bank
+import expense_list
 import expenses
 import invoicing
 import ledger
@@ -29,7 +30,7 @@ RULES = ("Double-entry bookkeeping, amounts as integer öre/cents (125,50 kr = 1
          "Invoices: fill in manage_invoice and let AgentBook calculate, number, book and render them; never write an "
          "invoice yourself. An issued invoice is final: correct it with create_credit_note. "
          "Expenses (utlägg) a person paid out of their own pocket: record each with manage_expenses, from its receipt, "
-         "never as a verification of your own; generate_monthly_expense_report gathers them, and approving the report "
+         "never as a verification of your own; a list of them in a file goes in with action=import, never retyped by you; generate_monthly_expense_report gathers them, and approving the report "
          "books what the company owes the person. "
          "A cost or income for several months, and an asset that wears out, is spread with manage_accrual_plan, never by monthly "
          "verifications of your own; the person approves the plan once. "
@@ -753,6 +754,9 @@ def t_expense_person(book, a, caller):
 
 def t_expenses(book, a, caller):
     action = a.get("action") or "list"
+    if action == "import":
+        raw = a["csv"] if a.get("csv") else file_bytes(book, a)
+        return expense_list.take_in(book, caller, raw, a)
     if action == "create" and isinstance(a.get("items"), list):
         if not 0 < len(a["items"]) <= 200:
             raise Refused("BAD_ITEMS", "items is 1-200 expenses, each with the fields of one.")
@@ -766,7 +770,9 @@ def t_expenses(book, a, caller):
                 made.append(expenses.save(book, caller, shared | item))
             except Refused as e:
                 refused.append({"index": i, "code": e.code, "message": e.message})
-        return {"created": len(made), "refused": refused, "expenses": [{"id": x["id"], "spent_on": x["spent_on"],
+        return {"created": len(made), "created_cents": sum(x["total_cents"] for x in made), "refused": refused, **(
+                {"note": "Were these copied from a list in a file? Send the file with action=import dry_run=true: it says which rows of the file the book "
+                         "lacks, and which expenses here the file does not have."} if len(a["items"]) > 10 else {}), "expenses": [{"id": x["id"], "spent_on": x["spent_on"],
                 "total_cents": x["total_cents"], **{k: x[k] for k in ("warnings", "account_hint") if x.get(k)}} for x in made]}
     if action == "create":
         return expenses.save(book, caller, a)
@@ -774,6 +780,8 @@ def t_expenses(book, a, caller):
         need(a, "expense_id")
         return expenses.save(book, caller, a, int(a["expense_id"]))
     if action == "delete":
+        if isinstance(a.get("expense_ids"), list) and a["expense_ids"]:
+            return expenses.delete(book, caller, [int(x) for x in a["expense_ids"]])
         need(a, "expense_id")
         return expenses.delete(book, caller, int(a["expense_id"]))
     if action == "get":
@@ -784,7 +792,7 @@ def t_expenses(book, a, caller):
         return expenses.rows(book, pid, a.get("status"), a.get("date_from"), a.get("date_to"), a.get("search"),
                              a.get("limit") or 100, a.get("offset") or 0, a.get("without_receipt") in (True, "true", 1),
                              a.get("unbooked") in (True, "true", 1))
-    raise Refused("BAD_ACTION", "action is list, get, create, update or delete.")
+    raise Refused("BAD_ACTION", "action is list, get, create, import, update or delete.")
 
 
 def t_expense_report_make(book, a, caller):
@@ -1183,14 +1191,27 @@ TOOLS = [
      "AgentBook computes it and books it on 7331. Nothing is booked until the person's report is approved. In a report "
      "that waits, document, reference, purpose and attendees can still be updated; for the rest, reject the report. list: status "
      "unreported, submitted, approved or paid; without_receipt or unbooked for those not booked yet; search also finds the reference. "
-     "create takes items=[{...}, ...] for many at once (up to 200, each checked on its own). The same receipt or invoice number twice, or "
-     "the same person, day, amount and merchant, is refused as DUPLICATE unless allow_duplicate; a date after today is "
+     "A LIST IN A FILE (Excel or CSV) is never retyped: action=import with upload_id (create_upload_link purpose=expenses, then curl the "
+     "file there), and AgentBook reads every row itself. dry_run (default true) says the columns, rows, sums and problems; dry_run=false "
+     "takes the whole list in, or nothing. Reading the same file again adds only what is new, and names the expenses in the book that the "
+     "file does not have. create takes items=[{...}, ...] for up to 200 receipts you have read yourself. The same receipt or number twice, or "
+     "the same person, day, amount and merchant without a number to tell them apart, is refused as DUPLICATE unless allow_duplicate; a date after today is "
      "refused (FUTURE_DATE). A service from abroad (hosting, a cloud subscription from Germany or the US) where the company "
      "is the buyer: pass reverse_charge (eu_services, non_eu_services, eu_goods) and leave account_code and vat_cents out; "
      "AgentBook picks the account and books the VAT both ways. If the supplier charged VAT anyway, give it as "
      "foreign_vat_cents: a cost, never deducted. total_cents is always what was paid, in kronor.",
-     schema({"action": {"type": "string", "enum": ["list", "get", "create", "update", "delete"]}, "expense_id": I,
+     schema({"action": {"type": "string", "enum": ["list", "get", "create", "import", "update", "delete"]}, "expense_id": I,
+             "expense_ids": {"type": "array", "items": I, "description": "delete: several at once, all or none"},
              "person_id": I, "person": {"type": "string", "description": "The name of the person who paid"},
+             "upload_id": {"type": "string", "description": "import: the file, sent to create_upload_link"},
+             "csv": {"type": "string", "description": "import: a short CSV list as text"}, "content_base64": S,
+             "dry_run": {"type": "boolean", "description": "import: default true, only says what the file holds"},
+             "sheet": {"type": "string", "description": "import: which sheet, when several look like lists"},
+             "columns": {"type": "object", "description": "import: field to heading, when AgentBook does not find it: {total: 'Betalt SEK', spent_on: "
+                         "'Dag'}. Fields: spent_on, merchant, purpose, total, vat, vat_rate, account_code, currency, reference, document"},
+             "accounts": {"type": "object", "description": "import: cost account by merchant, before the file's own: {'Hetzner': '6540'}. "
+                          "account_code and purpose given beside it are for rows that have none"},
+             "skip_rows": {"type": "array", "items": I, "description": "import: row numbers in the file to leave out on purpose"},
              "kind": {"type": "string", "enum": ["receipt", "mileage"]}, "spent_on": DATE, "merchant": S, "purpose": S,
              "reference": {"type": "string", "description": "The invoice or receipt number"},
              "account_code": S, "total_cents": I, "vat_cents": I, "vat_rate": {"type": "integer", "enum": [25, 12, 6, 0]},

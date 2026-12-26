@@ -39,6 +39,9 @@ FIELDS = ("spent_on", "merchant", "purpose", "account_code", "total_cents", "vat
 
 # In a report that waits, what says more about an expense can still be added; what it costs and where it goes cannot.
 TEXTS = ("reference", "purpose", "attendees", "doc_label", "doc_url", "doc_ref")
+COLS = ("person_id", "kind", "spent_on", "merchant", "purpose", "account_code", "total_cents", "vat_cents", "vat_rate",
+        "distance_km_tenths", "rate_key", "rate_cents", "attendees", "doc_label", "doc_url", "doc_ref",
+        "reverse_charge", "foreign_vat_cents", "reference")
 
 
 def _text(v, n):
@@ -280,7 +283,8 @@ def warnings(f):
 
 
 def duplicate(book, pid, f, eid=None):
-    """An expense already entered that this one repeats: the same receipt, or the same person, day, amount and merchant."""
+    """An expense already entered that this one repeats: the same receipt, or the same person, day, amount and merchant.
+    Two receipts with a number each are two purchases, however alike they are (a top-up bought twice the same day)."""
     other = f" AND id<>{int(eid)}" if eid else ""
     for col in ("doc_ref", "doc_url"):
         if f.get(col):
@@ -300,10 +304,25 @@ def duplicate(book, pid, f, eid=None):
             return dict(r), f"the same merchant and number ({f['reference']})"
     if f["kind"] == "receipt":
         r = book.q1(f"SELECT * FROM expenses WHERE person_id=? AND spent_on=? AND total_cents=? AND kind='receipt' "
-                    f"AND lower(COALESCE(merchant, ''))=lower(?){other}", (pid, f["spent_on"], f["total_cents"], f.get("merchant") or ""))
+                    f"AND lower(COALESCE(merchant, ''))=lower(?) AND (?='' OR COALESCE(reference, '')=''){other}",
+                    (pid, f["spent_on"], f["total_cents"], f.get("merchant") or "", f.get("reference") or ""))
         if r:
             return dict(r), "the same person, day, amount and merchant"
     return None
+
+
+def like_it(book, pid, f, eid):
+    """Another receipt of the same day, amount and merchant, with its own number: both are kept, and it is said."""
+    r = book.q1("SELECT * FROM expenses WHERE person_id=? AND spent_on=? AND total_cents=? AND kind='receipt' AND id<>? "
+                "AND lower(COALESCE(merchant, ''))=lower(?)", (pid, f["spent_on"], f["total_cents"], int(eid), f.get("merchant") or "")) \
+        if f["kind"] == "receipt" else None
+    return [f"Expense {r['id']} is the same day, amount and merchant with another number ({r['reference']}): two purchases, or "
+            "an invoice and its receipt? Keep both only if both were paid."] if r and r["reference"] and f.get("reference") else []
+
+
+def insert(db, by, pid, f, key=None):
+    return db.execute(f"INSERT INTO expenses({', '.join(COLS)}, created_by, created_at, idempotency_key) "
+                      f"VALUES ({', '.join('?' * len(COLS))},?,?,?)", (pid, *(f.get(c) for c in COLS[1:]), by, now_utc(), key)).lastrowid
 
 
 def save(book, by, a, eid=None):
@@ -347,32 +366,34 @@ def _save(book, by, a, eid=None):
         if twin:
             raise Refused("DUPLICATE", f"This looks entered already: expense {twin[0]['id']} ({twin[0]['spent_on']}, "
                           f"{kr(twin[0]['total_cents'])}) has {twin[1]}. If it was really paid twice, pass allow_duplicate=true.")
-    cols = ("person_id", "kind", "spent_on", "merchant", "purpose", "account_code", "total_cents", "vat_cents", "vat_rate",
-            "distance_km_tenths", "rate_key", "rate_cents", "attendees", "doc_label", "doc_url", "doc_ref",
-            "reverse_charge", "foreign_vat_cents", "reference")
-    vals = [p["id"]] + [f.get(c) for c in cols[1:]]
     with book.tx() as db:
         if old:
-            db.execute(f"UPDATE expenses SET {', '.join(c + '=?' for c in cols)} WHERE id=?", (*vals, int(eid)))
+            db.execute(f"UPDATE expenses SET {', '.join(c + '=?' for c in COLS)} WHERE id=?",
+                       (p["id"], *(f.get(c) for c in COLS[1:]), int(eid)))
             book.note(db, by, "expense_updated", expense=int(eid), person=p["name"])
         else:
-            eid = db.execute(f"INSERT INTO expenses({', '.join(cols)}, created_by, created_at, idempotency_key) "
-                             f"VALUES ({', '.join('?' * len(cols))},?,?,?)", (*vals, by, now_utc(), key)).lastrowid
+            eid = insert(db, by, p["id"], f, key)
             book.note(db, by, "expense_created", expense=eid, person=p["name"], total_cents=f["total_cents"])
     hint = book.better_account(f["purpose"], f["account_code"]) if f["kind"] == "receipt" and not f.get("reverse_charge") else None
-    return out(book, eid) | ({"warnings": warnings(f)} if warnings(f) else {}) | (
+    warn = warnings(f) + ([] if old else like_it(book, p["id"], f, eid))
+    return out(book, eid) | ({"warnings": warn} if warn else {}) | (
         {"account_hint": f"'{f['purpose']}' is usually booked on {hint}, not {f['account_code']}. If that is what was bought, change it: "
                          f"manage_expenses action=update expense_id={eid} account_code={hint[:4]}."} if hint else {})
 
 
 def delete(book, by, eid):
-    e = expense(book, eid)
-    if e["report_id"]:
-        raise Refused("IN_REPORT", f"Expense {eid} is in report {e['report_id']}: reject the report first.")
-    with book.tx() as db:
-        db.execute("DELETE FROM expenses WHERE id=?", (int(eid),))
-        book.note(db, by, "expense_deleted", expense=int(eid), total_cents=e["total_cents"])
-    return {"deleted": int(eid)}
+    """One expense, or several (a list of ids): all of them or none."""
+    many = isinstance(eid, list)
+    with book.lock:
+        es = [expense(book, i) for i in (dict.fromkeys(eid) if many else [eid])]
+        for e in es:
+            if e["report_id"]:
+                raise Refused("IN_REPORT", f"Expense {e['id']} is in report {e['report_id']}: reject the report first.")
+        with book.tx() as db:
+            for e in es:
+                db.execute("DELETE FROM expenses WHERE id=?", (e["id"],))
+                book.note(db, by, "expense_deleted", expense=e["id"], total_cents=e["total_cents"])
+    return {"deleted": len(es), "total_cents": sum(e["total_cents"] for e in es)} if many else {"deleted": int(eid)}
 
 
 def out(book, eid, e=None):
