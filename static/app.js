@@ -99,16 +99,22 @@
       legal: "Bolagsform", vatp: "Momsperiod", euTrade: "Köper eller säljer från/till andra EU-länder, t.ex. en molntjänst (styr datum för helårsmoms)", yes: "Ja", no: "Nej", startMonth: "Räkenskapsårets första månad", tz: "Tidszon",
       agentPosting: "Agentens bokningar", direct: "Bokförs direkt", asDraft: "Blir utkast som du bokför",
       sieImport: "Importera SIE-fil", sieImportHint: "Från Fortnox, Visma, Bokio m.fl. — kontoplan, ingående balanser och verifikationer. Du ser först vad som skulle hända.",
-      empty: { title: "Töm boken", hint: "kreativt läge", text: "Tar bort allt som är inlagt: verifikationer, ingående balans, fakturor, utlägg, kontoutdrag och periodiseringar. Företagsuppgifter, inställningar, kontoplan, mallar, agentnycklar och historik ligger kvar.",
+      empty: { title: "Töm boken", hint: "kreativt läge", text: "Tar bort allt som är inlagt: verifikationer, ingående balans, fakturor, utlägg, kontoutdrag, periodiseringar och filer. Företagsuppgifter, inställningar, kontoplan, mallar, agentnycklar och historik ligger kvar.",
         btn: "Töm boken…", ask: (l) => "Tömma boken? Det går inte att ångra.\n\nDet här försvinner: " + l + ".", nothing: "Boken är redan tom.", done: "Boken är tömd",
-        kinds: { entries: "verifikationer", invoices: "fakturor", customers: "kunder", expenses: "utlägg", expense_reports: "utläggsrapporter", expense_people: "personer", bank_statements: "kontoutdrag", plans: "periodiseringar", periods: "stängda månader", filings: "inlämnade deklarationer" } },
+        kinds: { entries: "verifikationer", invoices: "fakturor", customers: "kunder", expenses: "utlägg", expense_reports: "utläggsrapporter", expense_people: "personer", bank_statements: "kontoutdrag", plans: "periodiseringar", periods: "stängda månader", files: "filer", filings: "inlämnade deklarationer" } },
       sieExport: "Exportera SIE 4", sieExportHint: "Hela året för revisorn eller nästa system.", download: "Ladda ner",
       importNow: "Importera", history: "Historik", templates: "Konteringsmallar", uses: "användningar",
       lines: "Rader", documents: "Underlag", createdBy: "Skapad av", postedBy: "Bokförd av", reference: "Referens",
       reverses: "Rättar", reversedBy: "Rättad av", correct: "Rätta (spegelverifikation)…",
       voidPrompt: "Varför rättas verifikationen? Den finns kvar; en spegelverifikation daterad i dag tar ut den.",
       confirmDelete: "Ta bort utkastet?", confirmPost: "Bokför utkastet? Bokfört kan inte ändras, bara rättas.",
-      error: "Det gick inte", closeX: "Stäng", noDocs: "Inget underlag bifogat.", removed: "borttaget",
+      error: "Det gick inte", closeX: "Stäng", noDocs: "Inget underlag bifogat.",
+      fl: { tab: "Filer", add: "Lägg till fil", addMany: "Lägg till filer", none: "Inga filer ännu. Skicka kvittot till agenten i chatten, eller lägg till det här.", hint: "Originalen, som de kom in",
+        name: "Namn", size: "Storlek", used: "Hör till", unused: "Inte använd", loose: "Bara de som inte hör till något", came: "Kom in", del: "Ta bort", confirmDel: "Ta bort filen ur boken?",
+        here: "Filen fanns redan i boken", zip: "Årsarkiv", zipHint: "En zip med SIE-filen, alla kvitton namngivna efter verifikation, register och rapporter. Spara den tillsammans med bokslutet.",
+        what: { verification: "", expense: "utlägg", bank_statement: "kontoutdrag", plan: "periodisering" },
+        err: { BAD_FILE: "Filtypen går inte att spara här. PDF, bilder, kalkylark och textfiler går bra.", TOO_LARGE: "Filen är större än 20 MB.", EMPTY_FILE: "Filen är tom.", FILE_IN_USE: "Filen är underlag för något bokfört och kan inte tas bort.",
+          DUPLICATE: "Filen är redan kvitto på ett annat utlägg.", DISK_FULL: "Disken är nästan full. Ingenting sparades." } }, removed: "borttaget",
       newestTop: "Nyast överst", oldestTop: "Äldst överst", sortBy: "Sortering",
       page: "Sida", prev: "Föregående", next: "Nästa", byAgent: "agent", byPerson: "du", bySie: "SIE-import",
       agentCol: "Agent", agents: "Agenter", connectTitle: "Anslut en agent", connectHint: "Alla agenter som talar MCP: Hermes, Claude Code, Cursor och andra.",
@@ -190,7 +196,7 @@
       menu: "Meny", activity: "Aktivitet", showActivity: "Visa aktivitet", hideActivity: "Dölj aktivitet", logout: "Logga ut",
       you: "Du", owner: "Bokens ägare · personlig länk", today: "Idag", yesterday: "Igår", noActivity: "Ingen aktivitet ännu.",
       system: "AgentBook",
-      act: { bank_statement_added: "läste in kontoutdraget för", bank_statement_removed: "tog bort kontoutdraget för", bank_row_matched: "prickade av en bankrad", bank_row_unmatched: "släppte en bankrad", plan_proposed: "föreslog en periodisering:", plan_approved: "godkände planen", plan_stopped: "avslutade planen", plan_deleted: "tog bort planen", created: "skapade en verifikation", posted: "bokförde", draft_deleted: "tog bort ett utkast", documents_attached: "bifogade underlag",
+      act: { bank_statement_added: "läste in kontoutdraget för", bank_statement_removed: "tog bort kontoutdraget för", bank_row_matched: "prickade av en bankrad", bank_row_unmatched: "släppte en bankrad", plan_proposed: "föreslog en periodisering:", plan_approved: "godkände planen", plan_stopped: "avslutade planen", plan_deleted: "tog bort planen", created: "skapade en verifikation", posted: "bokförde", draft_deleted: "tog bort ett utkast", documents_attached: "bifogade underlag", file_added: "lade till en fil", file_deleted: "tog bort en fil",
         document_removed: "tog bort underlag", invoice_drafted: "skapade ett fakturautkast", credit_note_drafted: "skapade ett kreditfakturautkast",
         invoice_draft_updated: "ändrade ett fakturautkast", invoice_draft_deleted: "tog bort ett fakturautkast", invoice_issued: "utfärdade faktura",
         credit_issued: "utfärdade kreditfaktura", invoice_payment: "registrerade betalning på faktura", invoice_sent: "skickade faktura",
@@ -256,7 +262,7 @@
       f: {
         FILING_OVERDUE: "Deklaration inte registrerad som inlämnad", FILING_DUE_SOON: "Deklaration snart",
         DRAFTS: "Utkast som inte är bokförda", MONTHS_OPEN: "Månader som borde vara stängda",
-        NO_DOCUMENT: "Verifikationer utan underlag", BANK_ROWS_UNBOOKED: "Rader på kontoutdraget som inte är bokförda", BANK_DIFFERS: "Boken och banken stämmer inte", BANK_STATEMENT_GAP: "Ett kontoutdrag saknas emellan", RECEIPT_MISSING: "Köp utan kvitto (bara kontoutdraget)", PLANS_TO_APPROVE: "Periodiseringar att godkänna", PLANS_DUE: "Periodiseringar att bokföra", PLAN_SOURCE_REVERSED: "En periodisering bygger på en rättad verifikation", VAT_ACCOUNT_UNMAPPED: "Momskonto utanför deklarationen",
+        NO_DOCUMENT: "Verifikationer utan underlag", FILE_DAMAGED: "Filer som saknas eller har ändrats", FILES_UNATTACHED: "Filer som inte hör till något", BANK_ROWS_UNBOOKED: "Rader på kontoutdraget som inte är bokförda", BANK_DIFFERS: "Boken och banken stämmer inte", BANK_STATEMENT_GAP: "Ett kontoutdrag saknas emellan", RECEIPT_MISSING: "Köp utan kvitto (bara kontoutdraget)", PLANS_TO_APPROVE: "Periodiseringar att godkänna", PLANS_DUE: "Periodiseringar att bokföra", PLAN_SOURCE_REVERSED: "En periodisering bygger på en rättad verifikation", VAT_ACCOUNT_UNMAPPED: "Momskonto utanför deklarationen",
         VOUCHER_GAPS: "Luckor i verifikationsnummer (importerad historik)", YEAR_NOT_CLOSED: "Året är inte bokslutat",
         BRIDGE_UNBALANCED: "Ingående balanser balanserar inte", IB_DIFFERS: "Ingående balans skiljer sig från SIE-filen", IB_MISSING: "Ingående balans saknas", NO_COMPANY: "Företagsnamn saknas", EMPTY_BOOK: "Boken är tom",
         INVOICES_OVERDUE: "Förfallna kundfakturor", INVOICES_TO_SEND: "Fakturamejl att skicka", INVOICES_NOT_SENT: "Utfärdade fakturor som inte skickats",
@@ -327,14 +333,18 @@
       sieImport: "Import a SIE file", sieImportHint: "From Fortnox, Visma, Bokio and others — chart, opening balances and verifications. You see what would happen first.",
       empty: { title: "Empty the book", hint: "creative mode", text: "Removes everything entered: verifications, opening balances, invoices, expenses, bank statements and accruals. The company, settings, chart, templates, agent keys and history stay.",
         btn: "Empty the book…", ask: (l) => "Empty the book? It cannot be undone.\n\nThis goes: " + l + ".", nothing: "The book is empty already.", done: "The book is empty",
-        kinds: { entries: "verifications", invoices: "invoices", customers: "customers", expenses: "expenses", expense_reports: "expense reports", expense_people: "people", bank_statements: "bank statements", plans: "accruals", periods: "closed months", filings: "filed returns" } },
+        kinds: { entries: "verifications", invoices: "invoices", customers: "customers", expenses: "expenses", expense_reports: "expense reports", expense_people: "people", bank_statements: "bank statements", plans: "accruals", periods: "closed months", files: "files", filings: "filed returns" } },
       sieExport: "Export SIE 4", sieExportHint: "The whole year, for the accountant or the next system.", download: "Download",
       importNow: "Import", history: "History", templates: "Posting templates", uses: "uses",
       lines: "Lines", documents: "Documents", createdBy: "Created by", postedBy: "Posted by", reference: "Reference",
       reverses: "Corrects", reversedBy: "Corrected by", correct: "Correct (mirror entry)…",
       voidPrompt: "Why is the verification corrected? It stays; a mirror entry dated today cancels it.",
       confirmDelete: "Delete the draft?", confirmPost: "Post the draft? What is posted cannot change, only be corrected.",
-      error: "That did not work", closeX: "Close", noDocs: "No document attached.", removed: "removed",
+      error: "That did not work", closeX: "Close", noDocs: "No document attached.",
+      fl: { tab: "Files", add: "Add a file", addMany: "Add files", none: "No files yet. Send the receipt to the agent in the chat, or add it here.", hint: "The originals, as they came",
+        name: "Name", size: "Size", used: "Belongs to", unused: "Not used", loose: "Only those on nothing", came: "Came in", del: "Remove", confirmDel: "Remove the file from the book?",
+        here: "The file was in the book already", zip: "Yearly archive", zipHint: "A zip with the SIE file, every receipt named after its verification, a register and the reports. Keep it with the annual accounts.",
+        what: { verification: "", expense: "expense", bank_statement: "statement", plan: "accrual" }, err: {} }, removed: "removed",
       newestTop: "Newest first", oldestTop: "Oldest first", sortBy: "Order",
       page: "Page", prev: "Previous", next: "Next", byAgent: "agent", byPerson: "you", bySie: "SIE import",
       agentCol: "Agent", agents: "Agents", connectTitle: "Connect an agent", connectHint: "Any agent that speaks MCP: Hermes, Claude Code, Cursor and others.",
@@ -385,7 +395,7 @@
       menu: "Menu", activity: "Activity", showActivity: "Show activity", hideActivity: "Hide activity", logout: "Sign out",
       you: "You", owner: "Owner of the books · personal link", today: "Today", yesterday: "Yesterday", noActivity: "No activity yet.",
       system: "AgentBook",
-      act: { bank_statement_added: "read in the statement of", bank_statement_removed: "removed the statement of", bank_row_matched: "ticked off a bank row", bank_row_unmatched: "released a bank row", plan_proposed: "proposed an accrual:", plan_approved: "approved the plan", plan_stopped: "ended the plan", plan_deleted: "removed the plan", created: "created a verification", posted: "posted", draft_deleted: "deleted a draft", documents_attached: "attached documents",
+      act: { bank_statement_added: "read in the statement of", bank_statement_removed: "removed the statement of", bank_row_matched: "ticked off a bank row", bank_row_unmatched: "released a bank row", plan_proposed: "proposed an accrual:", plan_approved: "approved the plan", plan_stopped: "ended the plan", plan_deleted: "removed the plan", created: "created a verification", posted: "posted", draft_deleted: "deleted a draft", documents_attached: "attached documents", file_added: "added a file", file_deleted: "removed a file",
         document_removed: "removed a document", invoice_drafted: "drafted an invoice", credit_note_drafted: "drafted a credit note",
         invoice_draft_updated: "changed an invoice draft", invoice_draft_deleted: "deleted an invoice draft", invoice_issued: "issued invoice",
         credit_issued: "issued credit note", invoice_payment: "recorded a payment on invoice", invoice_sent: "sent invoice",
@@ -446,7 +456,7 @@
       f: {
         FILING_OVERDUE: "Return not recorded as filed", FILING_DUE_SOON: "Return due soon",
         DRAFTS: "Drafts not posted", MONTHS_OPEN: "Months that should be closed",
-        NO_DOCUMENT: "Verifications without a document", BANK_ROWS_UNBOOKED: "Rows on the bank statement not booked", BANK_DIFFERS: "The book and the bank differ", BANK_STATEMENT_GAP: "A bank statement is missing in between", PLANS_TO_APPROVE: "Accruals to approve", PLANS_DUE: "Accruals to book", PLAN_SOURCE_REVERSED: "An accrual rests on a reversed verification", RECEIPT_MISSING: "Purchases without a receipt (only the statement)", VAT_ACCOUNT_UNMAPPED: "VAT account outside the return",
+        NO_DOCUMENT: "Verifications without a document", FILE_DAMAGED: "Files gone or changed", FILES_UNATTACHED: "Files on nothing yet", BANK_ROWS_UNBOOKED: "Rows on the bank statement not booked", BANK_DIFFERS: "The book and the bank differ", BANK_STATEMENT_GAP: "A bank statement is missing in between", PLANS_TO_APPROVE: "Accruals to approve", PLANS_DUE: "Accruals to book", PLAN_SOURCE_REVERSED: "An accrual rests on a reversed verification", RECEIPT_MISSING: "Purchases without a receipt (only the statement)", VAT_ACCOUNT_UNMAPPED: "VAT account outside the return",
         VOUCHER_GAPS: "Gaps in voucher numbers (imported history)", YEAR_NOT_CLOSED: "The year is not closed",
         BRIDGE_UNBALANCED: "Opening balances do not balance", IB_DIFFERS: "Opening balance differs from the SIE file", IB_MISSING: "Opening balance missing", NO_COMPANY: "Company name missing", EMPTY_BOOK: "The book is empty",
         INVOICES_OVERDUE: "Overdue customer invoices", INVOICES_TO_SEND: "Invoice emails to send", INVOICES_NOT_SENT: "Issued invoices not sent",
@@ -754,6 +764,30 @@
   }
   function escClose(e) { if (e.key === "Escape") closeDrawer(); }
 
+  // --- the files the book keeps: added here or by the agent, shown where they belong -----------------------
+  const fileId = (d) => { const m = /^file:(\d+)$/.exec((d && d.ref) || ""); return m ? m[1] : null; };
+  const fileUrl = (id) => "/document/" + id;
+  const isPicture = (d) => /^image\/(jpeg|png|gif|webp)$/.test(d.type || "");
+  const kb = (n) => (n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + " kB" : (n / 1024 / 1024).toFixed(1).replace(".", LANG === "sv" ? "," : ".") + " MB");
+  const fileErr = (e) => L.fl.err[(e.message || "").split(":")[0]] || e.message;
+  async function putFile(f) {
+    return api("manage_files", { action: "add", name: f.name, content_base64: b64(await f.arrayBuffer()) });
+  }
+  // A button that takes a file and does something with its ref.
+  function fileButton(label, use, opts) {
+    const inp = h("input", { type: "file", hidden: true, multiple: Boolean(opts && opts.many), accept: ".pdf,.jpg,.jpeg,.png,.heic,.webp,.gif,.tif,.tiff,.xlsx,.docx,.csv,.txt,.xml,.eml,image/*,application/pdf", onchange: async () => {
+      btn.disabled = true;
+      try {
+        for (const f of inp.files) { const got = await putFile(f); if (got.already_here && opts && opts.many) toast(f.name + ": " + L.fl.here); if (use) await use(got); }
+        toast(L.saved);
+        if (opts && opts.after) opts.after();
+      } catch (e) { toast(L.error + ": " + fileErr(e), true); }
+      btn.disabled = false; inp.value = "";
+    } });
+    const btn = h("button", { class: "btn small", type: "button", onclick: () => inp.click() }, label);
+    return h("span", null, inp, btn);
+  }
+
   async function openEntry(id) {
     const e = await api("manage_journal_entry", { action: "get", entry_id: id });
     const sumD = e.lines.reduce((s, l) => s + l.debit_cents, 0), sumC = e.lines.reduce((s, l) => s + l.credit_cents, 0);
@@ -795,9 +829,11 @@
           h("tr", { class: "sum" }, h("td", null, L.sum), h("td"), numTd(sumD), numTd(sumC))))),
       h("h3", null, L.documents),
       e.documents.length ? h("ul", null, e.documents.map((d) => h("li", null,
-        d.url ? h("a", { href: d.url, target: "_blank", rel: "noopener noreferrer" }, d.label) : d.label,
-        d.ref && d.ref.startsWith("plan:") ? [" · ", h("a", { class: "small", href: "#periods", onclick: (ev) => { ev.preventDefault(); openPlan(parseInt(d.ref.slice(5), 10)); } }, L.show)] : d.ref && d.ref.startsWith("bank:") ? [" · ", h("a", { class: "small", href: "#bank/" + d.ref.slice(5).split("#")[0], onclick: () => closeDrawer() }, L.bk.stmt)] : d.ref ? h("span", { class: "muted small" }, " · " + d.ref) : null,
-        h("span", { class: "muted small" }, " · " + who(d.added_by))))) : h("p", { class: "empty" }, L.noDocs),
+        fileId(d) ? h("a", { href: fileUrl(fileId(d)), target: "_blank", rel: "noopener" }, d.label) : d.url ? h("a", { href: d.url, target: "_blank", rel: "noopener noreferrer" }, d.label) : d.label,
+        d.ref && d.ref.startsWith("plan:") ? [" · ", h("a", { class: "small", href: "#periods", onclick: (ev) => { ev.preventDefault(); openPlan(parseInt(d.ref.slice(5), 10)); } }, L.show)] : d.ref && d.ref.startsWith("bank:") ? [" · ", h("a", { class: "small", href: "#bank/" + d.ref.slice(5).split("#")[0], onclick: () => closeDrawer() }, L.bk.stmt)] : d.ref && !fileId(d) ? h("span", { class: "muted small" }, " · " + d.ref) : null,
+        h("span", { class: "muted small" }, " · " + who(d.added_by)),
+        fileId(d) && isPicture(d) ? h("a", { href: fileUrl(fileId(d)), target: "_blank", rel: "noopener" }, h("img", { class: "doc-picture", src: fileUrl(fileId(d)), alt: d.label, loading: "lazy" })) : null))) : h("p", { class: "empty" }, L.noDocs),
+      fileButton(L.fl.add, (f) => api("manage_journal_entry_document", { action: "attach", entry_id: e.id, documents: [{ ref: f.ref }] }), { after: () => { openEntry(e.id); loadActivity(); } }),
       (e.documents_removed || []).length ? h("ul", { class: "muted small" }, e.documents_removed.map((d) => h("li", null, h("s", null, d.label), " — " + L.removed + ": " + (d.removed_reason || "")))) : null,
       actions,
       h("h3", null, L.history),
@@ -849,7 +885,7 @@
     else if (f.result_cents !== undefined) detail = f.fiscal_year + ": " + money(f.result_cents);
     return [title, detail];
   }
-  const FINDING_TAB = { DRAFTS: "entries/draft", NO_DOCUMENT: "entries/nodocs", BANK_ROWS_UNBOOKED: "bank/all", BANK_DIFFERS: "bank/all", BANK_STATEMENT_GAP: "bank/all", MONTHS_OPEN: "periods", PLANS_TO_APPROVE: "periods", PLANS_DUE: "periods", PLAN_SOURCE_REVERSED: "periods", FILING_OVERDUE: "vat",
+  const FINDING_TAB = { DRAFTS: "entries/draft", NO_DOCUMENT: "entries/nodocs", FILE_DAMAGED: "entries/files", FILES_UNATTACHED: "entries/files", BANK_ROWS_UNBOOKED: "bank/all", BANK_DIFFERS: "bank/all", BANK_STATEMENT_GAP: "bank/all", MONTHS_OPEN: "periods", PLANS_TO_APPROVE: "periods", PLANS_DUE: "periods", PLAN_SOURCE_REVERSED: "periods", FILING_OVERDUE: "vat",
     FILING_DUE_SOON: "vat", VAT_ACCOUNT_UNMAPPED: "vat", BRIDGE_UNBALANCED: "opening", IB_DIFFERS: "opening", IB_MISSING: "opening", NO_COMPANY: "settings",
     EMPTY_BOOK: "settings", YEAR_NOT_CLOSED: "reports/income", VOUCHER_GAPS: "entries",
     INVOICES_OVERDUE: "invoices/overdue", INVOICES_TO_SEND: "invoices/to_send", INVOICES_NOT_SENT: "invoices/to_send", REMINDERS_DUE: "invoices/overdue" };
@@ -1116,9 +1152,12 @@
   const exChip = (st) => chip(L.exst[st] || st, st === "submitted" ? "draft" : st === "paid" ? "good" : st === "approved" ? "warn" : "");
   const kmText = (x) => (x.kind === "mileage" ? L.mileage + " " + String(x.distance_km).replace(".", LANG === "sv" ? "," : ".") + " " + L.km : x.merchant || "");
   const expWarn = (w) => { const t = L.expWarn.find(([start]) => w.startsWith(start)); return t ? t[1] : w; };
-  function receiptCell(x) {
+  function receiptCell(x, again) {
     const d = x.document;
-    if (!d || !(d.url || d.ref)) return h("td", { class: "muted small" }, x.kind === "mileage" ? "" : "—");
+    if (!d || !(d.url || d.ref)) {
+      return h("td", { class: "muted small" }, x.kind === "mileage" ? "" : again ? fileButton(L.fl.add, (f) => api("manage_expenses", { action: "update", expense_id: x.id, document: { ref: f.ref } }), { after: again }) : "—");
+    }
+    if (fileId(d)) return h("td", { class: "small" }, h("a", { href: fileUrl(fileId(d)), target: "_blank", rel: "noopener", title: d.label || "" }, L.show));
     return h("td", { class: "small code" }, d.url ? h("a", { href: d.url, target: "_blank", rel: "noopener" }, d.ref || d.label || L.show) : d.ref || d.label);
   }
   function reportTable(rows) {
@@ -1131,21 +1170,21 @@
         h("td", { class: "code hide-sm" }, r.period_from + " – " + r.period_to), h("td", { class: "num hide-sm" }, money(r.vat_cents)),
         h("td", { class: "num" }, money(r.total_cents)), h("td", { class: "nowrap" }, exChip(r.status), r.warnings ? h("span", { class: "warn-dot", title: r.warnings.map(expWarn).join("\n") }, " !") : null))))));
   }
-  function expenseTable(rows, withPerson) {
+  function expenseTable(rows, withPerson, again) {
     if (!rows.length) return h("p", { class: "empty" }, L.none);
     return h("div", { class: "table-wrap" }, h("table", null,
       h("thead", null, h("tr", null, h("th", null, L.date), withPerson ? h("th", null, L.person) : null, h("th", null, L.merchant + " · " + L.purpose),
-        h("th", { class: "hide-sm" }, L.account), h("th", { class: "num hide-sm" }, L.vatAmt), h("th", { class: "num" }, L.amount), h("th", { class: "hide-sm" }, L.receipt))),
+        h("th", { class: "hide-sm" }, L.account), h("th", { class: "num hide-sm" }, L.vatAmt), h("th", { class: "num" }, L.amount), h("th", null, L.receipt))),
       h("tbody", null, rows.map((x) => h("tr", null,
         h("td", { class: "code" }, x.spent_on), withPerson ? h("td", null, x.person) : null,
         h("td", null, kmText(x), h("div", { class: "small muted" }, x.purpose + (x.reference ? " · " + x.reference : "") + (x.attendees ? " · " + x.attendees : "")),
           x.reverse_charge ? h("div", { class: "small muted" }, L.revCharge + ": " + L.revChargeVat + " " + money(x.reverse_charge_vat_cents)
             + (x.foreign_vat_cents ? " · " + L.foreignVat + " " + money(x.foreign_vat_cents) : "")) : null),
         h("td", { class: "code hide-sm", title: x.account_name || "" }, x.account_code), h("td", { class: "num hide-sm" }, x.vat_cents ? money(x.vat_cents) : ""),
-        h("td", { class: "num" }, money(x.total_cents)), receiptCell(x)))),
+        h("td", { class: "num" }, money(x.total_cents)), receiptCell(x, again)))),
       h("tfoot", null, h("tr", { class: "sum" }, h("td", { colspan: withPerson ? 4 : 3 }, L.sum),
         h("td", { class: "num hide-sm" }, money(rows.reduce((s, x) => s + x.vat_cents, 0))),
-        h("td", { class: "num" }, money(rows.reduce((s, x) => s + x.total_cents, 0))), h("td", { class: "hide-sm" })))));
+        h("td", { class: "num" }, money(rows.reduce((s, x) => s + x.total_cents, 0))), h("td")))));
   }
   async function openReport(id) {
     let r;
@@ -1187,7 +1226,7 @@
         h("dt", null, L.createdBy), h("dd", null, who(r.created_by) + " · " + r.created_at.replace("T", " ").slice(0, 16)),
         r.approved_at ? [h("dt", null, L.approvedBy), h("dd", null, who(r.approved_by) + " · " + r.approved_at.replace("T", " ").slice(0, 16) + " · ", vlink(r.verification), r.approval ? h("div", { class: "small muted" }, "”" + r.approval.said + "”") : null)] : null,
         r.status === "paid" ? [h("dt", null, L.paidVia), h("dd", null, via + (r.paid_on ? " · " + r.paid_on : "") + (r.payment ? " · " : ""), r.payment ? vlink(r.payment) : null)] : null),
-      expenseTable(r.lines, false),
+      expenseTable(r.lines, false, () => openReport(id)),
       actions);
   }
   function editPerson(p) {
@@ -1288,7 +1327,7 @@
     }
     if (st === "unreported") {
       const r = await api("manage_expenses", { action: "list", status: "unreported", limit: 500 });
-      fill(main, h("div", { class: "toolbar" }, seg, h("span", { class: "grow" }), listBtn), kpis, card(L.unreported, r.total + "", r.total ? expenseTable(r.expenses, true) : h("p", { class: "empty" }, L.none)));
+      fill(main, h("div", { class: "toolbar" }, seg, h("span", { class: "grow" }), listBtn), kpis, card(L.unreported, r.total + "", r.total ? expenseTable(r.expenses, true, () => show()) : h("p", { class: "empty" }, L.none)));
       return;
     }
     const r = await api("list_expense_reports", { status: st === "all" ? null : st, limit: 200 });
@@ -1406,8 +1445,36 @@
     let page = 0;
     const search = h("input", { type: "search", placeholder: L.search, class: "grow" });
     const list = h("div");
-    const seg = h("div", { class: "seg" }, [["all", L.all], ["posted", L.onlyPosted], ["draft", L.onlyDrafts], ["nodocs", L.withoutDocs]].map(([k, label]) =>
+    const seg = h("div", { class: "seg" }, [["all", L.all], ["posted", L.onlyPosted], ["draft", L.onlyDrafts], ["nodocs", L.withoutDocs], ["files", L.fl.tab]].map(([k, label]) =>
       h("button", { "aria-pressed": st === k ? "true" : "false", onclick: () => { location.hash = "entries/" + k; } }, label)));
+    if (st === "files") {
+      const loose = h("input", { type: "checkbox", onchange: () => { page = 0; draw(); } });
+      const usedBy = (u) => h("div", null, u.what === "verification" ? h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); openEntry(u.entry_id); } }, u.removed ? h("s", null, u.voucher) : u.voucher)
+        : u.what === "bank_statement" ? h("a", { href: "#bank/" + u.id }, L.fl.what[u.what] + " " + u.text) : L.fl.what[u.what] + " " + (u.what === "expense" ? u.spent_on + " " + (u.merchant || "") : u.text));
+      const draw = async () => {
+        const r = await api("manage_files", { action: "list", unattached: loose.checked, search: search.value || null, limit: 100, offset: page * 100 });
+        const pages = Math.max(1, Math.ceil(r.total / 100));
+        fill(list, r.files.length ? h("div", { class: "table-wrap" }, h("table", null,
+          h("thead", null, h("tr", null, h("th", null, L.fl.name), h("th", null, L.fl.used), h("th", { class: "hide-sm" }, L.fl.came), h("th", { class: "num hide-sm" }, L.fl.size), h("th"))),
+          h("tbody", null, r.files.map((f) => h("tr", null,
+            h("td", { class: "wrap" }, h("a", { href: fileUrl(f.file_id), target: "_blank", rel: "noopener" }, f.name)),
+            h("td", null, f.used_by.length ? f.used_by.map(usedBy) : h("span", { class: "muted small" }, L.fl.unused)),
+            h("td", { class: "hide-sm small muted" }, f.added_at.slice(0, 10) + " · " + who(f.added_by)), h("td", { class: "num hide-sm" }, kb(f.bytes)),
+            h("td", { class: "num" }, f.used_by.length ? null : h("button", { class: "btn small", onclick: async () => {
+              if (!confirm(L.fl.confirmDel)) return;
+              try { await api("manage_files", { action: "delete", file_id: f.file_id }); toast(L.removed); } catch (e) { toast(L.error + ": " + fileErr(e), true); }
+              draw();
+            } }, L.fl.del))))))) : h("p", { class: "empty" }, L.fl.none),
+        pages > 1 ? h("div", { class: "row end section-gap" },
+          h("button", { class: "btn small", disabled: page === 0, onclick: () => { page--; draw(); } }, L.prev), h("span", { class: "muted small" }, L.page + " " + (page + 1) + " / " + pages),
+          h("button", { class: "btn small", disabled: page + 1 >= pages, onclick: () => { page++; draw(); } }, L.next)) : null);
+      };
+      let wait;
+      search.addEventListener("input", () => { clearTimeout(wait); wait = setTimeout(() => { page = 0; draw(); }, 250); });
+      fill(main, h("div", { class: "toolbar" }, search, seg, fileButton(L.fl.addMany, null, { many: true, after: draw })),
+        card(L.fl.tab, L.fl.hint, h("label", { class: "row small gap-below" }, loose, L.fl.loose), list));
+      return draw();
+    }
     async function load() {
       const args = { action: "list", limit: 100, offset: page * 100, newest_first: newestFirst("entries", true), search: search.value || null };
       if (st !== "draft") args.fiscal_year = S.fy;
@@ -1966,6 +2033,8 @@
         card(L.sieImport, null, h("p", { class: "small muted" }, L.sieImportHint), file, plan),
         card(L.sieExport, null, h("p", { class: "small muted" }, L.sieExportHint),
           h("div", { class: "row" }, S.years.filter((y) => y.entries).map((y) => h("a", { class: "btn small", href: "/export/sie?fiscal_year=" + y.fiscal_year }, L.download + " " + y.label)))),
+        card(L.fl.zip, null, h("p", { class: "small muted" }, L.fl.zipHint),
+          h("div", { class: "row" }, S.years.filter((y) => y.entries).map((y) => h("a", { class: "btn small", href: "/export/archive?fiscal_year=" + y.fiscal_year }, L.download + " " + y.label)))),
         S.ctx.creative_mode ? card(L.empty.title, L.empty.hint, h("p", { class: "small muted" }, L.empty.text), h("button", { class: "btn danger", type: "button", onclick: async () => {
           const had = (await api("empty_book")).would_remove;
           const list = Object.entries(L.empty.kinds).filter(([k]) => had[k]).map(([k, t]) => t + ": " + had[k]).join(", ");

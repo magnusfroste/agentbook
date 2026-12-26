@@ -25,6 +25,7 @@ import os
 import platform
 import re
 import secrets
+import shutil
 import sqlite3
 import sys
 import threading
@@ -35,6 +36,8 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import approvals
+import archive
+import files
 import invoicing
 import ledger
 import mailer
@@ -43,7 +46,7 @@ import sie
 import tools
 from ledger import Refused
 
-SERVER_NAME, SERVER_VERSION = "agentbook", "0.22.0"
+SERVER_NAME, SERVER_VERSION = "agentbook", "0.23.0"
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 SECRET = (os.environ.get("LINK_SECRET") or secrets.token_hex(32)).encode()
 OPERATOR = os.environ.get("OPERATOR_TOKEN", "")
@@ -222,6 +225,7 @@ def invoice_mac(slug, iid):
 
 # The customer's link to an issued invoice does not expire (it is in their mail); a draft's preview does.
 invoicing.LINK["public"] = lambda slug, iid: f"{PUBLIC_URL}/i/{slug}/{iid}/{invoice_mac(slug, iid)}"
+files.LINK["view"] = lambda slug, fid: f"{PUBLIC_URL}/f/{sign('file', slug, fid, seconds=LINK_SECONDS)}"
 invoicing.LINK["preview"] = lambda slug, iid: f"{PUBLIC_URL}/f/{sign('inv', slug, iid, seconds=LINK_SECONDS)}"
 
 
@@ -229,6 +233,13 @@ invoicing.LINK["preview"] = lambda slug, iid: f"{PUBLIC_URL}/f/{sign('inv', slug
 
 def t_export(book, a, caller):
     fy = int(a.get("fiscal_year") or book.fy_of(book.today()))
+    if a.get("format") == "archive":
+        f = archive.facts(book, fy)
+        if not f["verifications"]:
+            raise Refused("EMPTY_YEAR", f"The book has no posted verification in {fy}.")
+        return f | {"format": "zip", "link": f"{PUBLIC_URL}/f/{sign('zip', book.slug, fy, seconds=LINK_SECONDS)}", "link_valid_minutes": LINK_SECONDS // 60,
+                    "note": "Give the link to the person, to keep where the accounts are kept: the SIE file, every receipt named after its verification, a register, "
+                            "the reports. Say what is missing in it first (verifications_without_document, expenses_without_receipt, files_on_nothing)."}
     raw, n = sie.export(book, fy)
     token = sign("sie", book.slug, fy, seconds=LINK_SECONDS)
     return {"format": "SIE 4 (CP437)", "fiscal_year": fy, "verifications": n, "bytes": len(raw),
@@ -239,17 +250,26 @@ def t_export(book, a, caller):
 
 
 UPLOAD_MAX = 20 * 1024 * 1024
+ARCHIVING = threading.Lock()  # one at a time: it reads every file of the year
 
 
 def t_upload_link(book, a, caller):
     """A link an agent sends a file's bytes to (curl --data-binary), instead of writing them out in base64."""
+    if a.get("purpose") == "document":
+        url = f"{PUBLIC_URL}/upload/{sign('doc', book.slug, caller, seconds=LINK_SECONDS)}"
+        return {"upload_url": url, "valid_minutes": LINK_SECONDS // 60, "max_mb": files.MAX // (1024 * 1024), "takes": "many files, one a call",
+                "curl": f"curl --data-binary @'<file>' -H 'X-File-Name: <its name>' {url}",
+                "then": "Each answer has ref (file:12): give it as document {ref: 'file:12'} where you book what the file is for.",
+                "note": "Send the original as it came, not a text or a picture of it. The same file sent twice is one file, and the answer says so."}
     upload_id = "u" + os.urandom(8).hex()
-    token = sign("up", book.slug, upload_id, seconds=LINK_SECONDS)
+    big = a.get("purpose") == "archive"
+    token = sign("arc" if big else "up", book.slug, upload_id, seconds=LINK_SECONDS)
     url = f"{PUBLIC_URL}/upload/{token}"
     _sweep_uploads(book)
-    return {"upload_url": url, "upload_id": upload_id, "valid_minutes": LINK_SECONDS // 60, "max_mb": UPLOAD_MAX // (1024 * 1024),
-            "curl": f"curl --data-binary @<file> {url}",
-            "then": (f"manage_bank_statement {{action: 'add', upload_id: '{upload_id}'}}" if a.get("purpose") == "bank" else
+    return {"upload_url": url, "upload_id": upload_id, "valid_minutes": LINK_SECONDS // 60, "max_mb": (archive.MAX if big else UPLOAD_MAX) // (1024 * 1024),
+            "curl": f"curl {'-X POST -T ' if big else '--data-binary @'}<file> {url}",
+            "then": (f"import_archive {{upload_id: '{upload_id}'}}" if big else
+                     f"manage_bank_statement {{action: 'add', upload_id: '{upload_id}'}}" if a.get("purpose") == "bank" else
                      f"manage_expenses {{action: 'import', upload_id: '{upload_id}', dry_run: true}}" if a.get("purpose") == "expenses" else
                      f"import_sie_file {{upload_id: '{upload_id}', dry_run: true}} (or read_sie_file with upload_id)"),
             "note": "Send the file exactly as it is, as bytes: no base64, no text conversion. The upload is kept a day."}
@@ -266,14 +286,16 @@ def _sweep_uploads(book):
 
 TOOLS = tools.TOOLS + [
     ("create_upload_link", t_upload_link, False,
-     "A link to send a file's bytes to with curl --data-binary, valid an hour, for a SIE file, a bank's CSV or a list of "
-     "expenses (Excel or CSV): the upload returns upload_id, which import_sie_file, read_sie_file, manage_bank_statement and "
-     "manage_expenses action=import take.",
-     tools.schema({"purpose": {"type": "string", "enum": ["sie", "bank", "expenses"]}})),
+     "A link to send a file's bytes to with curl, valid an hour. purpose=document: a receipt, an invoice or another document, a PDF or a photo as it is, "
+     "which the book keeps; one link takes many files, and each answer has ref (file:12) to give as document. sie, bank (a bank's CSV), expenses (a list, "
+     "Excel or CSV) and archive (a yearly archive): the upload returns upload_id, which import_sie_file, read_sie_file, manage_bank_statement, "
+     "manage_expenses action=import and import_archive take.",
+     tools.schema({"purpose": {"type": "string", "enum": ["document", "sie", "bank", "expenses", "archive"]}})),
     ("export_accounting", t_export, True,
-     "The fiscal year as a SIE 4 file, the Swedish standard every accounting program and auditor reads: a download link "
-     "for the person, valid an hour. Use for the accountant, the year-end, or moving to another system.",
-     tools.schema({"fiscal_year": tools.FY, "format": {"type": "string", "enum": ["sie4"]}})),
+     "The fiscal year as a file, a download link for the person, valid an hour. sie4 (default): the Swedish standard every accounting program and "
+     "auditor reads, figures only. archive: a zip with that SIE file, every receipt and document named after its verification, a register, the reports and "
+     "the issued invoices. Use archive when a year is finished and to move it to another AgentBook (import_archive); sie4 for the accountant or another system.",
+     tools.schema({"fiscal_year": tools.FY, "format": {"type": "string", "enum": ["sie4", "archive"]}})),
 ]
 
 
@@ -524,6 +546,46 @@ class Handler(BaseHTTPRequestHandler):
         return self.send(200, raw, "text/plain; charset=IBM437",
                          {"Content-Disposition": f'attachment; filename="{name}-{fy}.se"'})
 
+    def kept_file(self, b, fid):
+        """A document of the book, as it came. What a browser cannot show safely is saved instead."""
+        try:
+            f = files.get(b, fid)
+            raw = files.read(b, f)
+        except Refused:
+            return self.send(404, b'{"error":"not found"}')
+        shown = f["mime"] in files.SHOWN
+        return self.send(200, raw, f["mime"] if shown else "application/octet-stream",
+                         {"Content-Disposition": files.disposition(f), "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'" + ("" if shown else "; sandbox")})
+
+    def year_archive(self, b, fy):
+        """The year's zip: made on the disk, sent, and gone."""
+        if not ARCHIVING.acquire(timeout=60):
+            return self.send(503, b'{"error":"An archive is being made. Try again in a minute."}', extra={"Retry-After": "60"})
+        d = os.path.join(b.dir, "uploads")
+        os.makedirs(d, exist_ok=True)
+        path = os.path.join(d, f"zip-{secrets.token_hex(8)}")
+        try:
+            try:
+                made = archive.build(b, fy, path)
+            except Refused as e:
+                return self.say(404, error=str(e))
+            size = os.path.getsize(path)
+            log(f"{b.slug}: archive {fy}, {made['verifications']} verifications, {made['files']} file(s), {size} bytes")
+            self.send_response(200)
+            for k, v in {**SECURITY, "Cache-Control": "no-store", "Content-Type": "application/zip", "Content-Length": str(size),
+                         "Content-Disposition": f'attachment; filename="{archive.file_name(b, fy)}.zip"'}.items():
+                self.send_header(k, v)
+            self.end_headers()
+            try:
+                with open(path, "rb") as fh:
+                    shutil.copyfileobj(fh, self.wfile, 1 << 20)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+        finally:
+            ARCHIVING.release()
+            if os.path.exists(path):
+                os.remove(path)
+
     def do_GET(self):
         path, _, query = self.path.partition("?")
         q = urllib.parse.parse_qs(query)
@@ -561,7 +623,12 @@ class Handler(BaseHTTPRequestHandler):
                 t = page.TEXT[self.lang()]
                 return self.html(401, page.message_page(self.lang(), t["expired"], t["expired_text"]))
             return self.html(200, page.book_page(self.lang(), b.setting("company_name") or b.slug))
-        if path == "/export/sie":
+        if path.startswith("/document/"):  # a file of the book, for the person whose book it is
+            b = session_book(self)
+            if not b or not path[10:].isdigit():
+                return self.send(404 if b else 401, b'{"error":"not found"}' if b else b'{"error":"no session"}')
+            return self.kept_file(b, int(path[10:]))
+        if path in ("/export/sie", "/export/archive"):
             b = session_book(self)
             if not b:
                 caller, b = who(self.headers.get("Authorization", "")) or (None, None)
@@ -571,7 +638,7 @@ class Handler(BaseHTTPRequestHandler):
                 fy = int((q.get("fiscal_year") or [0])[0] or b.fy_of(b.today()))
             except ValueError:
                 return self.say(400, error="fiscal_year is a year")
-            return self.sie_file(b, fy)
+            return self.sie_file(b, fy) if path == "/export/sie" else self.year_archive(b, fy)
         if path.startswith("/i/"):  # an issued invoice, as the customer opens it from the email
             bits = path[3:].split("/")
             b = ledger.BOOKS.get(bits[0]) if len(bits) == 3 else None
@@ -587,6 +654,8 @@ class Handler(BaseHTTPRequestHandler):
             parts = verify(path[3:])
             if parts and parts[0] == "inv" and len(parts) == 3 and parts[1] in ledger.BOOKS and parts[2].isdigit():
                 return self.invoice_pdf(ledger.BOOKS[parts[1]], int(parts[2]))
+            if parts and parts[0] in ("file", "zip") and len(parts) == 3 and parts[1] in ledger.BOOKS and parts[2].isdigit():
+                return (self.kept_file if parts[0] == "file" else self.year_archive)(ledger.BOOKS[parts[1]], int(parts[2]))
             if not parts or parts[0] != "sie" or parts[1] not in ledger.BOOKS:
                 return self.html(404, page.message_page(self.lang(), page.TEXT[self.lang()]["expired"],
                                                         page.TEXT[self.lang()]["link_expired"]))
@@ -598,6 +667,23 @@ class Handler(BaseHTTPRequestHandler):
 
     do_PUT = do_PATCH = do_OPTIONS = do_HEAD = do_DELETE
 
+    def document(self, b, by, size):
+        """An agent's file for the book to keep, to a link create_upload_link purpose=document gave it."""
+        if size > files.MAX:
+            self.close_connection = True
+            return self.say(413, error=f"At most {files.MAX // (1024 * 1024)} MB.")
+        raw = self.rfile.read(size)
+        if len(raw) < size:
+            self.close_connection = True
+            return self.say(400, error="The upload was cut short: send the file again.")
+        name = (self.headers.get("X-File-Name") or "").encode("latin-1", "replace").decode("utf-8", "replace")
+        try:
+            f, new = files.put(b, by, raw, urllib.parse.unquote(name))
+        except Refused as e:
+            return self.say(422, error=str(e))
+        log(f"{b.slug}: file {f['id']} ({size} bytes, {f['ext']}) from {by}" + ("" if new else ", here already"))
+        return self.send(200, tools.dumps(files.received(b, f, new)).encode())
+
     def do_POST(self):
         path, _, query = self.path.partition("?")
         if self.clear_refused():
@@ -608,28 +694,44 @@ class Handler(BaseHTTPRequestHandler):
             size = -1
         if size < 0:
             return self.say(411, error="Content-Length is required.")
-        if size > BODY_MAX:
+        parts = verify(path[8:]) if path.startswith("/upload/") else None
+        big = bool(parts and parts[0] == "arc" and len(parts) == 3)
+        if size > (archive.MAX if big else BODY_MAX):
             self.close_connection = True
-            return self.say(413, error=f"At most {BODY_MAX // (1024 * 1024)} MB.")
+            return self.say(413, error=f"At most {(archive.MAX if big else BODY_MAX) // (1024 * 1024)} MB.")
         if path == "/open":
             return self.front_door(size)
         if path.startswith("/upload/"):  # an agent's file, to a link create_upload_link gave it
-            parts = verify(path[8:])
-            if not (parts and len(parts) == 3 and parts[0] == "up" and parts[1] in ledger.BOOKS):
+            if not (parts and len(parts) == 3 and parts[0] in ("up", "doc", "arc") and parts[1] in ledger.BOOKS):
                 return self.say(404, error="This upload link is not valid (any more): ask create_upload_link for a new one.")
-            if size > UPLOAD_MAX:
+            if parts[0] == "doc":
+                return self.document(ledger.BOOKS[parts[1]], parts[2], size)
+            if size > UPLOAD_MAX and not big:
                 self.close_connection = True
                 return self.say(413, error=f"At most {UPLOAD_MAX // (1024 * 1024)} MB.")
             b = ledger.BOOKS[parts[1]]
             p = tools.upload_path(b, parts[2])
             if os.path.exists(p):
                 return self.say(409, error="This link was used already: ask create_upload_link for a new one.")
-            raw = self.rfile.read(size)
             os.makedirs(os.path.dirname(p), exist_ok=True)
-            with open(p, "wb") as fh:
-                fh.write(raw)
-            log(f"{b.slug}: upload {parts[2]} ({len(raw)} bytes) from {client_ip(self)}")
-            return self.say(200, upload_id=parts[2], bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest(),
+            if shutil.disk_usage(os.path.dirname(p)).free - size < files.KEEP_FREE:
+                self.close_connection = True
+                return self.say(507, error="The disk is nearly full: tell the operator.")
+            left, sha, tmp = size, hashlib.sha256(), f"{p}.{secrets.token_hex(4)}.part"
+            with open(tmp, "wb") as fh:
+                while left and (part := self.rfile.read(min(left, 1 << 20))):
+                    fh.write(part)
+                    sha.update(part)
+                    left -= len(part)
+            if left:
+                os.remove(tmp)
+                self.close_connection = True
+                return self.say(400, error="The upload was cut short: send the file again.")
+            os.replace(tmp, p)
+            log(f"{b.slug}: upload {parts[2]} ({size} bytes) from {client_ip(self)}")
+            if big:
+                return self.say(200, upload_id=parts[2], bytes=size, sha256=sha.hexdigest(), next="import_archive {upload_id, dry_run: true}")
+            return self.say(200, upload_id=parts[2], bytes=size, sha256=sha.hexdigest(),
                             next="import_sie_file {upload_id, dry_run: true}, manage_bank_statement {action: add, upload_id} for a bank's CSV, "
                                  "or manage_expenses {action: import, upload_id} for a list of expenses")
         if path == "/logout":  # the person signs out on this browser; the link still works

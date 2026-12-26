@@ -18,6 +18,8 @@
 !plans.py
 !monthend.py
 !approvals.py
+!files.py
+!archive.py
 !entrypoint.sh
 !static
 !data
