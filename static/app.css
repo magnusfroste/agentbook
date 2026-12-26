@@ -123,6 +123,7 @@ textarea { width: 100%; min-height: 4rem; }
 /* cards */
 .grid { display: grid; gap: 1rem; }
 .grid > * { min-width: 0; }
+.grid > .grid { align-content: start; }
 .kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .two { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem; }

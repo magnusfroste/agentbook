@@ -201,8 +201,8 @@ def t_context(book, a, caller):
         out["creative_mode"] = ("CREATIVE_MODE is on: you may do everything in this book yourself. Nothing waits for the person: approve expense "
                                 "reports and plans, post, issue and send when asked to, without a question first. manage_journal_entry action=update "
                                 "changes a posted verification (text, date, reference, lines) and action=delete removes it; "
-                                "approve_expense_report decision=reject takes back a booked report; reopen_accounting_period reopens a month; import_sie_file replace=true empties the book and "
-                                "imports again. Each change is in the history. Not a book under Bokföringslagen until the "
+                                "approve_expense_report decision=reject takes back a booked report; reopen_accounting_period reopens a month; import_sie_file replace=true starts the verifications over; empty_book clears everything when the person asks for that. "
+                                "Each change is in the history. Not a book under Bokföringslagen until the "
                                 "operator turns it off: say so before the annual accounts.")
     if not book.books_start():
         out["setup"] = ("This book is new: set company_name, org_number, legal_form, vat_period and fiscal_start_month "
@@ -637,6 +637,17 @@ def file_bytes(book, a):
 
 def t_read_sie(book, a, caller):
     return sie.observe(file_bytes(book, a), a.get("file_name"), a.get("include") or ())
+
+
+def t_empty(book, a, caller):
+    if a.get("dry_run", True) in (False, "false", 0):
+        return book.empty(caller, a.get("reason")) | {"note": "The book is empty. import_sie_file or manage_opening_balances starts it again."}
+    if not book.creative:
+        raise Refused("CREATIVE_ONLY", "Emptying a book needs it in CREATIVE_MODE: what is booked is final otherwise.")
+    n = book.q1("SELECT COUNT(*) FROM invoice_sends")[0]
+    return {"dry_run": True, "would_remove": book.holdings(), "stays": "the company and settings, the chart, the templates, the agents' keys, the history",
+            **({"warning": f"{n} email(s) with invoices have gone to customers; those customers keep them, and the numbers will be used again."} if n else {}),
+            "next": "It cannot be undone. Call again with dry_run=false when the person has asked for the book to be emptied."}
 
 
 def t_import_sie(book, a, caller):
@@ -1177,6 +1188,12 @@ TOOLS = [
                                                            "balances and closed months first, and import from scratch"},
              "sections": {"type": "array", "items": {"type": "string", "enum": ["accounts", "opening_balances", "verifications"]}}},
             [])),
+    ("empty_book", t_empty, False,
+     "CREATIVE_MODE only: empty the whole book to begin again. Verifications, opening balances, closed months, invoices and customers, "
+     "expenses and their people, bank statements, plans and filings go; the company, settings, chart, templates, agents' keys and history stay. "
+     "It cannot be undone: use it when the person asks for the book to be cleared, never to get past a refusal. dry_run (default true) says what would go. "
+     "For verifications alone, import_sie_file replace=true is enough.",
+     schema({"dry_run": B, "reason": S})),
     ("manage_customer", t_customer, False,
      "The customers invoices go to: list (search by name, org number or email; open_cents is what each owes), get, create, "
      "update, activate, deactivate. An invoice needs the customer's name, address, postal_code and city; email to send it; "

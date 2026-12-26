@@ -98,6 +98,9 @@
       legal: "Bolagsform", vatp: "Momsperiod", euTrade: "Köper eller säljer från/till andra EU-länder, t.ex. en molntjänst (styr datum för helårsmoms)", yes: "Ja", no: "Nej", startMonth: "Räkenskapsårets första månad", tz: "Tidszon",
       agentPosting: "Agentens bokningar", direct: "Bokförs direkt", asDraft: "Blir utkast som du bokför",
       sieImport: "Importera SIE-fil", sieImportHint: "Från Fortnox, Visma, Bokio m.fl. — kontoplan, ingående balanser och verifikationer. Du ser först vad som skulle hända.",
+      empty: { title: "Töm boken", hint: "kreativt läge", text: "Tar bort allt som är inlagt: verifikationer, ingående balans, fakturor, utlägg, kontoutdrag och periodiseringar. Företagsuppgifter, inställningar, kontoplan, mallar, agentnycklar och historik ligger kvar.",
+        btn: "Töm boken…", ask: (l) => "Tömma boken? Det går inte att ångra.\n\nDet här försvinner: " + l + ".", nothing: "Boken är redan tom.", done: "Boken är tömd",
+        kinds: { entries: "verifikationer", invoices: "fakturor", customers: "kunder", expenses: "utlägg", expense_reports: "utläggsrapporter", expense_people: "personer", bank_statements: "kontoutdrag", plans: "periodiseringar", periods: "stängda månader", filings: "inlämnade deklarationer" } },
       sieExport: "Exportera SIE 4", sieExportHint: "Hela året för revisorn eller nästa system.", download: "Ladda ner",
       importNow: "Importera", history: "Historik", templates: "Konteringsmallar", uses: "användningar",
       lines: "Rader", documents: "Underlag", createdBy: "Skapad av", postedBy: "Bokförd av", reference: "Referens",
@@ -199,7 +202,7 @@
         book_created: "boken skapades", tax_box_map_updated: "momsrutorna uppdaterades", templates_updated: "konteringsmallarna rättades", template_created: "skapade konteringsmallen",
         template_updated: "ändrade en konteringsmall", account_added: "lade till konto", account_updated: "ändrade konto",
         agent_key_created: "gav en nyckel till agenten", agent_key_revoked: "spärrade nyckeln för agenten",
-        posted_deleted: "raderade (kreativt läge)", posted_edited: "ändrade (kreativt läge)", book_started_over: "tömde boken för ny import", expense_created: "förde in ett utlägg för", expenses_imported: "läste in en lista med utlägg för", expense_created_n: "förde in utlägg för", expense_updated: "ändrade ett utlägg för", expense_deleted: "tog bort ett utlägg",
+        posted_deleted: "raderade (kreativt läge)", posted_edited: "ändrade (kreativt läge)", book_started_over: "tömde boken för ny import", book_emptied: "tömde boken", expense_created: "förde in ett utlägg för", expenses_imported: "läste in en lista med utlägg för", expense_created_n: "förde in utlägg för", expense_updated: "ändrade ett utlägg för", expense_deleted: "tog bort ett utlägg",
         expense_report_submitted: "sammanställde utlägg för", expense_report_approved: "godkände och bokförde utlägg för",
         expense_report_rejected: "skickade tillbaka utlägg för", expense_report_paid: "betalade ut utlägg till", approval_no: "sa nej i chatten",
         expense_person_created: "lade till", expense_person_updated: "ändrade uppgifter för", expense_person_activated: "aktiverade",
@@ -321,6 +324,9 @@
       legal: "Legal form", vatp: "VAT period", euTrade: "Buys from or sells to other EU countries, e.g. a cloud service (decides the yearly VAT date)", yes: "Yes", no: "No", startMonth: "First month of the fiscal year", tz: "Time zone",
       agentPosting: "The agent's bookings", direct: "Posted directly", asDraft: "Drafts that you post",
       sieImport: "Import a SIE file", sieImportHint: "From Fortnox, Visma, Bokio and others — chart, opening balances and verifications. You see what would happen first.",
+      empty: { title: "Empty the book", hint: "creative mode", text: "Removes everything entered: verifications, opening balances, invoices, expenses, bank statements and accruals. The company, settings, chart, templates, agent keys and history stay.",
+        btn: "Empty the book…", ask: (l) => "Empty the book? It cannot be undone.\n\nThis goes: " + l + ".", nothing: "The book is empty already.", done: "The book is empty",
+        kinds: { entries: "verifications", invoices: "invoices", customers: "customers", expenses: "expenses", expense_reports: "expense reports", expense_people: "people", bank_statements: "bank statements", plans: "accruals", periods: "closed months", filings: "filed returns" } },
       sieExport: "Export SIE 4", sieExportHint: "The whole year, for the accountant or the next system.", download: "Download",
       importNow: "Import", history: "History", templates: "Posting templates", uses: "uses",
       lines: "Lines", documents: "Documents", createdBy: "Created by", postedBy: "Posted by", reference: "Reference",
@@ -391,7 +397,7 @@
         book_created: "the book was created", tax_box_map_updated: "the VAT boxes were updated", templates_updated: "the posting templates were corrected", template_created: "created the posting template",
         template_updated: "changed a posting template", account_added: "added account", account_updated: "changed account",
         agent_key_created: "gave a key to the agent", agent_key_revoked: "revoked the key of the agent",
-        posted_deleted: "deleted (creative mode)", posted_edited: "changed (creative mode)", book_started_over: "emptied the book to import again", expense_created: "recorded an expense for", expenses_imported: "read in a list of expenses for", expense_created_n: "recorded expenses for", expense_updated: "changed an expense for", expense_deleted: "deleted an expense",
+        posted_deleted: "deleted (creative mode)", posted_edited: "changed (creative mode)", book_started_over: "emptied the book to import again", book_emptied: "emptied the book", expense_created: "recorded an expense for", expenses_imported: "read in a list of expenses for", expense_created_n: "recorded expenses for", expense_updated: "changed an expense for", expense_deleted: "deleted an expense",
         expense_report_submitted: "gathered expenses for", expense_report_approved: "approved and booked expenses for",
         expense_report_rejected: "sent back expenses for", expense_report_paid: "paid back expenses to", approval_no: "said no in the chat",
         expense_person_created: "added", expense_person_updated: "changed the details of", expense_person_activated: "activated",
@@ -684,7 +690,7 @@
       }
       merged.push({ ...x, detail: x.detail ? { ...x.detail } : x.detail });
     }
-    const out = []; let day = null;
+    const out = []; let day = null, gone = false; // what was done before the book was emptied has nothing left to open
     for (const x of merged) {
       const at = new Date(x.at.endsWith("Z") ? x.at : x.at + "Z");
       if (dayKey(at) !== day) { day = dayKey(at); out.push(h("div", { class: "day" }, dayLabel(at))); }
@@ -692,7 +698,8 @@
       if (x.action === "posted" && createdTotal[x.entry_id] !== undefined) x.detail = { ...(x.detail || {}), total_cents: createdTotal[x.entry_id] };
       const [text, amount] = what(x);
       const d = x.detail || {};
-      const open = d.report && x.action !== "expense_report_rejected" ? () => openReport(d.report)
+      if (x.action === "book_emptied" || x.action === "book_started_over") gone = true;
+      const open = gone ? null : d.report && x.action !== "expense_report_rejected" ? () => openReport(d.report)
         : x.entry_id && x.action !== "draft_deleted" ? () => openEntry(x.entry_id)
         : d.invoice && !/deleted/.test(x.action) ? () => openInvoice(d.invoice) : null;
       out.push(h(open ? "button" : "div", { class: "event" + (open ? " click" : ""), onclick: open },
@@ -1957,7 +1964,13 @@
         card(L.ap.title, L.ap.hint, ap),
         card(L.sieImport, null, h("p", { class: "small muted" }, L.sieImportHint), file, plan),
         card(L.sieExport, null, h("p", { class: "small muted" }, L.sieExportHint),
-          h("div", { class: "row" }, S.years.filter((y) => y.entries).map((y) => h("a", { class: "btn small", href: "/export/sie?fiscal_year=" + y.fiscal_year }, L.download + " " + y.label)))))),
+          h("div", { class: "row" }, S.years.filter((y) => y.entries).map((y) => h("a", { class: "btn small", href: "/export/sie?fiscal_year=" + y.fiscal_year }, L.download + " " + y.label)))),
+        S.ctx.creative_mode ? card(L.empty.title, L.empty.hint, h("p", { class: "small muted" }, L.empty.text), h("button", { class: "btn danger", type: "button", onclick: async () => {
+          const had = (await api("empty_book")).would_remove;
+          const list = Object.entries(L.empty.kinds).filter(([k]) => had[k]).map(([k, t]) => t + ": " + had[k]).join(", ");
+          if (!list) { toast(L.empty.nothing); return; }
+          if (confirm(L.empty.ask(list)) && await act(() => api("empty_book", { dry_run: false }), L.empty.done)) location.reload();
+        } }, L.empty.btn)) : null)),
     h("div", { class: "grid section-gap" },
       card(L.templates, tpl.templates.length + "", h("table", null, h("tbody", null, tpl.templates.slice(0, 40).map((t) => h("tr", null,
         h("td", null, t.name, h("div", { class: "small muted" }, t.lines.map((l) => l.account_code + (l.debit_pct ? " D" + l.debit_pct : " K" + l.credit_pct)).join(" · "))),

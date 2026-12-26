@@ -44,6 +44,11 @@ def _creative_env():
 
 
 CREATIVE, CREATIVE_BOOKS = _creative_env()
+# Emptying a book in creative mode: what goes, and what stays because it is how the book is set up or its memory.
+EMPTIED = ("bank_match_entries", "bank_matches", "bank_rows", "bank_statements", "plan_entries", "plans", "invoice_sends", "invoice_payments",
+           "invoice_lines", "invoices", "customers", "expenses", "expense_reports", "expense_people", "attachments", "lines", "entries",
+           "opening_balances", "stated_openings", "periods", "filings")
+STAYS = ("accounts", "templates", "tax_boxes", "settings", "fiscal_years", "agent_keys", "agent_seen", "history", "approvals")
 GUARDS = ("posted_is_final_update", "posted_is_final_delete", "posted_lines_insert", "posted_lines_update",
           "posted_lines_delete", "closed_month_delete")
 SLUG = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?")
@@ -1241,7 +1246,7 @@ class Book:
                 if self.q1(sql)[0]]
         if tied:
             raise Refused("LINKED", f"The book has {' and '.join(tied)}, which are booked and would point at nothing: "
-                          "starting over is for a book of verifications only.")
+                          "starting over is for a book of verifications only. empty_book takes those too, and all else.")
         n = self.q1("SELECT COUNT(*) FROM entries")[0]
         with self.tx() as db, self._unguarded(db):
             db.execute("UPDATE bank_rows SET match_id=NULL")  # the statements stay, to be ticked off anew
@@ -1258,6 +1263,29 @@ class Book:
             db.execute("DELETE FROM settings WHERE key IN ('bridge_year', 'kept_from')")
             self.note(db, by, "book_started_over", None, verifications=n, **({"reason": reason} if reason else {}))
         return {"started_over": True, "verifications_removed": n}
+
+    def holdings(self):
+        """How many rows of each kind emptying the book would take."""
+        return {t: n for t in EMPTIED if (n := self.q1(f"SELECT COUNT(*) FROM {t}")[0])}
+
+    def empty(self, by, reason=None):
+        """Creative mode: everything that was put into the book goes, invoices and expenses too. The company, the settings, the
+        chart, the templates, the agents' keys and the history stay. Ids are not used again, so the history points at nothing else."""
+        if not self.creative:
+            raise Refused("CREATIVE_ONLY", "Emptying a book needs it in CREATIVE_MODE: what is booked is final otherwise.")
+        with self.lock:
+            had = self.holdings()
+            guards = tuple(r[0] for r in self.q("SELECT name FROM sqlite_master WHERE type='trigger' AND tbl_name IN (%s)" % ",".join("?" * len(EMPTIED)), EMPTIED))
+            with self.tx() as db, self._unguarded(db, guards):
+                db.execute("PRAGMA defer_foreign_keys = ON")  # checked when all of it is gone
+                for t in EMPTIED:
+                    db.execute(f"DELETE FROM {t}")
+                db.execute("DELETE FROM settings WHERE key IN ('bridge_year', 'kept_from')")
+                self.note(db, by, "book_emptied", None, verifications=had.get("entries", 0), removed=had, **({"reason": str(reason)[:300]} if reason else {}))
+        d = os.path.join(self.dir, "uploads")
+        for name in os.listdir(d) if os.path.isdir(d) else ():
+            os.remove(os.path.join(d, name))
+        return {"emptied": True, "removed": had}
 
     def void_entry(self, entry_id, by, entry_date=None, reason=None, post=True):
         e = self.entry(entry_id)

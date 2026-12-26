@@ -207,6 +207,48 @@ class CreativeAgentDoesItAll(unittest.TestCase):
         self.assertEqual(e.exception.code, "PERIOD_CLOSED")
         self.assertEqual(self.do("list_expense_reports", report_id=rid)["status"], "approved")
 
+    def test_the_agent_empties_the_book(self):
+        import sqlite3
+        rid = self.report()
+        self.do("approve_expense_report", report_id=rid)
+        self.do("mark_expense_report_paid", report_id=rid, paid_on="2026-12-20")
+        self.report(70000)
+        self.b.set_settings({"company_name": "Test AB", "org_number": "556677-8899", "legal_form": "AB", "address": "Gatan 1", "postal_code": "111 22",
+                             "city": "Stockholm", "vat_number": "SE556677889901", "registered_office": "Stockholm", "bankgiro": "5050-1055"}, "person")
+        c = self.do("manage_customer", action="create", name="Kund AB", address="Vägen 2", postal_code="222 33", city="Lund")
+        inv = self.do("manage_invoice", action="create", customer_id=c["id"], lines=[{"description": "Arbete", "quantity": 1, "unit_price_cents": 100000, "vat_rate": 25}], issue=True)
+        self.do("record_invoice_payment", invoice_id=inv["id"], paid_on="2026-12-22")
+        self.b.close_month("2026-11", "person")
+        os.makedirs(os.path.join(self.b.dir, "uploads"), exist_ok=True)
+        open(os.path.join(self.b.dir, "uploads", "u1"), "w").close()
+        said = self.b.q1("SELECT COUNT(*) FROM history")[0]
+        last = self.b.q1("SELECT MAX(id) FROM entries")[0]
+        with self.assertRaises(Refused):
+            self.b.start_over("hermes")
+        dry = self.do("empty_book")
+        self.assertEqual((dry["would_remove"]["entries"], dry["would_remove"]["invoices"], dry["would_remove"]["expense_reports"]), (4, 1, 2))
+        self.assertEqual(self.b.q1("SELECT COUNT(*) FROM entries")[0], 4)  # a dry run takes nothing
+        out = self.do("empty_book", dry_run=False, reason="börja om")
+        self.assertEqual(out["removed"], dry["would_remove"])
+        self.assertEqual(self.b.holdings(), {})
+        self.assertEqual(os.listdir(os.path.join(self.b.dir, "uploads")), [])
+        self.assertEqual(self.b.setting("company_name"), "Test AB")
+        self.assertGreater(self.b.q1("SELECT COUNT(*) FROM accounts")[0], 1000)
+        self.assertEqual(self.b.q1("SELECT COUNT(*) FROM history")[0], said + 1)
+        e = self.b.create_entry("hermes", "Licens", "2026-11-03", LINES)  # numbers begin again, ids do not
+        self.assertEqual((e["voucher"], e["id"] > last), ("A1", True))
+        with self.assertRaises(sqlite3.IntegrityError):  # and the guards are back
+            self.b.db.execute("DELETE FROM entries")
+        ledger.CREATIVE = False
+        for dry_run in (True, False):
+            with self.assertRaises(Refused) as r:
+                self.do("empty_book", dry_run=dry_run)
+            self.assertEqual(r.exception.code, "CREATIVE_ONLY")
+
+    def test_emptying_knows_every_table(self):
+        names = {r[0] for r in self.b.q("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+        self.assertEqual(names, set(ledger.EMPTIED) | set(ledger.STAYS))
+
 
 class CreativePerBook(unittest.TestCase):
     def test_the_env_names_the_books(self):
