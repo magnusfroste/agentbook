@@ -46,7 +46,9 @@ class Waiting(Refused):
 
 
 def mode(book, key):
-    """person, chat or agent, for one kind; its own setting, or the book's."""
+    """person, chat or agent, for one kind; its own setting, or the book's. In creative mode the agent does it all."""
+    if book.creative:
+        return "agent"
     if key in KINDS:
         return book.setting(key) or book.setting("approvals")
     # an agent's draft and a closed month always wait for a person; in the chat only where the book approves there
@@ -61,6 +63,8 @@ def context(book):
     say = {"person": "a person approves on the book page", "chat": "you ask the person in the chat and pass their answer on (person_approval)",
            "agent": "agents approve by themselves"}
     n = len(waiting(book))
+    if book.creative:
+        say["agent"] = "creative mode: do it yourself, no question to the person"
     return {**{KINDS[k]: f"{m}: {say[m]}" for k, m in modes(book).items()}, **({"questions_waiting": n} if n else {})}
 
 

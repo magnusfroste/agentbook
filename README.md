@@ -74,7 +74,7 @@ A small firm keeps its books through its agent, and nobody should have to open a
 | `person` | It waits on the page until a person approves. |
 | `agent` | Agents approve by themselves. |
 
-One kind may differ from the rest: `expense_approval`, `plan_approval`, `invoice_sending`. Drafts an agent made (`agent_posting=draft`) and reopening a closed month always need the person, in the chat where the book approves there. Whatever the choice, the page can approve too.
+One kind may differ from the rest: `expense_approval`, `plan_approval`, `invoice_sending`. Drafts an agent made (`agent_posting=draft`) and reopening a closed month always need the person, in the chat where the book approves there. Whatever the choice, the page can approve too. In [creative mode](#run-it) nothing waits for a person.
 
 ```text
 Agent:   approve_expense_report(report_ids=[16, 17])
@@ -234,9 +234,11 @@ Open `https://<domain>/` and paste `OPERATOR_TOKEN`: with one book it opens, wit
 - `manage_journal_entry action=update` changes a posted verification in place (text, date, reference, lines). Moved into another fiscal year, it takes that year's next number.
 - `action=delete` removes a posted verification, by an agent or on the page.
 - An agent may reopen a closed month.
+- **The agent does everything itself.** It approves expense reports and plans, posts drafts, issues invoices and sends them by email without a question first, whatever *Godkännanden* and `agent_posting` say. Those choices are kept, and apply again when the mode is off.
+- `approve_expense_report decision=reject` also takes back a booked or paid report: its verifications go, and its expenses are unreported again.
 - `import_sie_file replace=true` empties the book's verifications, opening balances and closed months, and imports again from scratch.
 
-Every change is in the history, with what it was before. What would leave something pointing at nothing is still refused: an invoice's or expense report's booking, or a verification with a reversal. A book of issued invoices cannot be started over.
+Every change is in the history, with what it was before. What would leave something pointing at nothing is still refused: an invoice's booking (credit it instead), an expense report's on its own (take back the report), or a verification with a reversal. A book of issued invoices cannot be started over.
 
 The page shows a warning at the bottom of the left panel, `agent_context` says `creative_mode`, and `check_books` names it. Turn it off before the books are final: until then it is not a book under Bokföringslagen. `ALLOW_DELETE_POSTED`, its first name, still turns it on.
 

@@ -16,7 +16,7 @@ import calendar
 import json
 from datetime import date
 
-from ledger import Refused, cents, day, kr, now_utc
+from ledger import GUARDS, Refused, cents, day, kr, now_utc, voucher
 
 SERIES = "U"
 INPUT_VAT = "2641"
@@ -32,6 +32,7 @@ REVERSE_CHARGE = {"eu_services": {25: "4535", 12: "4536", 6: "4537"}, "non_eu_se
 RC_ACCOUNTS = {acc: kind for kind, per in REVERSE_CHARGE.items() for acc in per.values()}
 RC_OUTPUT = {25: "2614", 12: "2624", 6: "2634"}
 RC_INPUT = "2645"
+REPORT_GUARDS = ("expense_final_update", "expense_report_final_update", "expense_report_paid_final", "expense_report_final_delete")
 FOREIGN_VAT = "6991"  # VAT a foreign supplier charged although the buyer accounts for it: a cost, never deducted
 FIELDS = ("spent_on", "merchant", "purpose", "account_code", "total_cents", "vat_cents", "vat_rate", "attendees",
           "distance_km", "rate_key", "document")
@@ -626,6 +627,8 @@ def _approve(book, by, rid):
 def reject(book, by, rid, reason=None):
     r = report(book, rid)
     if r["status"] != "submitted":
+        if book.creative:
+            return _undo(book, by, r, reason)
         raise Refused("ALREADY_APPROVED", f"Report {rid} is {r['status']}: it is booked and cannot be rejected. Book a correction.")
     with book.tx() as db:
         db.execute("UPDATE expenses SET report_id=NULL WHERE report_id=?", (int(rid),))
@@ -633,6 +636,23 @@ def reject(book, by, rid, reason=None):
         book.note(db, by, "expense_report_rejected", report=int(rid), person=person(book, r["person_id"])["name"],
                   **({"reason": _text(reason, 300)} if reason else {}))
     return {"rejected": int(rid), "note": "Its expenses are unreported again: correct them and report anew."}
+
+
+def _undo(book, by, r, reason=None):
+    """Creative mode: a booked report is taken back, with its verification and the one that paid it, and its expenses are unreported again."""
+    with book.lock:
+        entries = [dict(book.entry(i)) for i in (r["paid_entry_id"], r["entry_id"]) if i]
+        for e in entries:
+            book._removable(e)
+        with book.tx() as db, book._unguarded(db, GUARDS + REPORT_GUARDS):
+            db.execute("UPDATE expenses SET report_id=NULL WHERE report_id=?", (r["id"],))
+            db.execute("DELETE FROM expense_reports WHERE id=?", (r["id"],))
+            for e in entries:
+                book._remove_posted(db, e, by, reason)
+            book.note(db, by, "expense_report_rejected", report=r["id"], person=person(book, r["person_id"])["name"], was=r["status"],
+                      **({"reason": _text(reason, 300)} if reason else {}))
+    return {"rejected": r["id"], "removed": [voucher(e) for e in entries], "creative_mode": True,
+            "note": "Creative mode: the report's bookings are gone and its expenses are unreported again: correct them and report anew."}
 
 
 def mark_paid(book, by, rid, paid_on=None, via="bank", account_code=None):

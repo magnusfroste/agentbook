@@ -129,6 +129,85 @@ class Creative(unittest.TestCase):
         self.assertIn("book_started_over", [r[0] for r in self.b.q("SELECT action FROM history")])
 
 
+class CreativeAgentDoesItAll(unittest.TestCase):
+    """Nothing waits for a person in creative mode, whatever the book's own choices say; off, they apply again."""
+
+    def setUp(self):
+        self.addCleanup(setattr, ledger, "CREATIVE", False)
+        self.addCleanup(setattr, tools, "UNLOCK", tools.UNLOCK)
+        tools.UNLOCK = set()  # creative mode alone is enough
+        ledger.CREATIVE = True
+        self.b = ledger.Book("all", path=os.path.join(tempfile.mkdtemp(), "book.sqlite"))
+        self.b.today = lambda: "2026-12-26"
+        self.do("manage_expense_person", action="create", name="Anna Ek")
+
+    def do(self, tool, **a):
+        return tools.RUN[tool](self.b, a, "hermes")
+
+    def report(self, total=50000):
+        self.do("manage_expenses", action="create", person="Anna Ek", spent_on="2026-12-03", merchant="Butiken", purpose="Tangentbord",
+                account_code="5410", total_cents=total, vat_cents=total // 5, vat_rate=25)
+        out = self.do("generate_monthly_expense_report", person="Anna Ek", month="2026-12")
+        return out.get("id") or out["report"]["id"]
+
+    def test_the_agent_approves_whatever_the_settings_say(self):
+        for how, total in (("chat", 50000), ("person", 60000)):
+            self.b.set_settings({"approvals": how, "expense_approval": how, "agent_posting": "draft"}, "person")
+            rid = self.report(total)
+            out = self.do("approve_expense_report", report_ids=[rid])
+            self.assertEqual((out["done"], out["reports"][0]["status"]), (1, "approved"))
+            self.assertEqual(self.b.q1("SELECT status FROM entries ORDER BY id DESC")[0], "posted")
+        self.assertEqual(self.b.q1("SELECT COUNT(*) FROM approvals")[0], 0)
+        self.assertEqual(self.do("manage_journal_entry", action="create", description="Licens", entry_date="2026-12-04", lines=LINES)["status"], "posted")
+        c = self.do("agent_context")
+        self.assertTrue(c["approvals"]["expense reports"].startswith("agent"))
+        self.assertTrue(c["agent_posting"].startswith("direct"))
+        self.assertIn("without a question", c["creative_mode"])
+
+    def test_a_question_from_before_does_not_stand_in_the_way(self):
+        import approvals
+        ledger.CREATIVE = False
+        self.b.set_settings({"approvals": "chat"}, "person")
+        rid = self.report()
+        with self.assertRaises(approvals.Waiting):
+            self.do("approve_expense_report", report_id=rid)
+        ledger.CREATIVE = True
+        self.assertEqual(self.do("approve_expense_report", report_id=rid)["status"], "approved")
+        self.assertEqual(self.do("person_approval", action="list")["waiting"], [])
+
+    def test_a_booked_report_is_taken_back(self):
+        rid = self.report()
+        before = self.b.q1("SELECT COUNT(*) FROM entries")[0]
+        self.do("approve_expense_report", report_id=rid)
+        self.do("mark_expense_report_paid", report_id=rid, paid_on="2026-12-20")
+        out = self.do("approve_expense_report", report_id=rid, decision="reject", reason="fel konto")
+        self.assertEqual(len(out["removed"]), 2)
+        self.assertEqual(self.b.q1("SELECT COUNT(*) FROM entries")[0], before)
+        self.assertEqual(self.b.q1("SELECT COUNT(*) FROM expense_reports")[0], 0)
+        self.assertEqual(self.b.q1("SELECT COUNT(*) FROM expenses WHERE report_id IS NULL")[0], 1)
+        import expenses
+        names = {r[0] for r in self.b.q("SELECT name FROM sqlite_master WHERE type='trigger'")}
+        self.assertTrue(set(ledger.GUARDS + expenses.REPORT_GUARDS) <= names)
+        ledger.CREATIVE = False  # off: booked is booked
+        self.b.set_settings({"approvals": "agent"}, "person")
+        rid = self.do("generate_monthly_expense_report", person="Anna Ek", month="2026-12")
+        rid = rid.get("id") or rid["report"]["id"]
+        self.do("approve_expense_report", report_id=rid)
+        with self.assertRaises(Refused) as e:
+            self.do("approve_expense_report", report_id=rid, decision="reject")
+        self.assertEqual(e.exception.code, "ALREADY_APPROVED")
+
+    def test_a_report_in_a_closed_month_is_not_taken_back(self):
+        rid = self.report()
+        self.do("approve_expense_report", report_id=rid)
+        self.b.today = lambda: "2027-01-05"
+        self.b.close_month("2026-12", "person")
+        with self.assertRaises(Refused) as e:
+            self.do("approve_expense_report", report_id=rid, decision="reject")
+        self.assertEqual(e.exception.code, "PERIOD_CLOSED")
+        self.assertEqual(self.do("list_expense_reports", report_id=rid)["status"], "approved")
+
+
 class CreativePerBook(unittest.TestCase):
     def test_the_env_names_the_books(self):
         cases = {"true": (True, set()), "all": (True, set()), "false": (False, set()), "": (False, set()),

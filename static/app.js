@@ -125,7 +125,8 @@
         m: { chat: "I chatten med agenten", person: "Här på sidan", agent: "Agenten själv" },
         text: { chat: "Agenten visar vad det gäller och frågar. Du svarar i chatten och ditt svar sparas. Du kan alltid godkänna på sidan också.", person: "Det väntar här på sidan tills du godkänner. Passar när flera lägger in och någon annan godkänner.", agent: "Agenten godkänner utan att fråga dig." },
         k: { expense_approval: "Utläggsrapporter", plan_approval: "Periodiseringar och avskrivningar", invoice_sending: "Fakturamejl" }, except: "Undantag",
-        rest: "Utkast från agenten och att öppna en stängd månad kräver alltid ditt ja.", log: "Svar i chatten", logHint: "sparas och kan inte ändras", yes: "ja", no: "nej", via: "via", none: "Inga svar ännu.",
+        rest: "Utkast från agenten och att öppna en stängd månad kräver alltid ditt ja.",
+        creative: "Kreativt läge är på: agenten godkänner, bokför och skickar själv, utan att fråga dig. Valen här gäller när läget är avstängt.", log: "Svar i chatten", logHint: "sparas och kan inte ändras", yes: "ja", no: "nej", via: "via", none: "Inga svar ännu.",
         rule: (k, m) => k + ": " + { chat: "du svarar i chatten", person: "du godkänner på sidan", agent: "agenten själv" }[m] + "." },
       rulesChange: "Du ändrar det under Inställningar.", rulesTools: "verktyg över MCP", testIt: "Testa",
       switchBook: "Byt bolag", otherBooks: "Bolag du har öppnat här",
@@ -220,7 +221,7 @@
       },
       creative: "Kreativt läge", creativeShort: "Bokfört kan ändras och raderas. Stäng av före bokslutet.",
       creativeHint: "CREATIVE_MODE är på: bokförda verifikationer kan ändras och raderas, månader öppnas och en SIE-fil läsas in på nytt. Allt loggas. Det är ingen bok enligt bokföringslagen förrän driften stänger av det.",
-      delTest: "Radera (kreativt läge)", confirmDelTest: "Radera den bokförda verifikationen? Den försvinner helt och numret blir en lucka i serien. Det står kvar i historiken.",
+      takeBack: "Ta tillbaka (kreativt läge)…", takeBackPrompt: "Verifikationen tas bort och utläggen blir oredovisade igen. Varför?", delTest: "Radera (kreativt läge)", confirmDelTest: "Radera den bokförda verifikationen? Den försvinner helt och numret blir en lucka i serien. Det står kvar i historiken.",
       expenses: "Utlägg", toApprove: "Att godkänna", toPayBack: "Att betala ut", allReports: "Alla rapporter", unreported: "Ej redovisade",
       people: "Personer", person: "Person", period: "Period", nExp: "utlägg", owedTo: "Bolaget är skyldigt", owedHint: "godkända, ej utbetalda",
       unrepHint: "utlägg som inte är med i någon rapport", l2820: "2820 i bokföringen", l2820Hint: "skulder till anställda",
@@ -347,7 +348,8 @@
         m: { chat: "In the chat with the agent", person: "Here on the page", agent: "The agent itself" },
         text: { chat: "The agent shows what it is about and asks. You answer in the chat, and your answer is kept. You can always approve on the page too.", person: "It waits here on the page until you approve. Suits a company where several enter and someone else approves.", agent: "The agent approves without asking you." },
         k: { expense_approval: "Expense reports", plan_approval: "Accruals and depreciation", invoice_sending: "Invoice emails" }, except: "Exceptions",
-        rest: "Drafts from the agent, and reopening a closed month, always need your yes.", log: "Answers in the chat", logHint: "kept, and cannot be changed", yes: "yes", no: "no", via: "through", none: "No answers yet.",
+        rest: "Drafts from the agent, and reopening a closed month, always need your yes.",
+        creative: "Creative mode is on: the agent approves, books and sends by itself, without asking you. The choices here apply when it is off.", log: "Answers in the chat", logHint: "kept, and cannot be changed", yes: "yes", no: "no", via: "through", none: "No answers yet.",
         rule: (k, m) => k + ": " + { chat: "you answer in the chat", person: "you approve on the page", agent: "the agent itself" }[m] + "." },
       rulesChange: "You change this under Settings.", rulesTools: "tools over MCP", testIt: "Test",
       switchBook: "Switch company", otherBooks: "Companies opened here",
@@ -411,7 +413,7 @@
       },
       creative: "Creative mode", creativeShort: "Posted entries can change and go. Turn it off before year-end.",
       creativeHint: "CREATIVE_MODE is on: posted verifications can be changed and deleted, months reopened and an SIE file read in again. Everything is logged. It is not a book under the Swedish Bookkeeping Act until the operator turns it off.",
-      delTest: "Delete (creative mode)", confirmDelTest: "Delete the posted verification? It is gone entirely and its number becomes a gap in the series. It stays in the history.",
+      takeBack: "Take back (creative mode)…", takeBackPrompt: "The verification is removed and the expenses are unreported again. Why?", delTest: "Delete (creative mode)", confirmDelTest: "Delete the posted verification? It is gone entirely and its number becomes a gap in the series. It stays in the history.",
       expenses: "Expenses", toApprove: "To approve", toPayBack: "To pay back", allReports: "All reports", unreported: "Unreported",
       people: "People", person: "Person", period: "Period", nExp: "expenses", owedTo: "The company owes", owedHint: "approved, not paid back",
       unrepHint: "expenses in no report", l2820: "2820 in the ledger", l2820Hint: "owed to employees",
@@ -1157,6 +1159,13 @@
           if (d && await act(() => api("mark_expense_report_paid", { report_id: id, paid_on: d, via: "bank" }), L.saved)) after();
         } }, L.paidBank),
         h("button", { class: "btn", onclick: async () => { if (confirm(L.confirmSalary) && await act(() => api("mark_expense_report_paid", { report_id: id, via: "salary" }), L.saved)) after(); } }, L.paidSalary));
+    }
+    if (r.status !== "submitted" && S.ctx.creative_mode) {
+      actions.append(h("button", { class: "btn danger", onclick: async () => {
+        const reason = prompt(L.takeBackPrompt);
+        if (reason === null) return;
+        if (await act(() => api("approve_expense_report", { report_id: id, decision: "reject", reason }))) { closeDrawer(); await refreshCtx(); show(); }
+      } }, L.takeBack));
     }
     const vlink = (v) => v ? h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); openEntry(v.id); } }, v.voucher || "#" + v.id) : "—";
     const via = { bank: L.viaBank, salary: L.viaSalary, own_money: L.viaOwn }[r.paid_via];
@@ -1936,6 +1945,7 @@
       new FormData(ap).forEach((v, k) => { data[k] = v; });
       if (await act(() => api("manage_book_settings", data), L.saved)) { await refreshCtx(); show(); }
     } },
+    S.ctx.creative_mode ? h("div", { class: "note warn" }, L.ap.creative) : null,
     h("label", null, h("span", null, L.ap.all), how), howText,
     h("details", { open: kinds.some(([, el]) => el.value !== "") }, h("summary", null, L.ap.except), kinds.map(([t, el]) => h("label", { class: "section-gap" }, h("span", null, t), el))),
     h("p", { class: "small muted" }, L.ap.rest),
