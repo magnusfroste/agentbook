@@ -92,9 +92,9 @@ def checklist(book, fiscal_year=None, loss_cents=None, adjustments_cents=None, c
     past = "closing_entry" in inc and not left
     steps, blocking = [], []
 
-    def ask(key, text, **kw):
+    def ask(key, text, done="", **kw):
         if past or key in confirmed:
-            return step(key, "done", "The person has answered for this." if key in confirmed else "The year's result is already in equity.", **kw)
+            return step(key, "done", done + ("The person has answered for this." if key in confirmed else "The year's result is already in equity."), **kw)
         step(key, "ask", text, **kw)
         blocking.append(key)
 
@@ -162,9 +162,9 @@ def checklist(book, fiscal_year=None, loss_cents=None, adjustments_cents=None, c
     import expenses
     noreceipt = expenses.rows(book, date_from=frm, date_to=to, without_receipt=True, limit=1)["total"]
     if bare or noreceipt:
-        ask("documents", " and ".join(([f"{bare} verification(s) booked here lack their document"] if bare else [])
-                                      + ([f"{noreceipt} expense(s) not booked yet lack their receipt"] if noreceipt else []))
-            + ": find them, or ask the person whether they exist.",
+        lack = " and ".join(([f"{bare} verification(s) booked here lack their document"] if bare else [])
+                            + ([f"{noreceipt} expense(s) lack their receipt"] if noreceipt else []))
+        ask("documents", lack + ": find them, or ask the person whether they exist.", done=f"{lack}. ",
             fix={"tool": "manage_journal_entry", "args": {"action": "list", "without_documents": True, "date_from": frm, "date_to": to}} if bare
             else {"tool": "manage_expenses", "args": {"action": "list", "without_receipt": True, "date_from": frm, "date_to": to}},
             count=bare, receipts_missing=noreceipt)

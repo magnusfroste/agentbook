@@ -220,7 +220,8 @@ CREATE TABLE IF NOT EXISTS attachments(
   entry_id INTEGER NOT NULL REFERENCES entries(id),
   label TEXT NOT NULL, url TEXT, ref TEXT, sha256 TEXT,
   added_by TEXT NOT NULL, added_at TEXT NOT NULL,
-  removed_by TEXT, removed_at TEXT, removed_reason TEXT);
+  removed_by TEXT, removed_at TEXT, removed_reason TEXT,
+  expense_id INTEGER);  -- the receipt of one expense in a booked report, added after it was booked
 CREATE TABLE IF NOT EXISTS templates(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', category TEXT NOT NULL DEFAULT 'general',
@@ -491,6 +492,9 @@ class Book:
             if col not in have:
                 with self.tx() as db:
                     db.execute(f"ALTER TABLE expenses ADD COLUMN {col} {typ}")
+        if "expense_id" not in {r[1] for r in self.q("PRAGMA table_info(attachments)")}:
+            with self.tx() as db:
+                db.execute("ALTER TABLE attachments ADD COLUMN expense_id INTEGER")
         self._migrate_boxes()
         self._migrate_templates()
 
@@ -907,7 +911,7 @@ class Book:
         e = self.entry(entry_id)
         lines = self.q("SELECT l.account_code, a.name, l.debit_cents, l.credit_cents, l.description FROM lines l "
                        "JOIN accounts a ON a.code=l.account_code WHERE l.entry_id=? ORDER BY l.id", (entry_id,))
-        docs = self.q("SELECT id, label, url, ref, sha256, added_by, added_at, removed_by, removed_at, removed_reason "
+        docs = self.q("SELECT id, label, url, ref, sha256, expense_id, added_by, added_at, removed_by, removed_at, removed_reason "
                       "FROM attachments WHERE entry_id=? ORDER BY id", (entry_id,))
         out = {"id": e["id"], "voucher": voucher(e), "fiscal_year": e["fiscal_year"], "date": e["entry_date"],
                "description": e["description"], "reference": e["reference"], "status": e["status"], "origin": e["origin"],

@@ -52,7 +52,8 @@
           invoices_issued: { todo: (s) => s.count + " fakturautkast är daterade i året. Utfärda eller ta bort dem under Fakturor." },
           bank_rows_booked: { todo: (s) => s.count + " rader på kontoutdraget är inte bokförda. De finns under Bank." },
           plans_booked: { todo: (s) => s.count + " delar är inte bokförda. Bokför dem under Perioder." },
-          documents: { ask: (s) => [s.count ? s.count + " verifikationer saknar underlag" : "", s.receipts_missing ? s.receipts_missing + " utlägg som inte är bokförda saknar kvitto" : ""].filter(Boolean).join(" och ") + ". Leta upp dem, eller markera som kontrollerat om de inte finns." },
+          documents: { ask: (s) => [s.count ? s.count + " verifikationer saknar underlag" : "", s.receipts_missing ? s.receipts_missing + " utlägg saknar kvitto" : ""].filter(Boolean).join(" och ") + ". Leta upp dem, eller markera som kontrollerat om de inte finns.",
+            done: (s) => s.receipts_missing || s.count ? [s.count ? s.count + " verifikationer saknar underlag" : "", s.receipts_missing ? s.receipts_missing + " utlägg saknar kvitto" : ""].filter(Boolean).join(" och ") + "." : "" },
           balances_agree: { ask: () => "Stämmer banken och skattekontot med utdragen på årets sista dag?" },
           accruals: { ask: (s) => "Saknas något som hör till året: leverantörsfakturor, förutbetalda kostnader eller intäkter, lager, räntor?" + (s.depreciation_missing ? " Det finns anläggningstillgångar men inga avskrivningar är bokförda." : "")
             + (s.maybe ? " Kan gälla även nästa år: " + s.maybe.map((x) => x.voucher + " " + x.what + ", " + money(x.amount_cents) + " kr").join(" · ") + "." : "") },
@@ -136,7 +137,7 @@
       monthCheck: {
         month_ended: ["Månaden är slut", "Månaden stängs efter sin sista dag."], previous_month_closed: ["Månaden före är stängd", "Månader stängs i ordning."],
         no_drafts: ["Inga utkast kvar", "Bokför eller ta bort utkasten under Verifikationer."], balanced: ["Debet och kredit är lika", "Debet och kredit skiljer sig."],
-        voucher_series_unbroken: ["Obruten nummerserie", "Det saknas nummer i serien."], documents_attached: ["Underlag finns", "Verifikationer saknar underlag."],
+        voucher_series_unbroken: ["Obruten nummerserie", "Det saknas nummer i serien."], documents_attached: ["Underlag finns", "Verifikationer saknar underlag eller utlägg saknar kvitto."],
         bank_rows_booked: ["Kontoutdraget är bokfört", "Rader på kontoutdraget är inte bokförda, under Bank."],
         expenses_booked: ["Utläggen är bokförda", "Utlägg från månaden väntar på att redovisas eller godkännas. Stänger du nu bokförs de i en senare månad."],
         invoices_issued: ["Fakturorna är utfärdade", "Det finns fakturautkast daterade i månaden. Utfärda eller ta bort dem, annars behöver de ett senare datum."],
@@ -209,7 +210,7 @@
         expense_person_deactivated: "inaktiverade" },
       bank: "Bank", bk: {
         empty: "Inget kontoutdrag i boken ännu. Ge agenten utdraget, som fil eller bild, eller läs in bankens CSV-fil här. Raderna prickas av när de bokförs, så att inget glöms.",
-        read: "Läs in kontoutdrag", readHint: "Bankens export som CSV, med datum, text, belopp och saldo. PDF och bilder läser agenten.", acc: "Konto",
+        read: "Läs in kontoutdrag", readHint: "Bankens export som CSV, med datum, text, belopp och saldo. Skattekontots fil från Skatteverket går också bra. PDF och bilder läser agenten.", acc: "Konto",
         period: "Period", rows: "Rader", left: "Ej bokförda", bankSays: "Enligt banken", bookSays: "I boken", diff: "Skillnad", agrees: "stämmer", off: "stämmer inte",
         stmt: "Kontoutdrag", onDay: "saldo", leftSum: "att bokföra", all: "Alla rader", onlyLeft: "Ej bokförda", back: "Alla kontoutdrag", unbooked: "ej bokförd",
         openDiff: (n) => "Boken hade " + n + " kr fel redan innan utdraget börjar: något tidigare är inte bokat än, saknas eller är fel bokat.",
@@ -404,7 +405,7 @@
         expense_person_deactivated: "deactivated" },
       bank: "Bank", bk: {
         empty: "No bank statement in the book yet. Give it to the agent, as a file or a picture, or read the bank's CSV file here. The rows are ticked off as they are booked, so nothing is forgotten.",
-        read: "Read a statement", readHint: "The bank's CSV export, with date, text, amount and balance. The agent reads PDFs and pictures.", acc: "Account",
+        read: "Read a statement", readHint: "The bank's CSV export, with date, text, amount and balance. Skatteverket's file for the tax account works too. The agent reads PDFs and pictures.", acc: "Account",
         period: "Period", rows: "Rows", left: "Not booked", bankSays: "The bank says", bookSays: "In the book", diff: "Difference", agrees: "agrees", off: "differs",
         stmt: "Bank statement", onDay: "balance", leftSum: "to book", all: "All rows", onlyLeft: "Not booked", back: "All statements", unbooked: "not booked",
         openDiff: (n) => "The book was " + n + " kr off before the statement begins: something earlier is not booked yet, missing or booked wrong.",
@@ -1309,7 +1310,7 @@
     const file = h("input", { type: "file", accept: ".csv,.txt,text/csv", "aria-label": L.bk.read, onchange: async () => {
       const f = file.files[0];
       if (!f) return;
-      const s = await bankAct(async () => api("manage_bank_statement", { action: "add", account_code: acc.value.trim(), content_base64: b64(await f.arrayBuffer()), document: { ref: f.name, label: f.name } }), L.saved);
+      const s = await bankAct(async () => api("manage_bank_statement", { action: "add", ...(acc.value.trim() === "1930" ? {} : { account_code: acc.value.trim() }), content_base64: b64(await f.arrayBuffer()), document: { ref: f.name, label: f.name } }), L.saved);
       file.value = "";
       if (s) { await refreshCtx(); location.hash = "bank/" + s.id; }
     } });

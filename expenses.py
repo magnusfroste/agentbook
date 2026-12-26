@@ -152,7 +152,73 @@ def expense(book, eid):
     r = book.q1("SELECT * FROM expenses WHERE id=?", (int(eid),))
     if not r:
         raise Refused("NOT_FOUND", f"No expense {eid}.")
-    return dict(r)
+    return _with_receipt(book, dict(r))
+
+
+def _with_receipt(book, e):
+    """A booked expense does not change: a receipt that came later is on its verification, and is shown here as the expense's."""
+    if e["report_id"]:
+        t = book.q1("SELECT label, url, ref FROM attachments WHERE expense_id=? AND removed_at IS NULL ORDER BY id DESC LIMIT 1", (e["id"],))
+        if t:
+            e |= {"doc_label": t["label"], "doc_url": t["url"], "doc_ref": t["ref"]}
+    return e
+
+
+def receipt_later(book, by, e, rep, a):
+    """The receipt of an expense that is booked already: attached to the report's verification, as this expense's."""
+    v = _voucher(book, rep["entry_id"])
+    d = a.get("document")
+    if set(k for k, x in a.items() if x not in (None, "")) - {"action", "expense_id", "person", "person_id", "document", "allow_duplicate"} or not d:
+        raise Refused("EXPENSE_IS_FINAL", f"Expense {e['id']} is booked with report {rep['id']} ({v['voucher']}). Its receipt can still be added: "
+                      "action=update with expense_id and document, nothing else. Anything else is a correction.")
+    d = d if isinstance(d, dict) else {}
+    label = _text(d.get("label"), 120) or " ".join(filter(None, ("Kvitto", e["merchant"], e["reference"], e["spent_on"])))[:120]
+    doc = book._clean_docs([{"label": label, "url": d.get("url"), "ref": d.get("ref")}])[0]
+    book.check_bank_docs([doc])
+    same = ("removed_at IS NULL AND ((ref IS NOT NULL AND ref=?) OR (url IS NOT NULL AND url=?))", (doc["ref"], doc["url"]))
+    if a.get("allow_duplicate") not in (True, "true", 1):
+        twin = book.q1("SELECT id, spent_on, merchant FROM expenses WHERE id<>? AND ((doc_ref IS NOT NULL AND doc_ref=?) OR (doc_url IS NOT NULL AND doc_url=?) "
+                       f"OR id IN (SELECT expense_id FROM attachments WHERE {same[0]}))", (e["id"], doc["ref"], doc["url"], *same[1]))
+        if twin:
+            raise Refused("DUPLICATE", f"{doc['ref'] or doc['url']} is already the receipt of expense {twin[0]} ({twin[1]}, {twin[2]}). "
+                          "If one receipt really covers both, pass allow_duplicate=true.")
+    with book.tx() as db:
+        there = db.execute(f"SELECT id, expense_id FROM attachments WHERE entry_id=? AND {same[0]} ORDER BY COALESCE(expense_id, 0)<>?, expense_id IS NOT NULL",
+                           (v["id"], *same[1], e["id"])).fetchone()
+        if there and there[1] == e["id"]:
+            pass
+        elif there and there[1] is None:  # attached to the verification before, without saying which expense it was for
+            db.execute("UPDATE attachments SET expense_id=? WHERE id=?", (e["id"], there[0]))
+        else:
+            db.execute("INSERT INTO attachments(entry_id, label, url, ref, expense_id, added_by, added_at) VALUES (?,?,?,?,?,?,?)",
+                       (v["id"], doc["label"], doc["url"], doc["ref"], e["id"], by, now_utc()))
+        if not (there and there[1] == e["id"]):
+            book.note(db, by, "documents_attached", v["id"], count=1, expense=e["id"])
+    return out(book, e["id"]) | {"verification": v}
+
+
+def lacking(book):
+    """The ids of the expenses without a receipt, booked ones too. The receipts of a booked report are what its verification
+    has now: those attached without saying for which expense count when there are enough of them for all that lack one."""
+    on = {}
+    for t in book.q("SELECT t.entry_id, t.ref, t.url, t.expense_id FROM attachments t JOIN expense_reports r ON r.entry_id=t.entry_id "
+                    "WHERE t.removed_at IS NULL AND COALESCE(t.ref, '') NOT LIKE 'expense_report:%'"):
+        on.setdefault(t["entry_id"], []).append(t)
+    per, bare = {}, []
+    for e in book.q("SELECT e.id, e.doc_ref, e.doc_url, r.entry_id FROM expenses e LEFT JOIN expense_reports r ON r.id=e.report_id WHERE e.kind='receipt'"):
+        if e["entry_id"]:
+            per.setdefault(e["entry_id"], []).append(e)
+        elif not (e["doc_ref"] or e["doc_url"]):
+            bare.append(e["id"])
+    for entry, es in per.items():
+        docs = on.get(entry, [])
+        ours, refs, urls = {t["expense_id"] for t in docs}, {t["ref"] for t in docs if t["ref"]}, {t["url"] for t in docs if t["url"]}
+        without = [e["id"] for e in es if not (e["id"] in ours or e["doc_ref"] in refs or e["doc_url"] in urls)]
+        own = {x for e in es for x in (e["doc_ref"], e["doc_url"]) if x}
+        loose = sum(1 for t in docs if not t["expense_id"] and t["ref"] not in own and t["url"] not in own)
+        if len(without) > loose:
+            bare += without
+    return bare
 
 
 def rc_vat(f):
@@ -342,9 +408,7 @@ def _save(book, by, a, eid=None):
     if old and old["report_id"]:
         rep = report(book, old["report_id"])
         if rep["status"] != "submitted":
-            v = _voucher(book, rep["entry_id"])
-            raise Refused("EXPENSE_IS_FINAL", f"Expense {eid} is booked with report {rep['id']} ({v['voucher']}). Attach a receipt to the "
-                          f"verification: manage_journal_entry_document entry_id={v['id']}. Anything else is a correction.")
+            return receipt_later(book, by, old, rep, a)
         waits = True
     p = find_person(book, a) if (a.get("person_id") or a.get("person") or not old) else person(book, old["person_id"])
     if not p["active"]:
@@ -403,7 +467,7 @@ def delete(book, by, eid):
 
 
 def out(book, eid, e=None):
-    e = e or expense(book, eid)
+    e = _with_receipt(book, e) if e else expense(book, eid)
     p = person(book, e["person_id"])
     acc = book.account(e["account_code"])
     rep = book.q1("SELECT status FROM expense_reports WHERE id=?", (e["report_id"],)) if e["report_id"] else None
@@ -452,8 +516,8 @@ def rows(book, person_id=None, status=None, date_from=None, date_to=None, search
     if date_to:
         where.append("e.spent_on<=?"); args.append(day(date_to, "date_to"))
     if without_receipt:
-        where.append("e.kind='receipt' AND e.doc_ref IS NULL AND e.doc_url IS NULL")
-    if without_receipt or unbooked:
+        where.append("e.id IN (SELECT value FROM json_each(?))"); args.append(json.dumps(lacking(book)))
+    if unbooked:
         where.append(NOT_BOOKED)
     if search:
         cols = ("merchant", "purpose", "reference", "doc_label", "doc_ref", "doc_url")
@@ -645,6 +709,9 @@ def _undo(book, by, r, reason=None):
         for e in entries:
             book._removable(e)
         with book.tx() as db, book._unguarded(db, GUARDS + REPORT_GUARDS):
+            for t in db.execute("SELECT expense_id, label, url, ref FROM attachments WHERE entry_id=? AND expense_id IS NOT NULL AND removed_at IS NULL "
+                                "ORDER BY id", (r["entry_id"],)).fetchall():  # a receipt that came later goes with its expense
+                db.execute("UPDATE expenses SET doc_label=?, doc_url=?, doc_ref=? WHERE id=?", (t[1], t[2], t[3], t[0]))
             db.execute("UPDATE expenses SET report_id=NULL WHERE report_id=?", (r["id"],))
             db.execute("DELETE FROM expense_reports WHERE id=?", (r["id"],))
             for e in entries:

@@ -356,7 +356,8 @@ def t_bank(book, a, caller):
         if a.get("csv") or a.get("upload_id") or a.get("content_base64"):
             if rows:
                 raise Refused("BAD_ROWS", "Give either rows or the CSV file, not both.")
-            rows = bank.read_csv(a["csv"] if a.get("csv") else file_bytes(book, a))
+            rows, frame = bank.read_csv(a["csv"] if a.get("csv") else file_bytes(book, a))
+            a = frame | {k: v for k, v in a.items() if v not in (None, "")}  # what the caller says goes before the file
         res = bank.add(book, caller, rows, a.get("account_code"), a.get("opening_cents"), a.get("closing_cents"),
                        a.get("date_from"), a.get("date_to"), a.get("document"))
         if res["unbooked"]:
@@ -1014,7 +1015,7 @@ TOOLS = [
     ("manage_bank_statement", t_bank, False,
      "Bank statements, row by row: what is on the statement and not in the books, and whether the balances agree. Start here "
      "whenever you are given a statement (a file, a picture, a PDF, a list). add: every row of it as rows [{date, text, amount_cents: "
-     "+ in, - out, balance_cents}], or the bank's CSV as csv (its text) or upload_id, with opening_cents and closing_cents unless "
+     "+ in, - out, balance_cents}], or the bank's CSV as csv (its text) or upload_id (Skatteverket's file from skattekontot too, as it is), with opening_cents and closing_cents unless "
      "each row has its balance; document is where the statement is kept. It is taken in only if it adds up, so a misread row is "
      "found at once. Rows already booked are ticked off; the others come with what they may be (before: how such a row was booked "
      "last, maybe: a verification of the same amount, invoices, expense_reports). book: bookings, each row its own verification, "
@@ -1273,8 +1274,9 @@ TOOLS = [
      "({ref: 'scan:412'} or {url}). Representation (6071/6072) also "
      "needs attendees. Mileage in one's own car: kind=mileage, distance_km, purpose (the trip), rate_key (default own_car): "
      "AgentBook computes it and books it on 7331. Nothing is booked until the person's report is approved. In a report "
-     "that waits, document, reference, purpose and attendees can still be updated; for the rest, reject the report. list: status "
-     "unreported, submitted, approved or paid; without_receipt or unbooked for those not booked yet; search also finds the reference. "
+     "that waits, document, reference, purpose and attendees can still be updated; for the rest, reject the report. A receipt found when "
+     "the expense is booked already: update with expense_id and document only; it goes on the verification. list: status "
+     "unreported, submitted, approved or paid; without_receipt for those that lack one, booked or not; unbooked for those not booked yet; search also finds the reference. "
      "A LIST IN A FILE (Excel or CSV) is never retyped: action=import with upload_id (create_upload_link purpose=expenses, then curl the "
      "file there), and AgentBook reads every row itself. dry_run (default true) says the columns, rows, sums and problems; dry_run=false "
      "takes the whole list in, or nothing. Reading the same file again adds only what is new, and names the expenses in the book that the "
