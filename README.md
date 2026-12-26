@@ -27,6 +27,7 @@ The tools carry FlowWink's names and arguments, so an agent that has booked in o
 | In AgentBook | From FlowWink |
 | --- | --- |
 | `manage_journal_entry`, `post_journal_entry`, `manage_journal_entry_document` | the same: create / list / void (a mirror entry, never an edit) / delete drafts, template booking with `template_id` + `amount_cents` |
+| `manage_files`, `import_archive` | AgentBook's own: the receipts and invoices kept as files, and a year with all of them read from another AgentBook |
 | `manage_chart_of_accounts` | the same, with the whole BAS 2024 chart (1 262 accounts, the common 460 active), searched with everyday words: *usb-hubb* finds 5410, *domän* 6540 (`data/account_words.json`; add words there) |
 | `manage_accounting_template`, `suggest_accounting_template` | 107 templates, each checked against the official BAS 2024 workbook (`data/bas2024_official.json`, from FlowWink): every account is a BAS account and books what the template's name says |
 | `accounting_reports` | balance sheet, income statement, trial balance, general ledger; new here: the month's report |
@@ -62,7 +63,37 @@ By default an agent posts directly. The person can switch the book to **drafts**
 
 ## Documents
 
-Every verification should carry its underlag (Bokföringslagen 5 kap. 7 §). AgentBook keeps a reference, not the file: a link, a `ref` such as `scan:412` for [AgentScan](https://github.com/magnusfroste/agentscan) document 412, and optionally its SHA-256. `check_books` and the month-close checklist name the verifications that have none.
+Every verification should carry its underlag (Bokföringslagen 5 kap. 7 §), and AgentBook keeps the file itself, whatever way it came: a photo sent to the agent in the chat, an invoice from the mail, a folder of downloads, a scan from [AgentScan](https://github.com/magnusfroste/agentscan).
+
+```
+Person:  [photo of a receipt]  Lunch with Kund AB, I paid it myself.
+Agent:   create_upload_link(purpose="document")                      → a link; one takes many files
+         curl --data-binary @IMG_2231.jpg -H 'X-File-Name: IMG_2231.jpg' <link>
+                                                                     → {"ref": "file:12", …}
+         manage_expenses(action="create", …, document={"ref": "file:12"})
+```
+
+- **The original, once.** A file lies in `documents/` next to the database, under its SHA-256. The same bytes sent again are the same file, and the answer says what it is booked on already.
+- **Where a document can be given** (`manage_journal_entry`, `manage_expenses`, `manage_bank_statement`, `manage_accrual_plan`), `{"ref": "file:12"}` is one. A ref that is not a file in the book is refused, so none is made up. A link, or a reference such as `scan:412`, still works for what lies elsewhere.
+- **What something booked rests on stays.** The database refuses to delete it. `manage_files` lists the files, those on nothing yet too.
+- **The person** sees each file on its verification and expense, adds one there or many under *Verifikationer → Filer*, on the phone as well. PDFs and pictures are shown; anything else is downloaded, never opened as a page.
+- **`check_books`** reads the files through and names one that is gone or changed. Sending the same file again puts it back.
+- PDF, JPG, PNG, HEIC, WebP, TIFF, office files and text, at most 20 MB each. A backup is the whole book folder, not `book.sqlite` alone.
+
+`check_books`, the month-end and the year-end name the verifications and expenses that have none.
+
+### The year in one zip
+
+A SIE 4 file has no place for a document, so a year moved with one loses its receipts. `export_accounting format=archive`, or *Inställningar → Årsarkiv*, gives a zip with the SIE file, every receipt named after its verification, the issued invoices, a register, the reports as CSV and checksums. Nothing in it needs AgentBook to be read.
+
+```
+underlag/U3_2026-03-31_Kvitto Kjell 2026-03-14.pdf
+register.csv          which file belongs to what, and what has none
+exempel-ab-2026.se    the figures, for any accounting program
+arkiv.json            the same, for another AgentBook
+```
+
+`import_archive` reads it into another book: the verifications, and every receipt back where it was. Expenses and invoices come along as files to read, not as expenses and invoices.
 
 ## Who approves, and how
 

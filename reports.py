@@ -412,6 +412,16 @@ def check_books(book, as_of=None):
         add("medium", "EXPENSE_RECEIPT_MISSING", f"{noreceipt} expense(s) have no receipt attached: without one the cost and "
             "its VAT are not deductible. Attach it (manage_expenses action=update expense_id=... document=...), also when it is booked.",
             {"tool": "manage_expenses", "args": {"action": "list", "without_receipt": True}}, count=noreceipt)
+    import files
+    bad = files.damaged(book)
+    if bad:
+        add("high", "FILE_DAMAGED", f"{len(bad)} document(s) kept in the book are gone from the disk or no longer what came: "
+            + ", ".join(f"file:{f['id']} {f['name']}" for f in bad[:8]) + ". Send the same file in again and it goes back in its place, or restore the backup.",
+            {"tool": "create_upload_link", "args": {"purpose": "document"}}, count=len(bad), files=[f["id"] for f in bad[:50]])
+    loose = files.listing(book, unattached=True, limit=1)["total"]
+    if loose:
+        add("low", "FILES_UNATTACHED", f"{loose} file(s) sent to the book are on nothing yet: book what they are for, or attach them.",
+            {"tool": "manage_files", "args": {"action": "list", "unattached": True}}, count=loose)
     waiting = book.q1("SELECT COUNT(*) FROM invoices WHERE send_request IS NOT NULL")[0]
     if waiting:
         add("medium", "INVOICES_TO_SEND", f"{waiting} email(s) with an invoice or a reminder are prepared and wait for the "

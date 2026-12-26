@@ -304,7 +304,7 @@ def add(book, by, rows, account_code=None, opening_cents=None, closing_cents=Non
         raise Refused("FUTURE_DATE", f"{rows[-1]['date']} is after today ({book.today()}): a statement shows what has happened. Is the year right?")
     doc = {"label": None, "url": None, "ref": None}
     if document:
-        doc = book._clean_docs([{"label": "Kontoutdrag"} | {k: v for k, v in document.items() if v}] if isinstance(document, dict) else [document])[0]
+        doc = book.clean_docs([{"label": "Kontoutdrag"} | {k: v for k, v in document.items() if v}] if isinstance(document, dict) else [document])[0]
         if (doc["ref"] or "").startswith("bank:"):
             raise Refused("BAD_DOCUMENT", "bank: references are the book's own. document is where the statement itself is kept, e.g. {ref: 'scan:412'}.")
     with book.lock:

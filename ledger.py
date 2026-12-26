@@ -46,7 +46,7 @@ def _creative_env():
 CREATIVE, CREATIVE_BOOKS = _creative_env()
 # Emptying a book in creative mode: what goes, and what stays because it is how the book is set up or its memory.
 EMPTIED = ("bank_match_entries", "bank_matches", "bank_rows", "bank_statements", "plan_entries", "plans", "invoice_sends", "invoice_payments",
-           "invoice_lines", "invoices", "customers", "expenses", "expense_reports", "expense_people", "attachments", "lines", "entries",
+           "invoice_lines", "invoices", "customers", "expenses", "expense_reports", "expense_people", "attachments", "files", "lines", "entries",
            "opening_balances", "stated_openings", "periods", "filings")
 STAYS = ("accounts", "templates", "tax_boxes", "settings", "fiscal_years", "agent_keys", "agent_seen", "history", "approvals")
 GUARDS = ("posted_is_final_update", "posted_is_final_delete", "posted_lines_insert", "posted_lines_update",
@@ -472,6 +472,8 @@ class Book:
         self.db.executescript(plans.SCHEMA)
         import approvals
         self.db.executescript(approvals.SCHEMA)
+        import files
+        self.db.executescript(files.SCHEMA)
         if not self.q1("SELECT 1 FROM accounts LIMIT 1"):
             self.seed()
         self.migrate()
@@ -911,7 +913,7 @@ class Book:
         e = self.entry(entry_id)
         lines = self.q("SELECT l.account_code, a.name, l.debit_cents, l.credit_cents, l.description FROM lines l "
                        "JOIN accounts a ON a.code=l.account_code WHERE l.entry_id=? ORDER BY l.id", (entry_id,))
-        docs = self.q("SELECT id, label, url, ref, sha256, expense_id, added_by, added_at, removed_by, removed_at, removed_reason "
+        docs = self.q("SELECT id, label, url, ref, sha256, (SELECT f.mime FROM files f WHERE 'file:' || f.id = attachments.ref) type, expense_id, added_by, added_at, removed_by, removed_at, removed_reason "
                       "FROM attachments WHERE entry_id=? ORDER BY id", (entry_id,))
         out = {"id": e["id"], "voucher": voucher(e), "fiscal_year": e["fiscal_year"], "date": e["entry_date"],
                "description": e["description"], "reference": e["reference"], "status": e["status"], "origin": e["origin"],
@@ -1026,7 +1028,7 @@ class Book:
             template, lines = self.expand_template(template_id, amount_cents)
         clean = self.clean_lines(lines, strict=guard and template is None)
         self.check_open(d)
-        docs = self._clean_docs(documents)
+        docs = self.clean_docs(documents)
         self.check_bank_docs(docs)
         if guard:
             self.check_date(d, allow_future, allow_earlier_year)
@@ -1289,6 +1291,8 @@ class Book:
         d = os.path.join(self.dir, "uploads")
         for name in os.listdir(d) if os.path.isdir(d) else ():
             os.remove(os.path.join(d, name))
+        import files
+        files.clear(self)
         return {"emptied": True, "removed": had}
 
     def void_entry(self, entry_id, by, entry_date=None, reason=None, post=True):
@@ -1356,6 +1360,11 @@ class Book:
         return total, out
 
     # --- documents --------------------------------------------------------------------------------
+    def clean_docs(self, documents):
+        """Documents as given, checked; one that is a file of the book (file:12) must be there."""
+        import files
+        return self._clean_docs(files.named(self, documents))
+
     @staticmethod
     def _clean_docs(documents):
         out = []
@@ -1366,7 +1375,7 @@ class Book:
             url, ref = str(d.get("url") or "").strip() or None, str(d.get("ref") or "").strip() or None
             sha = str(d.get("sha256") or "").strip().lower() or None
             if not label or not (url or ref):
-                raise Refused("BAD_DOCUMENT", f"document {i}: a label and a url or a ref (like scan:412) are required. For a file with no address, its name is the ref.")
+                raise Refused("BAD_DOCUMENT", f"document {i}: a label and a url or a ref (like file:12 or scan:412) are required. For a file with no address, its name is the ref.")
             if url and not re.match(r"https?://", url):
                 raise Refused("BAD_DOCUMENT", f"document {i}: url must start with http(s)://. For a file with no such address, give its name as ref instead.")
             if sha and not re.fullmatch(r"[0-9a-f]{64}", sha):
@@ -1388,7 +1397,7 @@ class Book:
 
     def attach(self, entry_id, documents, by):
         self.entry(entry_id)
-        docs = self._clean_docs(documents)
+        docs = self.clean_docs(documents)
         self.check_bank_docs(docs)
         if not docs:
             raise Refused("BAD_DOCUMENT", "Give documents: [{label, url or ref, sha256?}].")

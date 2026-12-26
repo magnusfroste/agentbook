@@ -306,7 +306,7 @@ def create(book, by, a, active):
     name = str(a.get("name") or (src["description"] if src else "")).strip()
     if not name:
         raise Refused("MISSING", "name is required: what it is, as the person knows it (Företagsförsäkring 2026).")
-    docs = book._clean_docs([{**a["document"], "label": a["document"].get("label") or name}] if a.get("document") else [])
+    docs = book.clean_docs([{**a["document"], "label": a["document"].get("label") or name}] if a.get("document") else [])
     if not docs and not src and kind in ACCRUED and not a.get("note"):
         raise Refused("MISSING", "note is required for what has no invoice yet: how the amount was arrived at (last month's bill, the contract, hours worked).")
     twin = book.q1("SELECT id FROM plans WHERE kind=? AND lower(name)=lower(?) AND start_month=? AND total_cents=? AND status<>'stopped'", (kind, name, start, total))

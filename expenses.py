@@ -16,6 +16,7 @@ import calendar
 import json
 from datetime import date
 
+import files
 from ledger import GUARDS, Refused, cents, day, kr, now_utc, voucher
 
 SERIES = "U"
@@ -173,7 +174,7 @@ def receipt_later(book, by, e, rep, a):
                       "action=update with expense_id and document, nothing else. Anything else is a correction.")
     d = d if isinstance(d, dict) else {}
     label = _text(d.get("label"), 120) or " ".join(filter(None, ("Kvitto", e["merchant"], e["reference"], e["spent_on"])))[:120]
-    doc = book._clean_docs([{"label": label, "url": d.get("url"), "ref": d.get("ref")}])[0]
+    doc = book.clean_docs([{"label": label, "url": d.get("url"), "ref": d.get("ref")}])[0]
     book.check_bank_docs([doc])
     same = ("removed_at IS NULL AND ((ref IS NOT NULL AND ref=?) OR (url IS NOT NULL AND url=?))", (doc["ref"], doc["url"]))
     if a.get("allow_duplicate") not in (True, "true", 1):
@@ -329,7 +330,9 @@ def _clean(book, a, old=None):
     if "document" in a:
         d = a.get("document") or {}
         if not isinstance(d, dict):
-            raise Refused("BAD_DOCUMENT", "document is {label, url, ref}: the receipt, e.g. {ref: 'scan:412'}.")
+            raise Refused("BAD_DOCUMENT", "document is {label, url, ref}: the receipt, e.g. {ref: 'file:12'}.")
+        if str(d.get("ref") or "").strip().startswith("file:"):
+            d = files.named(book, [d])[0] | {"label": d.get("label")}  # unnamed, it is called by what was bought when it is booked
         f["doc_label"], f["doc_url"], f["doc_ref"] = _text(d.get("label"), 120), _text(d.get("url"), 500), _text(d.get("ref"), 120)
         if f["doc_url"] and not f["doc_url"].startswith(("https://", "http://")):
             raise Refused("BAD_DOCUMENT", "document url is http(s).")
@@ -339,7 +342,7 @@ def _clean(book, a, old=None):
 def warnings(f):
     out = []
     if f["kind"] == "receipt" and not (f.get("doc_ref") or f.get("doc_url")):
-        out.append("No receipt attached: give document={ref: 'scan:<id>'} or a url"
+        out.append("No receipt attached: send it in (create_upload_link purpose=document) and give document={ref: 'file:<id>'}, or a url"
                    + (" (a label or a number is kept, but is not the receipt)" if f.get("doc_label") or f.get("reference") else "")
                    + ". Without it the cost and its VAT are not deductible.")
     if f.get("account_code") in REPRESENTATION:
@@ -674,7 +677,7 @@ def _approve(book, by, rid):
             seen.add((x["doc_ref"], x["doc_url"]))
             docs.append({"label": _text(x["doc_label"] or " ".join(filter(None, ("Kvitto", x["merchant"], x["reference"], x["spent_on"]))), 120),
                          "url": x["doc_url"], "ref": x["doc_ref"], "sha256": None})
-    docs = book._clean_docs(docs)
+    docs = book.clean_docs(docs)
     paid_now = r["liability_account"] == OWN_MONEY  # the owner's own money in an enskild firma: nothing to pay back
     with book.tx() as db:
         eid = book._insert_entry(db, by, r["title"], d, book.fy_of(d), clean, SERIES, f"utlägg {rid}", docs, True,
