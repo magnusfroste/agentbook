@@ -290,3 +290,5 @@ td.words { white-space: normal; overflow-wrap: break-word; }
   .table-wrap { overflow: visible; }
   .card { border: 0; padding: .4rem 0; break-inside: avoid; }
 }
+form.settings .grid > * { min-width: 0; }
+form.settings input, form.settings select { min-width: 0; max-width: 100%; }

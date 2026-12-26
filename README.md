@@ -64,6 +64,32 @@ By default an agent posts directly. The person can switch the book to **drafts**
 
 Every verification should carry its underlag (Bokföringslagen 5 kap. 7 §). AgentBook keeps a reference, not the file: a link, a `ref` such as `scan:412` for [AgentScan](https://github.com/magnusfroste/agentscan) document 412, and optionally its SHA-256. `check_books` and the month-close checklist name the verifications that have none.
 
+## Who approves, and how
+
+A small firm keeps its books through its agent, and nobody should have to open a web page to approve a month's expenses. A company where some enter and others approve wants the page. So the person chooses, under *Inställningar → Godkännanden* (`approvals`):
+
+| | |
+|---|---|
+| `chat` | The agent asks in the chat, the person answers, and the agent passes the answer on. The default in a new book. |
+| `person` | It waits on the page until a person approves. |
+| `agent` | Agents approve by themselves. |
+
+One kind may differ from the rest: `expense_approval`, `plan_approval`, `invoice_sending`. Drafts an agent made (`agent_posting=draft`) and reopening a closed month always need the person, in the chat where the book approves there. Whatever the choice, the page can approve too.
+
+```text
+Agent:   approve_expense_report(report_ids=[16, 17])
+         → done: false, ask: [{id: 4, "Rapport 16, Utlägg Anna Ek november 2026: 3 utlägg, 1 156,90 kr … Godkänner du?"}, {id: 5, …}]
+Person:  ja, godkänn båda
+Agent:   person_approval(action="yes", ids=[4, 5], person="Anna", said="ja, godkänn båda")
+         → booked, by "Anna via hermes"
+```
+
+- **AgentBook writes the question**, from what the book holds: how many, how much, what is missing, when it is booked.
+- **The yes covers what was shown and nothing else.** If a report, plan or email changes after the question, or a week passes, the yes does not count and it is asked anew.
+- **An agent cannot answer in the same breath**: an answer within ten seconds of the question is refused, and so is one without the person's name and words.
+- **The words are kept**: the question, the answer, who, through which agent and when, shown under *Agenter* and on the report, and the database refuses to change them.
+- **What it cannot do** is prove that a person answered. It takes the agent's word, which is why the words are kept. Where that is not enough, choose `person`.
+
 ## Bank statements
 
 The statement says what happened; the book has to say what it was. The agent takes the statement in and books from its rows, so nothing on it is forgotten and nothing is booked twice.
@@ -110,7 +136,7 @@ Agent:   manage_customer(action="list", search="Nordbygg")
 - **A payment** books 1930 against 1510 in series C; a part payment leaves the rest open, too much is refused.
 - **VAT treatments**: Swedish VAT at 25, 12, 6 or 0 %, EU services and goods (reverse charge, the buyer's VAT number required), export of goods and services, and domestic construction reverse charge. Each lands on its own account and box in the VAT return.
 - **Mail goes from the company's own mailbox** over SMTP (`SMTP_URL`, `SMTP_FROM`), with the PDF attached, a reply-to and a copy to the company's invoice address. Without SMTP the page shows the PDF to send by hand and *mark as sent*.
-- **Who presses send** is the person's choice: by default an agent only prepares the mail, and the person reads it and sends it on the page (`invoice_sending=person`). The person can let the agent send (`agent`). If the book holds agents' bookings as drafts, an agent cannot issue invoices or record payments either.
+- **Who presses send** is the person's choice: an agent prepares the mail, and it goes when the person says so, in the chat or on the page. The person can let the agent send by itself. See [Who approves, and how](#who-approves-and-how). If the book holds agents' bookings as drafts, an agent cannot issue invoices or record payments either.
 - `check_books` names overdue invoices, mail waiting to be sent, invoices never sent and reminders due (`reminder_days`, default 7 and 14 days after the due date).
 
 ![The PDF](docs/invoice-pdf.png)
@@ -130,7 +156,7 @@ What covers several months is a **plan** (`manage_accrual_plan`), approved once 
 ```text
 Agent:   manage_accrual_plan(action="create", kind="prepaid_cost", source_voucher="A33", months=12)
                                              → proposed: 18 000 kr, 1 500 a month, March 2026 – February 2027
-Person:  approves it on the page            → A37 moves 18 000 kr from 6310 to 1730
+Person:  "ja" (in the chat, or on the page)  → A37 moves 18 000 kr from 6310 to 1730
 Agent:   manage_accrual_plan(action="book")  → every part due, dated the last day of its month
 ```
 
@@ -138,7 +164,7 @@ Agent:   manage_accrual_plan(action="book")  → every part due, dated the last 
 - **A part is booked when a verification for it stands.** Void it and it falls due again; book twice and the second does nothing. The parts add up to the total to the öre.
 - **Months closed before the plan was made** are caught up together in the first open one, and the person sees how much that is before approving.
 - `stop` ends a plan early: the rest is taken at once, or left on the balance account to be booked with the sale or the refund.
-- **Who approves** is the person's choice (`plan_approval`); by default the person does.
+- **Who approves** is the person's choice: see [Who approves, and how](#who-approves-and-how).
 
 `accounting_reports type=month_report` is what to show after the close: the month beside the one before, the same month last year and the year so far, the accounts that differ most from what they usually are with the verifications behind it, what is owned and owed, and what was not settled. The page shows and prints the same under *Rapporter*.
 
@@ -174,7 +200,7 @@ Agent:   manage_expenses(action="create", person="Anna Ek", spent_on="2026-10-14
 - **Bought from abroad** (hosting from Germany, a cloud service from the US): `reverse_charge=eu_services`, `non_eu_services` or `eu_goods`. AgentBook picks the account the VAT return reads (4535, 4531, 4515) and books the VAT both ways, 2645 against 2614. VAT the supplier charged anyway is given as `foreign_vat_cents` and becomes a cost (6991), never a deduction.
 - **A list in a file goes in as a file.** An agent that retypes a long spreadsheet misreads rows, leaves some out and makes others up, while the sum still looks right. So `manage_expenses action=import` takes the Excel or CSV file itself (`create_upload_link purpose=expenses`, or *Läs in lista…* on the page). `dry_run` says what it read: the columns, the rows, the sum against the file's own, the months, every row that cannot go in. Then the whole list goes in, or nothing. An amount in another currency is never taken for kronor. Reading the file again adds only what is new, and names the expenses in the book that the file does not have.
 - **Two receipts with a number each are two purchases**, also when day, merchant and amount are the same. Without a number to tell them apart, the second is refused as a duplicate.
-- **Who approves** is the person's choice: by default the person does, on the page (`expense_approval=person`); the person can let the agent approve.
+- **Who approves** is the person's choice: see [Who approves, and how](#who-approves-and-how).
 - AgentBook warns about a receipt missing and about representation without attendees, and `check_books` names reports waiting, money owed, expenses unreported after 45 days and receipts missing.
 
 ## Run it
@@ -202,7 +228,7 @@ Open `https://<domain>/` and paste `OPERATOR_TOKEN`: with one book it opens, wit
 
 ![Connecting an agent on the book page](docs/agents.png)
 
-**What stays the person's.** By default only the person, on the page, changes what an agent may do without them (`agent_posting`, `invoice_sending`, `expense_approval`, `plan_approval`), sets the mileage rates, reopens a closed month and makes agent keys. An operator who wants it otherwise opens these to agents by name with `AGENT_UNLOCK`, a comma list of `agent_posting`, `invoice_sending`, `expense_approval`, `plan_approval`, `mileage_rates`, `reopen_month` and `agent_keys`, or `all` (or `true`). That list is for every book; `book:locks` is for one book, and several are separated by `;` or spaces. A book named on its own gets exactly its list, not the shared one: `AGENT_UNLOCK=all; liteit:none` opens everything except in `liteit`, and `main:all` opens everything only in `main`. An opened `reopen_month` adds the tool `reopen_accounting_period`, and `agent_keys` adds `manage_agent_keys`. `agent_context` tells the agent what is opened, and the Agenter page tells the person.
+**What stays the person's.** By default only the person, on the page, changes what an agent may do without them (`agent_posting`, `approvals`, `invoice_sending`, `expense_approval`, `plan_approval`), sets the mileage rates, reopens a closed month and makes agent keys. An operator who wants it otherwise opens these to agents by name with `AGENT_UNLOCK`, a comma list of `agent_posting`, `approvals`, `invoice_sending`, `expense_approval`, `plan_approval`, `mileage_rates`, `reopen_month` and `agent_keys`, or `all` (or `true`). That list is for every book; `book:locks` is for one book, and several are separated by `;` or spaces. A book named on its own gets exactly its list, not the shared one: `AGENT_UNLOCK=all; liteit:none` opens everything except in `liteit`, and `main:all` opens everything only in `main`. With `reopen_month` opened an agent reopens a month without asking, and `agent_keys` adds `manage_agent_keys`. `agent_context` tells the agent what is opened, and the Agenter page tells the person.
 
 **Creative mode.** For a small business putting a year together after the fact, with receipts and invoices found in the mail later, or for testing: with `CREATIVE_MODE=true` (every book) or `CREATIVE_MODE=main,demo` (only the books named) the agent can take in an SIE file and work freely before the annual accounts. In this mode:
 - `manage_journal_entry action=update` changes a posted verification in place (text, date, reference, lines). Moved into another fiscal year, it takes that year's next number.

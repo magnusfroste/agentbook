@@ -533,6 +533,11 @@ def report_out(book, rid, with_lines=True):
     warn = sorted({w for x in lines for w in warnings(expense(book, x["id"]))})
     if warn:
         o["warnings"] = warn
+    if r["approved_by"]:
+        import approvals
+        said = approvals.given(book, 1, f"expense_report:{r['id']}")
+        if said and said[0]["answer"] == "yes":
+            o["approval"] = said[0]
     if with_lines:
         o["lines"] = lines
     return o

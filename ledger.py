@@ -84,13 +84,15 @@ SETTINGS = {
     "payment_terms_days": ("30", r"\d{1,3}", "Days to pay, unless the customer has its own terms"),
     "late_interest": ("Dröjsmålsränta enligt räntelagen.", r".{0,120}", "The line about late payment interest"),
     "invoice_start_number": ("1001", r"\d{1,9}", "The first invoice's number; fixed once an invoice is issued"),
-    "invoice_sending": ("person", r"person|agent", "person: an agent prepares the email and the person sends it on the page; agent: agents send"),
+    "approvals": ("person", r"person|chat|agent", "How the person approves what waits for them: chat = the agent asks in the chat and passes the person's yes on; "
+                  "person = on the book page; agent = agents approve by themselves. expense_approval, plan_approval and invoice_sending may say otherwise for one kind"),
+    "invoice_sending": ("", r"(person|chat|agent)?", "Invoice emails an agent prepares: person, chat or agent (empty: as approvals)"),
     "reminder_days": ("7,14", r"(\d{1,3}(,\d{1,3}){0,4})?", "Days after the due date a payment reminder goes out, e.g. 7,14 (empty: none)"),
-    "expense_approval": ("person", r"person|agent", "person: an expense report waits for the person to approve it on the page; agent: agents approve"),
-    "plan_approval": ("person", r"person|agent", "person: a plan for an accrual or depreciation waits for the person to approve it on the page; agent: agents' plans run at once"),
+    "expense_approval": ("", r"(person|chat|agent)?", "Expense reports: person, chat or agent (empty: as approvals)"),
+    "plan_approval": ("", r"(person|chat|agent)?", "Plans for accruals and depreciation: person, chat or agent (empty: as approvals)"),
     "mileage_rates": ('{"own_car": 2500}', r"\{.*\}", "Mileage rates in öre per mil (10 km), as JSON: {\"own_car\": 2500} is Skatteverket's tax-free 25 kr/mil for one's own car"),
 }
-PERSON_SETTINGS = ("agent_posting", "invoice_sending", "expense_approval", "plan_approval", "mileage_rates")
+PERSON_SETTINGS = ("agent_posting", "approvals", "invoice_sending", "expense_approval", "plan_approval", "mileage_rates")
 
 
 class Refused(ValueError):
@@ -456,12 +458,18 @@ class Book:
         self.db.executescript(bank.SCHEMA)
         import plans
         self.db.executescript(plans.SCHEMA)
+        import approvals
+        self.db.executescript(approvals.SCHEMA)
         if not self.q1("SELECT 1 FROM accounts LIMIT 1"):
             self.seed()
         self.migrate()
 
     def migrate(self):
         """Bring a book made by an earlier version up to date."""
+        if not self.q1("SELECT 1 FROM settings WHERE key='approvals'"):  # before 0.19.0: the page, for each kind not opened to agents
+            with self.tx() as db:
+                db.execute("INSERT INTO settings(key, value) VALUES ('approvals', 'person')")
+                db.execute("UPDATE settings SET value='' WHERE value='person' AND key IN ('expense_approval', 'plan_approval', 'invoice_sending')")
         for table in ("entries", "expenses"):
             if "idempotency_key" not in {r[1] for r in self.q(f"PRAGMA table_info({table})")}:
                 with self.tx() as db:
@@ -599,7 +607,7 @@ class Book:
             db.executemany("INSERT OR IGNORE INTO tax_boxes(box, account_code) VALUES (?,?)",
                            [(b["code"], a) for b in vat_se.BOXES for a in b.get("accounts", ()) if a in known])
             for k, (v, _, _) in SETTINGS.items():
-                db.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?,?)", (k, v))
+                db.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?,?)", (k, "chat" if k == "approvals" else v))
             db.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('templates_version', ?)", (TEMPLATES_VERSION,))
             db.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('box_map', ?)", (vat_se.MAP_VERSION,))
             self.note(db, "agentbook", "book_created", chart="BAS 2024", accounts=len(accounts), templates=len(templates))

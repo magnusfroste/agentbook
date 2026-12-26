@@ -207,7 +207,9 @@ def context(book):
     month = last_ended(book)
     n_due = sum(len(due(book, p, month)) for p in ps)
     going = [p for p in ps if p["status"] == "active"]
-    return {"approval": "the person approves each plan on the book page" if book.setting("plan_approval") == "person" else "a plan an agent makes runs at once",
+    import approvals
+    return {"approval": {"person": "the person approves each plan on the book page", "chat": "the person approves each plan in the chat",
+                         "agent": "a plan an agent makes runs at once"}[approvals.mode(book, "plan_approval")],
             "to_approve": sum(p["status"] == "proposed" for p in ps),
             "running": sum(1 for p in going if left_parts(p, standing(book, p["id"]))),
             **({"parts_to_book": n_due, "up_to": month} if n_due else {})}

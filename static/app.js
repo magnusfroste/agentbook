@@ -26,7 +26,7 @@
       invoicing: "Fakturering", invoicingHint: "Uppgifterna som står på varje faktura.", fskatt: "Godkänd för F-skatt",
       seat: "Styrelsens säte", bankgiro: "Bankgiro", plusgiro: "Plusgiro", iban: "IBAN", bic: "BIC", invEmail: "Fakturamejl (svar och kopia)",
       phone: "Telefon", web: "Webbplats", termsDays: "Betalningsvillkor (dagar)", lateInt: "Dröjsmålsränta (text)",
-      startNo: "Första fakturanummer", sending: "Skickas av", sendPerson: "Agenten förbereder, du skickar", sendAgent: "Agenten skickar själv",
+      startNo: "Första fakturanummer",
       remDays: "Påminnelser (dagar efter förfallodag)", mailOn: "E-post skickas via", mailOff: "E-post är inte inställd (SMTP_URL saknas)",
       treat: { domestic: "Sverige, moms", eu_services: "Tjänster till företag i EU", eu_goods: "Varor till företag i EU", export_goods: "Varor utanför EU", export_services: "Tjänster utanför Sverige", construction_reverse_charge: "Byggtjänster, omvänd moms" },
       overview: "Översikt", entries: "Verifikationer", ledger: "Huvudbok", reports: "Rapporter", vat: "Moms",
@@ -116,13 +116,17 @@
       revoked: "Spärrad.", operatorNote: "Nycklar från driften ändras under Environment i AgentHotel.",
       rulesTitle: "Vad agenten får göra", rulesKey: "Nyckeln når bara den här boken, inget annat på servern.",
       rulesDirect: "Agentens bokningar bokförs direkt.", rulesDraft: "Agentens bokningar blir utkast som du bokför, och den kan inte utfärda fakturor.",
-      rulesPerson: "Agenten förbereder fakturamejl; du skickar dem.", rulesAgent: "Agenten skickar fakturamejl själv.",
       unlockedTitle: "Driften har dessutom gett agenter rätt att:",
       unlockedHint: "Det styrs av AGENT_UNLOCK i AgentHotel, inte här.",
-      locks: { agent_posting: "ändra om agentens bokningar bokförs direkt", invoice_sending: "ändra vem som skickar fakturamejl",
+      locks: { agent_posting: "ändra om agentens bokningar bokförs direkt", approvals: "ändra hur du godkänner", invoice_sending: "ändra vem som skickar fakturamejl",
         expense_approval: "ändra vem som godkänner utlägg", plan_approval: "ändra vem som godkänner periodiseringar", mileage_rates: "sätta milersättningen", reopen_month: "öppna en stängd månad",
         agent_keys: "skapa och spärra nycklar för andra agenter" },
-      rulesExpPerson: "Agenten för in utlägg; du godkänner rapporterna.", rulesExpAgent: "Agenten godkänner och bokför utlägg själv.", rulesPlanPerson: "Agenten föreslår periodiseringar; du godkänner varje plan en gång.", rulesPlanAgent: "Agenten periodiserar själv.",
+      ap: { title: "Godkännanden", hint: "hur du säger ja till det som väntar på dig", all: "Så godkänner du", same: (t) => "Som ovan (" + t + ")",
+        m: { chat: "I chatten med agenten", person: "Här på sidan", agent: "Agenten själv" },
+        text: { chat: "Agenten visar vad det gäller och frågar. Du svarar i chatten och ditt svar sparas. Du kan alltid godkänna på sidan också.", person: "Det väntar här på sidan tills du godkänner. Passar när flera lägger in och någon annan godkänner.", agent: "Agenten godkänner utan att fråga dig." },
+        k: { expense_approval: "Utläggsrapporter", plan_approval: "Periodiseringar och avskrivningar", invoice_sending: "Fakturamejl" }, except: "Undantag",
+        rest: "Utkast från agenten och att öppna en stängd månad kräver alltid ditt ja.", log: "Svar i chatten", logHint: "sparas och kan inte ändras", yes: "ja", no: "nej", via: "via", none: "Inga svar ännu.",
+        rule: (k, m) => k + ": " + { chat: "du svarar i chatten", person: "du godkänner på sidan", agent: "agenten själv" }[m] + "." },
       rulesChange: "Du ändrar det under Inställningar.", rulesTools: "verktyg över MCP", testIt: "Testa",
       switchBook: "Byt bolag", otherBooks: "Bolag du har öppnat här",
       monthCheck: {
@@ -165,7 +169,7 @@
         approve: "Godkänn", approveAsk: "Godkänna planen? Delarna bokförs sedan månad för månad utan fler frågor.", decline: "Neka", declineAsk: "Varför? (agenten ser det i historiken)",
         book: "Bokför det som är dags", stop: "Avsluta…", stopAsk: "Varför avslutas planen?", restAsk: (n) => money(n) + " kr är kvar. OK tar det som kostnad eller intäkt nu. Avbryt låter det ligga kvar på balanskontot, till exempel för en tillgång som är såld.",
         entries: "Bokfört", part: { move: "Flyttad till balansräkningen", part: "Månadens del", reverse: "Vänd" }, nothing: "Inget bokfört än.", voucher: "Verifikation (t.ex. A12)", voucherHint: "Fakturan eller köpet. Belopp och konto hämtas därifrån.",
-        amount: "Belopp utan moms, kr (tomt = verifikationens)", acc: "Kostnads- eller intäktskonto (tomt = verifikationens)", make: "Skapa plan", approval: "Agentens planer", person: "Väntar på att du godkänner", agent: "Gäller direkt",
+        amount: "Belopp utan moms, kr (tomt = verifikationens)", acc: "Kostnads- eller intäktskonto (tomt = verifikationens)", make: "Skapa plan",
         empty: "Inga planer ännu. En årsförsäkring, en faktura som gäller flera månader eller en dator som ska skrivas av: be agenten föreslå en plan, så godkänner du den en gång." },
       vatWarn: {
         NOT_BOOKED_YET: (w) => "Rapporten visar bara det som är bokfört. " + [
@@ -196,7 +200,7 @@
         agent_key_created: "gav en nyckel till agenten", agent_key_revoked: "spärrade nyckeln för agenten",
         posted_deleted: "raderade (kreativt läge)", posted_edited: "ändrade (kreativt läge)", book_started_over: "tömde boken för ny import", expense_created: "förde in ett utlägg för", expenses_imported: "läste in en lista med utlägg för", expense_created_n: "förde in utlägg för", expense_updated: "ändrade ett utlägg för", expense_deleted: "tog bort ett utlägg",
         expense_report_submitted: "sammanställde utlägg för", expense_report_approved: "godkände och bokförde utlägg för",
-        expense_report_rejected: "skickade tillbaka utlägg för", expense_report_paid: "betalade ut utlägg till",
+        expense_report_rejected: "skickade tillbaka utlägg för", expense_report_paid: "betalade ut utlägg till", approval_no: "sa nej i chatten",
         expense_person_created: "lade till", expense_person_updated: "ändrade uppgifter för", expense_person_activated: "aktiverade",
         expense_person_deactivated: "inaktiverade" },
       bank: "Bank", bk: {
@@ -227,7 +231,7 @@
       merchant: "Säljare", purpose: "Syfte", receipt: "Kvitto", vatAmt: "Moms", mileage: "Milersättning", km: "km",
       viaBank: "banken", viaSalary: "lönen", viaOwn: "egen insättning", paidVia: "Betald via", approvedBy: "Godkänd av",
       newPerson: "Ny person", kindEmployee: "Anställd", kindOwner: "Ägare", kind: "Typ", reportsN: "rapporter",
-      expRules: "Regler för utlägg", approval: "Godkänns av", approvalPerson: "Du godkänner varje rapport", approvalAgent: "Agenten godkänner själv",
+      expRules: "Regler för utlägg", approval: "Godkänns av",
       ownCar: "Milersättning egen bil (kr/mil)", ownCarHint: "Skatteverkets skattefria belopp är 25 kr/mil. Mer än så är lön.",
       xl: { btn: "Läs in lista…", title: "Läs in en lista med utlägg", hint: "Excel eller CSV med en rad per kvitto: datum, leverantör, vad det var, belopp i SEK och konto. AgentBook läser filen själv och visar vad som finns i den innan något sparas.",
         person: "Vem betalade?", noPerson: "Lägg först till personen under Personer.", pick: "Välj fil", rows: "Rader i filen", sum: "Summa", vat: "Varav moms", fresh: "Nya", known: "Finns redan", columns: "Kolumner",
@@ -275,7 +279,7 @@
       invoicing: "Invoicing", invoicingHint: "What every invoice carries.", fskatt: "Approved for F-tax",
       seat: "Registered office", bankgiro: "Bankgiro", plusgiro: "Plusgiro", iban: "IBAN", bic: "BIC", invEmail: "Invoice email (replies and copy)",
       phone: "Phone", web: "Website", termsDays: "Payment terms (days)", lateInt: "Late interest (text)",
-      startNo: "First invoice number", sending: "Sent by", sendPerson: "The agent prepares, you send", sendAgent: "The agent sends",
+      startNo: "First invoice number",
       remDays: "Reminders (days after due date)", mailOn: "Email goes through", mailOff: "Email is not set up (no SMTP_URL)",
       treat: { domestic: "Sweden, with VAT", eu_services: "Services to an EU business", eu_goods: "Goods to an EU business", export_goods: "Goods outside the EU", export_services: "Services outside Sweden", construction_reverse_charge: "Construction, reverse charge" },
       overview: "Overview", entries: "Verifications", ledger: "Ledger", reports: "Reports", vat: "VAT",
@@ -334,13 +338,17 @@
       revoked: "Revoked.", operatorNote: "Keys from the operator are changed under Environment in AgentHotel.",
       rulesTitle: "What the agent may do", rulesKey: "The key reaches these books only, nothing else on the server.",
       rulesDirect: "The agent's bookings are posted at once.", rulesDraft: "The agent's bookings wait as drafts for you to post, and it cannot issue invoices.",
-      rulesPerson: "The agent prepares invoice mail; you send it.", rulesAgent: "The agent sends invoice mail itself.",
       unlockedTitle: "The operator also lets agents:",
       unlockedHint: "That is AGENT_UNLOCK in AgentHotel, not set here.",
-      locks: { agent_posting: "change whether the agent's bookings post directly", invoice_sending: "change who sends invoice mail",
+      locks: { agent_posting: "change whether the agent's bookings post directly", approvals: "change how you approve", invoice_sending: "change who sends invoice mail",
         expense_approval: "change who approves expenses", plan_approval: "change who approves accruals", mileage_rates: "set the mileage rates", reopen_month: "reopen a closed month",
         agent_keys: "make and revoke keys for other agents" },
-      rulesExpPerson: "The agent records expenses; you approve the reports.", rulesExpAgent: "The agent approves and books expenses itself.", rulesPlanPerson: "The agent proposes accruals; you approve each plan once.", rulesPlanAgent: "The agent makes accruals itself.",
+      ap: { title: "Approvals", hint: "how you say yes to what waits for you", all: "You approve", same: (t) => "As above (" + t + ")",
+        m: { chat: "In the chat with the agent", person: "Here on the page", agent: "The agent itself" },
+        text: { chat: "The agent shows what it is about and asks. You answer in the chat, and your answer is kept. You can always approve on the page too.", person: "It waits here on the page until you approve. Suits a company where several enter and someone else approves.", agent: "The agent approves without asking you." },
+        k: { expense_approval: "Expense reports", plan_approval: "Accruals and depreciation", invoice_sending: "Invoice emails" }, except: "Exceptions",
+        rest: "Drafts from the agent, and reopening a closed month, always need your yes.", log: "Answers in the chat", logHint: "kept, and cannot be changed", yes: "yes", no: "no", via: "through", none: "No answers yet.",
+        rule: (k, m) => k + ": " + { chat: "you answer in the chat", person: "you approve on the page", agent: "the agent itself" }[m] + "." },
       rulesChange: "You change this under Settings.", rulesTools: "tools over MCP", testIt: "Test",
       switchBook: "Switch company", otherBooks: "Companies opened here",
       monthCheck: {}, vatWarn: {},
@@ -363,7 +371,7 @@
         approve: "Approve", approveAsk: "Approve the plan? Its parts are then booked month by month with no more questions.", decline: "Decline", declineAsk: "Why? (the agent sees it in the history)",
         book: "Book what is due", stop: "End…", stopAsk: "Why does the plan end?", restAsk: (n) => money(n) + " kr is left. OK takes it to the result now. Cancel leaves it on the balance account, for an asset that was sold for example.",
         entries: "Booked", part: { move: "Moved to the balance sheet", part: "The month's part", reverse: "Turned back" }, nothing: "Nothing booked yet.", voucher: "Verification (e.g. A12)", voucherHint: "The invoice or the purchase. Amount and account come from it.",
-        amount: "Amount without VAT, kr (empty = the verification's)", acc: "Cost or income account (empty = the verification's)", make: "Make the plan", approval: "The agent's plans", person: "Wait for you to approve", agent: "Run at once",
+        amount: "Amount without VAT, kr (empty = the verification's)", acc: "Cost or income account (empty = the verification's)", make: "Make the plan",
         empty: "No plans yet. A yearly insurance, an invoice for several months or a computer to write down: ask the agent to propose a plan, and you approve it once." },
       menu: "Menu", activity: "Activity", showActivity: "Show activity", hideActivity: "Hide activity", logout: "Sign out",
       you: "You", owner: "Owner of the books · personal link", today: "Today", yesterday: "Yesterday", noActivity: "No activity yet.",
@@ -383,7 +391,7 @@
         agent_key_created: "gave a key to the agent", agent_key_revoked: "revoked the key of the agent",
         posted_deleted: "deleted (creative mode)", posted_edited: "changed (creative mode)", book_started_over: "emptied the book to import again", expense_created: "recorded an expense for", expenses_imported: "read in a list of expenses for", expense_created_n: "recorded expenses for", expense_updated: "changed an expense for", expense_deleted: "deleted an expense",
         expense_report_submitted: "gathered expenses for", expense_report_approved: "approved and booked expenses for",
-        expense_report_rejected: "sent back expenses for", expense_report_paid: "paid back expenses to",
+        expense_report_rejected: "sent back expenses for", expense_report_paid: "paid back expenses to", approval_no: "said no in the chat",
         expense_person_created: "added", expense_person_updated: "changed the details of", expense_person_activated: "activated",
         expense_person_deactivated: "deactivated" },
       bank: "Bank", bk: {
@@ -414,7 +422,7 @@
       merchant: "Merchant", purpose: "Purpose", receipt: "Receipt", vatAmt: "VAT", mileage: "Mileage", km: "km",
       viaBank: "the bank", viaSalary: "the salary", viaOwn: "own money put in", paidVia: "Paid via", approvedBy: "Approved by",
       newPerson: "New person", kindEmployee: "Employee", kindOwner: "Owner", kind: "Kind", reportsN: "reports",
-      expRules: "Rules for expenses", approval: "Approved by", approvalPerson: "You approve each report", approvalAgent: "The agent approves",
+      expRules: "Rules for expenses", approval: "Approved by",
       ownCar: "Mileage, own car (kr/mil)", ownCarHint: "Skatteverket's tax-free rate is 25 kr/mil. Above it is salary.",
       xl: { btn: "Read in a list…", title: "Read in a list of expenses", hint: "Excel or CSV with one row per receipt: date, merchant, what it was, the amount in SEK and the account. AgentBook reads the file itself and shows what is in it before anything is saved.",
         person: "Who paid?", noPerson: "Add the person under People first.", pick: "Choose a file", rows: "Rows in the file", sum: "Total", vat: "VAT in it", fresh: "New", known: "In the book already", columns: "Columns",
@@ -1160,7 +1168,7 @@
         h("dt", null, L.person), h("dd", null, r.person),
         h("dt", null, L.amount), h("dd", null, money(r.total_cents) + " kr" + (r.vat_cents ? " (" + L.vatAmt.toLowerCase() + " " + money(r.vat_cents) + ")" : "")),
         h("dt", null, L.createdBy), h("dd", null, who(r.created_by) + " · " + r.created_at.replace("T", " ").slice(0, 16)),
-        r.approved_at ? [h("dt", null, L.approvedBy), h("dd", null, who(r.approved_by) + " · " + r.approved_at.replace("T", " ").slice(0, 16) + " · ", vlink(r.verification))] : null,
+        r.approved_at ? [h("dt", null, L.approvedBy), h("dd", null, who(r.approved_by) + " · " + r.approved_at.replace("T", " ").slice(0, 16) + " · ", vlink(r.verification), r.approval ? h("div", { class: "small muted" }, "”" + r.approval.said + "”") : null)] : null,
         r.status === "paid" ? [h("dt", null, L.paidVia), h("dd", null, via + (r.paid_on ? " · " + r.paid_on : "") + (r.payment ? " · " : ""), r.payment ? vlink(r.payment) : null)] : null),
       expenseTable(r.lines, false),
       actions);
@@ -1238,19 +1246,16 @@
     if (st === "people") {
       const ps = await api("manage_expense_person", { action: "list", include_inactive: true });
       const rates = await api("manage_expense_rate", { action: "list" });
-      const appr = h("select", { name: "expense_approval" }, [["person", L.approvalPerson], ["agent", L.approvalAgent]].map(([k, t]) =>
-        h("option", { value: k, selected: S.ctx.expenses && S.ctx.expenses.approval.startsWith(k) }, t)));
       const car = h("input", { name: "own_car", inputmode: "decimal", value: ((rates.rates_cents_per_mil.own_car || 0) / 100).toString().replace(".", ",") });
       const rules = h("form", { class: "settings", onsubmit: async (e) => {
         e.preventDefault();
         const c = Math.round(parseFloat(car.value.replace(",", ".")) * 100);
         const ok = await act(async () => {
-          await api("manage_book_settings", { action: "set", expense_approval: appr.value });
           if (c > 0) await api("manage_expense_rate", { action: "set", key: "own_car", cents_per_mil: c });
         }, L.saved);
         if (ok !== null) { await refreshCtx(); show(); }
       } },
-        h("label", null, h("span", null, L.approval), appr),
+        h("p", { class: "small" }, L.approval + ": ", h("a", { href: "#settings" }, L.ap.m[S.ctx.expenses.approval.split(" ")[0]])),
         h("label", null, h("span", null, L.ownCar), car), h("p", { class: "small muted" }, L.ownCarHint),
         h("button", { class: "btn primary", type: "submit" }, L.save));
       fill(main, h("div", { class: "toolbar" }, seg, h("span", { class: "grow" }), h("button", { class: "btn primary", onclick: () => editPerson(null) }, L.newPerson)), kpis,
@@ -1791,6 +1796,7 @@
   };
   VIEWS.agents = async () => {
     const r = await api("agent_keys", { action: "list" });
+    const said = (await api("person_approval", { action: "list" })).answered;
     const url = r.mcp_url;
     let key = null, kind = S.sub.snippet || "Hermes";
     const howTo = h("div");
@@ -1836,14 +1842,16 @@
           card(L.rulesTitle, null, h("ul", { class: "rules" },
             h("li", null, L.rulesKey),
             h("li", null, r.policy.agent_posting === "draft" ? L.rulesDraft : L.rulesDirect),
-            h("li", null, r.policy.invoice_sending === "agent" ? L.rulesAgent : L.rulesPerson),
-            h("li", null, r.policy.expense_approval === "agent" ? L.rulesExpAgent : L.rulesExpPerson),
-            h("li", null, r.policy.plan_approval === "agent" ? L.rulesPlanAgent : L.rulesPlanPerson),
+            Object.entries(L.ap.k).map(([k, t]) => h("li", null, L.ap.rule(t, r.policy[k]))),
             h("li", null, r.tools + " " + L.rulesTools)),
             r.unlocked && r.unlocked.length ? h("div", { class: "note warn section-gap" }, h("strong", null, L.unlockedTitle),
               h("ul", { class: "rules" }, r.unlocked.map((k) => h("li", null, L.locks[k] || k))), h("div", { class: "small" }, L.unlockedHint)) : null,
             h("p", { class: "small muted" }, L.rulesChange)),
-          listCard)));
+          listCard)),
+      h("div", { class: "section-gap" }, card(L.ap.log, L.ap.logHint, said.length ? h("div", { class: "table-wrap" }, h("table", null, h("tbody", null, said.map((x) => h("tr", null,
+        h("td", { class: "code small nowrap" }, when(x.at)), h("td", null, h("strong", null, x.person), h("span", { class: "muted small" }, " " + L.ap.via + " " + x.agent),
+          h("div", null, "”" + x.said + "”")), h("td", null, chip(x.answer === "yes" ? L.ap.yes : L.ap.no, x.answer === "yes" ? "good" : "bad")), h("td", { class: "small" }, x.question))))))
+        : h("p", { class: "empty" }, L.ap.none))));
   };
 
   VIEWS.settings = async () => {
@@ -1866,7 +1874,6 @@
     field("fiscal_start_month", L.startMonth, sel("fiscal_start_month", MONTHS.map((m, i) => [String(i + 1), m]))),
     field("time_zone", L.tz, inp("time_zone")),
     field("agent_posting", L.agentPosting, sel("agent_posting", [["direct", L.direct], ["draft", L.asDraft]])),
-    field("plan_approval", L.pl.approval, sel("plan_approval", [["person", L.pl.person], ["agent", L.pl.agent]])),
     h("button", { class: "btn primary", type: "submit" }, L.save));
 
     const file = h("input", { type: "file", accept: ".se,.si,.sie,.txt" });
@@ -1913,13 +1920,31 @@
     h("div", { class: "grid two" }, field("payment_terms_days", L.termsDays, inp("payment_terms_days")), field("invoice_start_number", L.startNo, inp("invoice_start_number"))),
     field("late_interest", L.lateInt, inp("late_interest")),
     field("reminder_days", L.remDays, inp("reminder_days")),
-    field("invoice_sending", L.sending, sel("invoice_sending", [["person", L.sendPerson], ["agent", L.sendAgent]])),
     h("p", { class: "small muted" }, mailOn() ? L.mailOn + " " + S.ctx.invoicing.mail.host + " · " + S.ctx.invoicing.mail.from : L.mailOff),
+    h("button", { class: "btn primary", type: "submit" }, L.save));
+
+    // how the person says yes: one choice for everything, and one kind may differ
+    const how = sel("approvals", Object.entries(L.ap.m));
+    const kinds = Object.entries(L.ap.k).map(([k, t]) => [t, sel(k, [["", ""], ...Object.entries(L.ap.m)])]);
+    const howText = h("p", { class: "small muted" });
+    const drawAp = () => { fill(howText, L.ap.text[how.value]); kinds.forEach(([, el]) => { el.options[0].textContent = L.ap.same(L.ap.m[how.value]); }); };
+    how.addEventListener("change", drawAp);
+    drawAp();
+    const ap = h("form", { class: "settings", onsubmit: async (e) => {
+      e.preventDefault();
+      const data = { action: "set" };
+      new FormData(ap).forEach((v, k) => { data[k] = v; });
+      if (await act(() => api("manage_book_settings", data), L.saved)) { await refreshCtx(); show(); }
+    } },
+    h("label", null, h("span", null, L.ap.all), how), howText,
+    h("details", { open: kinds.some(([, el]) => el.value !== "") }, h("summary", null, L.ap.except), kinds.map(([t, el]) => h("label", { class: "section-gap" }, h("span", null, t), el))),
+    h("p", { class: "small muted" }, L.ap.rest),
     h("button", { class: "btn primary", type: "submit" }, L.save));
 
     fill(main, h("div", { class: "grid two" },
       h("div", { class: "grid" }, card(L.settings, null, form), card(L.invoicing, L.invoicingHint, inv)),
       h("div", { class: "grid" },
+        card(L.ap.title, L.ap.hint, ap),
         card(L.sieImport, null, h("p", { class: "small muted" }, L.sieImportHint), file, plan),
         card(L.sieExport, null, h("p", { class: "small muted" }, L.sieExportHint),
           h("div", { class: "row" }, S.years.filter((y) => y.entries).map((y) => h("a", { class: "btn small", href: "/export/sie?fiscal_year=" + y.fiscal_year }, L.download + " " + y.label)))))),
