@@ -58,7 +58,7 @@ And in the code: a booking that repeats one in the book (the same day, amount an
 
 ## Agents' bookings as drafts
 
-By default an agent posts directly. The person can switch the book to **drafts** on the page: then what an agent books waits under *Väntar på dig* until the person posts it, and `post_journal_entry` from an agent is refused. Only the person can change this.
+By default an agent posts directly. The person can switch the book to **drafts** on the page: then what an agent books waits under *Väntar på dig* until the person posts it, or says yes in the chat where the book approves there. Only the person can change this.
 
 ## Documents
 

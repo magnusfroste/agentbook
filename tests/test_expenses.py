@@ -37,6 +37,13 @@ class Expenses(unittest.TestCase):
              "vat_rate": 6, "document": {"ref": "scan:41"}} | kw
         return call(self.book, "manage_expenses", a)
 
+    def test_a_first_name_is_enough_when_there_is_one(self):
+        self.assertEqual(self.add(person="Anna")["person"], "Anna Andersson")
+        call(self.book, "manage_expense_person", {"action": "create", "name": "Anna Berg"})
+        with self.assertRaises(Refused) as e:
+            self.add(person="anna", spent_on="2026-11-04", document={})
+        self.assertEqual(e.exception.code, "WHICH_PERSON")
+
     def test_a_month_is_reported_approved_booked_and_paid_back(self):
         self.add()
         lunch = self.add(merchant="Restaurang Kajen", purpose="Lunch med kund", account_code="6071", total_cents=56000,

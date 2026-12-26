@@ -66,7 +66,12 @@ def find_person(book, a):
     if not name:
         raise Refused("MISSING", "person_id or person (the name) is required: who paid?")
     r = book.q1("SELECT * FROM expense_people WHERE lower(name)=lower(?)", (name,))
-    if not r:
+    if not r:  # "Anna", when there is one Anna
+        near = [x for x in book.q("SELECT * FROM expense_people WHERE active=1") if name.lower() in x["name"].lower().split()]
+        if len(near) == 1:
+            return dict(near[0])
+        if near:
+            raise Refused("WHICH_PERSON", f"{name!r} may be {', '.join(x['name'] for x in near)}: give the whole name.")
         raise Refused("NOT_FOUND", f"No person called {name!r}. Add them with manage_expense_person action=create.")
     return dict(r)
 

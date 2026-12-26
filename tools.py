@@ -957,7 +957,8 @@ TOOLS = [
      "(monthly, quarterly, yearly, none), fiscal_start_month (1-12; fixed once there are verifications), currency, "
      "time_zone; for invoices: address, postal_code, city, vat_number, f_skatt, registered_office, bankgiro, plusgiro, "
      "iban, bic, invoice_email, phone, website, payment_terms_days, late_interest, invoice_start_number, reminder_days. "
-     "agent_posting (direct | draft) and invoice_sending (person | agent) are the person's to change. Ask the person for "
+     "How the person approves: approvals (chat | person = on the page | agent), and expense_approval, plan_approval or invoice_sending where one kind "
+     "differs. These and agent_posting (direct | draft) are the person's to change, on the page, unless the operator opened them to you. Ask the person for "
      "facts you do not know; never guess a legal form, a VAT period, a VAT number or a bank account.",
      schema({"action": {"type": "string", "enum": ["get", "set"]}, **{k: S for k in SETTINGS}})),
     ("manage_chart_of_accounts", t_chart, False,
