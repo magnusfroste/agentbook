@@ -141,7 +141,7 @@ def _build(book, fy, out):
         sie_name = f"{file_name(book, fy)}.se"
         write(sie_name, raw_sie)
         invoices = {r["entry_id"]: r["id"] for r in book.q("SELECT id, entry_id FROM invoices WHERE status='issued' AND entry_id IS NOT NULL")}
-        register, machine, journal, bare = [], [], [], 0
+        register, machine, journal = [], [], []
         for e in entries:
             v = voucher(e)
             total = book.q1("SELECT COALESCE(SUM(debit_cents), 0) FROM lines WHERE entry_id=?", (e["id"],))[0]
@@ -163,8 +163,7 @@ def _build(book, fy, out):
                 here = d.get("file") or ("rapporter/utlagg.csv" if (d["ref"] or "").startswith("expense_report:") else None)
                 register.append(head + [d["label"], here, d["url"] or (None if here else d["ref"]), d["sha256"]])
             if not docs:
-                bare += 1
-                register.append(head + ["(inget underlag)", None, None, None])
+                register.append(head + ["(rättelse)" if e["reverses_id"] else "(inget underlag)", None, None, None])  # a correction rests on what it corrects
             if docs:
                 machine.append({"series": e["series"], "number": e["number"], "date": e["entry_date"], "documents": docs})
             for ln in book.q("SELECT account_code, debit_cents, credit_cents, description FROM lines WHERE entry_id=? ORDER BY id", (e["id"],)):
@@ -219,7 +218,7 @@ def _build(book, fy, out):
         remarks += [f"Filer i boken som inte hör till något: {f['files_on_nothing']}. De är inte med."] if f["files_on_nothing"] else []
         remarks += ["Underlag som inte kunde tas med:"] + [f"  {p}" for p in problems] if problems else []
         write("LÄS MIG.txt", README.format(company=s["company_name"] or book.slug, org=f", {s['org_number']}" if s["org_number"] else "", frm=frm, to=to,
-                                           when=now_utc()[:16].replace("T", " "), sie=sie_name, verifications=len(entries), files=len(at), bare=bare,
+                                           when=now_utc()[:16].replace("T", " "), sie=sie_name, verifications=len(entries), files=len(at), bare=f["verifications_without_document"],
                                            remarks="\n".join(remarks) + ("\n" if remarks else "")).replace("\n", "\r\n").encode())
         z.writestr("SHA256SUMS", "\n".join(sums) + "\n")
     return f | {"files": len(at), **({"problems": problems} if problems else {})}
