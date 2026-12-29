@@ -197,6 +197,7 @@ def settlement(per, mapping, to, settlements):
 PURCHASE_BOXES = ("20", "21", "22", "23", "24")
 EXEMPT_PURCHASES = ("4518", "4534", "4538")  # bought without VAT also in Sweden: a base, no VAT to compute
 RATES = {"6": 0.12, "7": 0.06}               # BAS: 45x6 is 12 %, 45x7 is 6 %, the rest 25 %
+OUTSIDE_EU = {"4532": 0.12, "4533": 0.06}    # but services from outside the EU go 4531, 4532, 4533
 
 
 def checks(book, frm, to, amounts, mapped, names, settled, per, mapping):
@@ -206,13 +207,14 @@ def checks(book, frm, to, amounts, mapped, names, settled, per, mapping):
     rc = sum(amounts.get(c, 0) for c in ("30", "31", "32"))
     taxed = {a: per[a][0] - per[a][1] for b in PURCHASE_BOXES for a in mapping.get(b, ()) if a in per and a not in EXEMPT_PURCHASES}
     base = sum(taxed.values())
-    expected = round(sum(n * (RATES.get(a[-1], 0.25) if a[:2] in ("44", "45") else 0.25) for a, n in taxed.items()))
+    expected = round(sum(n * (OUTSIDE_EU.get(a) or RATES.get(a[-1], 0.25) if a[:2] in ("44", "45") else 0.25) for a, n in taxed.items()))
     if rc and not base:
         out.append({"code": "REVERSE_CHARGE_WITHOUT_BASE", "boxes": ["30-32", "20-24"],
                     "text": f"Box 30–32 has {rc / 100:.2f} kr of VAT on purchases where the buyer pays it, but boxes 20–24 "
                             "are empty: the purchase itself is booked on an account no box reads (a cost account instead of "
                             "4515 goods from the EU, 4535 services from the EU, 4531 services from outside the EU, 4415/4425 "
-                            "reverse charge in Sweden). Correct the bookings, or point that account at its box."})
+                            "reverse charge in Sweden). Keep the cost where it is and add the base to that verification or one of its own: debit 4535 "
+                            "(or 4531, 4515), credit 4599 Justering, omvänd moms, with the price without VAT."})
     elif base and not rc:
         out.append({"code": "BASE_WITHOUT_REVERSE_CHARGE", "boxes": ["20-24", "30-32", "48"],
                     "text": f"Boxes 20–24 have {base / 100:.2f} kr of purchases where the buyer accounts for the VAT, but box 30–32 "

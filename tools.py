@@ -916,12 +916,15 @@ def t_expense_approve(book, a, caller):
 
 
 def t_expense_paid(book, a, caller):
-    need(a, "report_id")
+    many = a.get("report_ids") if isinstance(a.get("report_ids"), list) and a["report_ids"] else None
+    if not many:
+        need(a, "report_id")
+    which = {"report_ids": [int(x) for x in many]} if many else {"report_id": int(a["report_id"])}
     via = a.get("via") or "bank"
     if via == "bank":
         held_issue(book, caller, "paying an expense report back", "mark_expense_report_paid",
-                   {"report_id": int(a["report_id"])} | {k: a.get(k) for k in ("paid_on", "account_code")})
-    return expenses.mark_paid(book, caller, int(a["report_id"]), a.get("paid_on"), via, a.get("account_code"))
+                   which | {k: a.get(k) for k in ("paid_on", "account_code")})
+    return expenses.mark_paid(book, caller, which.get("report_ids") or which["report_id"], a.get("paid_on"), via, a.get("account_code"))
 
 
 def t_expense_rate(book, a, caller):
@@ -1328,8 +1331,8 @@ TOOLS = [
      "file does not have. create takes items=[{...}, ...] for up to 200 receipts you have read yourself. The same receipt or number twice, or "
      "the same person, day, amount and merchant without a number to tell them apart, is refused as DUPLICATE unless allow_duplicate; a date after today is "
      "refused (FUTURE_DATE). A service from abroad (hosting, a cloud subscription from Germany or the US) where the company "
-     "is the buyer: pass reverse_charge (eu_services, non_eu_services, eu_goods) and leave account_code and vat_cents out; "
-     "AgentBook picks the account and books the VAT both ways. If the supplier charged VAT anyway, give it as "
+     "is the buyer: pass reverse_charge (eu_services, non_eu_services, eu_goods), account_code as for any purchase (5910 for an advertisement, "
+     "6540 for hosting) and no vat_cents; AgentBook books the VAT both ways and the base where the VAT return reads it (4535 against 4599). If the supplier charged VAT anyway, give it as "
      "foreign_vat_cents: a cost, never deducted. total_cents is always what was paid, in kronor.",
      schema({"action": {"type": "string", "enum": ["list", "get", "create", "import", "update", "delete"]}, "expense_id": I,
              "expense_ids": {"type": "array", "items": I, "description": "delete: several at once, all or none"},
@@ -1377,9 +1380,9 @@ TOOLS = [
      schema({"report_id": I, "report_ids": {"type": "array", "items": I}, "decision": {"type": "string", "enum": ["approve", "reject"]}, "reason": S})),
     ("mark_expense_report_paid", t_expense_paid, False,
      "The person has been paid back: via=bank books 2820 against the bank (account_code, default 1930) on paid_on; "
-     "via=salary marks it paid with the salary (the payroll books it).",
-     schema({"report_id": I, "paid_on": DATE, "via": {"type": "string", "enum": ["bank", "salary"]}, "account_code": S},
-            ["report_id"])),
+     "via=salary marks it paid with the salary (the payroll books it). One transfer for several reports of the same person: "
+     "report_ids, and it is one verification, as the bank has one row.",
+     schema({"report_id": I, "report_ids": {"type": "array", "items": I}, "paid_on": DATE, "via": {"type": "string", "enum": ["bank", "salary"]}, "account_code": S})),
     ("person_approval", t_person_approval, False,
      "The person's yes or no in the chat, passed on by you (never needed in creative mode). Where the book approves in the chat, a tool that needs the person answers "
      "done=false with questions instead of doing it. Show the person each question as written, end your turn, and wait. Then yes (or no) with ids, "
