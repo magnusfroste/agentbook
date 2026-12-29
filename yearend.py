@@ -56,7 +56,7 @@ def vat_periods(book, frm, to):
     return out
 
 
-def tax_estimate(book, fy, inc, loss=0, adjustments=0):
+def tax_estimate(book, fy, inc, loss=0, adjustments=0, extra=()):
     """The company tax on the year, with what it was computed from. An estimate: the tax return decides."""
     amounts = {a["account_code"]: a["amount_cents"] for s in inc["sections"] for a in s["accounts"]}
     names = {a["account_code"]: a["account_name"] for s in inc["sections"] for a in s["accounts"]}
@@ -69,6 +69,7 @@ def tax_estimate(book, fy, inc, loss=0, adjustments=0):
             base.append({"what": f"tax free: {acc} {names[acc]}", "account_code": acc, "amount_cents": -amounts[acc]})
     if adjustments:
         base.append({"what": "other tax adjustments, as given", "amount_cents": adjustments})
+    base += extra
     if loss:
         base.append({"what": "loss from earlier years, as given", "amount_cents": -loss})
     taxable = max(0, sum(b["amount_cents"] for b in base)) // 1000 * 1000  # whole tens of kronor
@@ -83,6 +84,11 @@ def checklist(book, fiscal_year=None, loss_cents=None, adjustments_cents=None, c
     adj = cents(adjustments_cents, "tax_adjustments_cents") if adjustments_cents not in (None, "") else 0
     if (loss or 0) < 0:
         raise Refused("BAD_AMOUNT", "tax_loss_carryforward_cents is the loss left from earlier tax returns, as a positive amount.")
+    import ink2
+    answers, extra = ink2.given(book, fy), []
+    if form in TAXED:
+        loss = answers.get("loss_cents") if loss is None else loss
+        extra = ink2.base_items(book, fy)
     confirmed = [confirmed] if isinstance(confirmed, str) else list(confirmed or [])
     if set(confirmed) - set(CONFIRM):
         raise Refused("BAD_CONFIRMED", f"confirmed is a list of {', '.join(CONFIRM)}: what the person has answered for.")
@@ -219,7 +225,7 @@ def checklist(book, fiscal_year=None, loss_cents=None, adjustments_cents=None, c
              "The owner is taxed for the result, not the business: no company tax is booked." if form else
              "legal_form is not set: set it with manage_book_settings to know whether the company pays tax.")
     else:
-        est = tax_estimate(book, fy, inc, loss or 0, adj)
+        est = tax_estimate(book, fy, inc, loss or 0, adj, extra)
         kept = any(x["fiscal_year"] == fy - 1 and x["entries"] for x in book.fiscal_years())
         prev, told = 0, ""
         if kept:
@@ -245,7 +251,8 @@ def checklist(book, fiscal_year=None, loss_cents=None, adjustments_cents=None, c
         else:
             step("tax", "todo", f"Book the tax on the result: {kr(est['tax_cents'])}, {est['rate_percent']} % of {kr(est['taxable_cents'])}. "
                  "An estimate from the books: the tax return decides. Before it, a company may set aside part of the profit "
-                 "(periodiseringsfond, 8811 against 2110): ask the person.", estimate=est, previous_loss_cents=max(0, -prev),
+                 "(periodiseringsfond, 8811 against 2110): ask the person." + ("" if answers else " income_tax_return action=get asks what else the tax "
+                 "return needs (fund units held on 1 January, losses on shares): settle that first, it changes the tax."), estimate=est, previous_loss_cents=max(0, -prev),
                  entry={"entry_date": to, "description": f"Skatt på årets resultat {y['label']}",
                         "lines": [_side("8910", est["tax_cents"]), _side("2512", -est["tax_cents"])],
                         "documents": paper("tax", f"Skatteberäkning: 20,6 % av {kr(est['taxable_cents'])} ({kr(inc['result_before_tax_cents'])} före skatt"

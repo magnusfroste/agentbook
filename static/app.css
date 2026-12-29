@@ -294,3 +294,10 @@ td.words { white-space: normal; overflow-wrap: break-word; }
 form.settings .grid > * { min-width: 0; }
 form.settings input, form.settings select { min-width: 0; max-width: 100%; }
 .doc-picture { display: block; max-width: 100%; max-height: 260px; margin: 6px 0 10px; border: 1px solid var(--line); border-radius: 8px; }
+details > summary { cursor: pointer; color: var(--accent); padding: .3rem 0; }
+.check textarea { margin-top: .4rem; }
+table.boxes td { padding: .25rem .5rem; }
+.note ul.rules { margin: .3rem 0 0; padding-left: 1.1rem; }
+.check.maybe .mark2 { color: var(--muted); }
+form.settings .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0 .8rem; align-items: end; }
+form.settings .cols > * { min-width: 0; }

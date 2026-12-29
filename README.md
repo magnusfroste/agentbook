@@ -33,6 +33,7 @@ The tools carry FlowWink's names and arguments, so an agent that has booked in o
 | `accounting_reports` | balance sheet, income statement, trial balance, general ledger; new here: the month's report |
 | `manage_accrual_plan` | new here: accruals and depreciation as a plan approved once and booked month by month |
 | `manage_opening_balances` | the same rule: only the first year is stored, every later year is derived (UB becomes IB) |
+| `income_tax_return`, `annual_report` | new here: Inkomstdeklaration 2 with its SRU files, and the annual report after K2 built of blocks |
 | `year_end_checklist` | new here: the year-end step by step, in order, with VAT settlement, tax and result ready to book, and questions only the person can answer |
 | `list_fiscal_years`, `manage_fiscal_year`, `list_accounting_periods`, `month_close_checklist`, `close_accounting_period` | the same; reopening is the person's, on the page |
 | `prepare_vat_return`, `manage_account_tax_boxes` | the same SKV 4700 box map, as data in the book |
@@ -206,6 +207,15 @@ Agent:   manage_accrual_plan(action="book")  → every part due, dated the last 
 `year_end_checklist` says what is done and what is left, in the order it has to be done: everything of the year is in the books, the VAT is settled, the tax, the result to equity, the months closed, the new year opened. Each entry comes ready to book, with its calculation as the document. The agent does `next`, calls it again, and stops at what only the person can answer: do the balances agree with the bank, is anything missing, what loss is left from earlier tax returns. The person sees the same list under *Perioder* and can do every step there.
 
 The tax is an estimate from the books (20.6 %, with the not deductible accounts added back); the tax return decides. No company tax is computed for a sole trader or a partnership.
+
+### The tax return and the annual report
+
+Both come from one table (`k2.py`): every account to its row in K2 and its field in INK2R, after BAS's own list, in whole kronor that always add up. So the annual report and the tax return never show different figures.
+
+- **Inkomstdeklaration 2** (`income_tax_return`, or *Perioder* on the page): page 1, INK2R and INK2S box by box. What the books cannot know is asked for and kept: the loss left, what fund units were worth on 1 January, saved losses on shares, whether an auditor has been in. The answers also go into the year-end's tax. `action=file` gives INFO.SRU and BLANKETTER.SRU for Skatteverket's Filöverföring, in the format of SKV 269 with the fields of 2026P4. Try them in Skatteverket's test function first; the person sends and signs.
+- **The annual report** (`annual_report`) for a small aktiebolag after K2 (BFNAR 2016:10, as it reads from 2026), as a PDF to sign. K2 fixes the headings and rows, and nothing may be added to them. The rest is **blocks**: required by the figures (a comment when sales vary more than 30 %, depreciation times, employees), questions (pledges, guarantees, events after the year), and suggestions from the figures and the line of business (dependence on one customer, fixed-price work, permits, property). Each says why it is there. The agent proposes and writes, the person decides; blocks and key figures of one's own go where K2 lets a company say more. A text with [brackets] left in it is not finished, and the PDF says UTKAST until nothing is missing. After the annual general meeting, `certified` makes the copy for Bolagsverket with its fastställelseintyg.
+
+Not here: K3, groups, the cash flow statement, K10, and digital filing with Bolagsverket (iXBRL). The report is printed and signed, or its figures are entered in another service. Have someone who knows accounting read the first one.
 
 ## Expenses
 

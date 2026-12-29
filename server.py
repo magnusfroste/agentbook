@@ -35,9 +35,11 @@ import urllib.parse
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import annual
 import approvals
 import archive
 import files
+import ink2
 import invoicing
 import ledger
 import mailer
@@ -46,7 +48,7 @@ import sie
 import tools
 from ledger import Refused
 
-SERVER_NAME, SERVER_VERSION = "agentbook", "0.24.1"
+SERVER_NAME, SERVER_VERSION = "agentbook", "0.25.0"
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 SECRET = (os.environ.get("LINK_SECRET") or secrets.token_hex(32)).encode()
 OPERATOR = os.environ.get("OPERATOR_TOKEN", "")
@@ -226,6 +228,9 @@ def invoice_mac(slug, iid):
 # The customer's link to an issued invoice does not expire (it is in their mail); a draft's preview does.
 invoicing.LINK["public"] = lambda slug, iid: f"{PUBLIC_URL}/i/{slug}/{iid}/{invoice_mac(slug, iid)}"
 files.LINK["view"] = lambda slug, fid: f"{PUBLIC_URL}/f/{sign('file', slug, fid, seconds=LINK_SECONDS)}"
+ink2.LINK["sru"] = lambda slug, fy: f"{PUBLIC_URL}/f/{sign('sru', slug, fy, seconds=LINK_SECONDS)}"
+annual.LINK["report"] = lambda slug, fy: f"{PUBLIC_URL}/f/{sign('ar', slug, fy, seconds=LINK_SECONDS)}"
+annual.LINK["certified"] = lambda slug, fy: f"{PUBLIC_URL}/f/{sign('arc2', slug, fy, seconds=LINK_SECONDS)}"
 invoicing.LINK["preview"] = lambda slug, iid: f"{PUBLIC_URL}/f/{sign('inv', slug, iid, seconds=LINK_SECONDS)}"
 
 
@@ -546,6 +551,17 @@ class Handler(BaseHTTPRequestHandler):
         return self.send(200, raw, "text/plain; charset=IBM437",
                          {"Content-Disposition": f'attachment; filename="{name}-{fy}.se"'})
 
+    def year_paper(self, b, kind, fy):
+        """The tax return's files (sru), the annual report (ar), or its copy for Bolagsverket (arc2)."""
+        try:
+            if kind == "sru":
+                raw, name = ink2.sru(b, fy)
+                return self.send(200, raw, "application/zip", {"Content-Disposition": f'attachment; filename="{name}"'})
+            raw, name, _ = annual.render(b, fy, kind == "arc2")
+        except Refused as e:
+            return self.html(422, page.message_page(self.lang(), page.TEXT[self.lang()]["not_yet"], str(e)))
+        return self.send(200, raw, "application/pdf", {"Content-Disposition": f'inline; filename="{name}"', "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'"})
+
     def kept_file(self, b, fid):
         """A document of the book, as it came. What a browser cannot show safely is saved instead."""
         try:
@@ -628,7 +644,7 @@ class Handler(BaseHTTPRequestHandler):
             if not b or not path[10:].isdigit():
                 return self.send(404 if b else 401, b'{"error":"not found"}' if b else b'{"error":"no session"}')
             return self.kept_file(b, int(path[10:]))
-        if path in ("/export/sie", "/export/archive"):
+        if path in ("/export/sie", "/export/archive", "/export/ink2", "/export/annual"):
             b = session_book(self)
             if not b:
                 caller, b = who(self.headers.get("Authorization", "")) or (None, None)
@@ -638,6 +654,8 @@ class Handler(BaseHTTPRequestHandler):
                 fy = int((q.get("fiscal_year") or [0])[0] or b.fy_of(b.today()))
             except ValueError:
                 return self.say(400, error="fiscal_year is a year")
+            if path in ("/export/ink2", "/export/annual"):
+                return self.year_paper(b, "sru" if path == "/export/ink2" else "arc2" if q.get("certified") else "ar", fy)
             return self.sie_file(b, fy) if path == "/export/sie" else self.year_archive(b, fy)
         if path.startswith("/i/"):  # an issued invoice, as the customer opens it from the email
             bits = path[3:].split("/")
@@ -656,6 +674,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.invoice_pdf(ledger.BOOKS[parts[1]], int(parts[2]))
             if parts and parts[0] in ("file", "zip") and len(parts) == 3 and parts[1] in ledger.BOOKS and parts[2].isdigit():
                 return (self.kept_file if parts[0] == "file" else self.year_archive)(ledger.BOOKS[parts[1]], int(parts[2]))
+            if parts and parts[0] in ("sru", "ar", "arc2") and len(parts) == 3 and parts[1] in ledger.BOOKS and parts[2].isdigit():
+                return self.year_paper(ledger.BOOKS[parts[1]], parts[0], int(parts[2]))
             if not parts or parts[0] != "sie" or parts[1] not in ledger.BOOKS:
                 return self.html(404, page.message_page(self.lang(), page.TEXT[self.lang()]["expired"],
                                                         page.TEXT[self.lang()]["link_expired"]))

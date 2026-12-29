@@ -47,7 +47,7 @@ CREATIVE, CREATIVE_BOOKS = _creative_env()
 # Emptying a book in creative mode: what goes, and what stays because it is how the book is set up or its memory.
 EMPTIED = ("bank_match_entries", "bank_matches", "bank_rows", "bank_statements", "plan_entries", "plans", "invoice_sends", "invoice_payments",
            "invoice_lines", "invoices", "customers", "expenses", "expense_reports", "expense_people", "attachments", "files", "lines", "entries",
-           "opening_balances", "stated_openings", "periods", "filings")
+           "opening_balances", "stated_openings", "periods", "filings", "year_reports")
 STAYS = ("accounts", "templates", "tax_boxes", "settings", "fiscal_years", "agent_keys", "agent_seen", "history", "approvals")
 GUARDS = ("posted_is_final_update", "posted_is_final_delete", "posted_lines_insert", "posted_lines_update",
           "posted_lines_delete", "closed_month_delete")
@@ -384,6 +384,11 @@ CREATE TABLE IF NOT EXISTS expenses(
   created_by TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS expenses_person ON expenses(person_id, report_id);
 
+-- What the person and the agent say about a year that its verifications do not: for INK2 (kind ink2) and the annual report (annual).
+CREATE TABLE IF NOT EXISTS year_reports(
+  fiscal_year INTEGER NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('ink2','annual')), data TEXT NOT NULL,
+  updated_by TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (fiscal_year, kind));
+
 CREATE TRIGGER IF NOT EXISTS expense_final_update BEFORE UPDATE ON expenses
 WHEN OLD.report_id IS NOT NULL AND (SELECT status FROM expense_reports WHERE id = OLD.report_id) <> 'submitted'
 BEGIN SELECT RAISE(ABORT, 'EXPENSE_IS_FINAL: an expense in an approved report cannot change; book a correction'); END;
@@ -603,6 +608,17 @@ class Book:
     def note(self, db, by, action, entry_id=None, **detail):
         db.execute("INSERT INTO history(at, by, action, entry_id, detail) VALUES (?,?,?,?,?)",
                    (now_utc(), by, action, entry_id, json.dumps(detail, ensure_ascii=False) if detail else None))
+
+    def year_report(self, fy, kind):
+        r = self.q1("SELECT data FROM year_reports WHERE fiscal_year=? AND kind=?", (int(fy), kind))
+        return json.loads(r[0]) if r else {}
+
+    def save_year_report(self, by, fy, kind, data, changed):
+        with self.tx() as db:
+            db.execute("INSERT INTO year_reports(fiscal_year, kind, data, updated_by, updated_at) VALUES (?,?,?,?,?) ON CONFLICT(fiscal_year, kind) "
+                       "DO UPDATE SET data=excluded.data, updated_by=excluded.updated_by, updated_at=excluded.updated_at",
+                       (int(fy), kind, json.dumps(data, ensure_ascii=False), by, now_utc()))
+            self.note(db, by, f"{kind}_updated", fiscal_year=int(fy), fields=sorted(changed))
 
     def seed(self):
         """A new book: the whole BAS 2024 chart (the common accounts active), its posting templates,
