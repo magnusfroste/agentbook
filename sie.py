@@ -9,6 +9,7 @@ import binascii
 import re
 from datetime import date
 
+import ledger
 from ledger import Refused, kr, now_utc
 
 SWEDISH = set("åäöÅÄÖéÉüÜ")
@@ -237,6 +238,11 @@ def _meets(book, plan, stated, ob_year, moves, vers_in):
     return ("YEARS_DO_NOT_MEET", f"{ob_year} would not close with what {bridge} opens with in this book, so nothing was imported. {why}")
 
 
+def _same(a, b):
+    """The same name, but for signs a file in PC8 has no room for (–)."""
+    return bool(a and b) and re.sub(r"\W", "", a).lower() == re.sub(r"\W", "", b).lower()
+
+
 def import_file(book, raw, sections, by, dry_run=True, series_from_file=True, confirm_other_company=False, file_name=None):
     f = parse(raw)
     sections = set(sections or ("accounts", "opening_balances", "verifications"))
@@ -258,12 +264,20 @@ def import_file(book, raw, sections, by, dry_run=True, series_from_file=True, co
                           f"{book.setting('org_number')}. If this is really meant, pass confirm_other_company=true.")
     existing = {r[0]: r[1] for r in book.q("SELECT code, name FROM accounts")}
     used = set(f["accounts"]) | {x["account_code"] for v in f["verifications"] for x in v["lines"]} | set(f["ib"].get(0, {}))
-    new_accounts = sorted(c for c in used if c not in existing and re.fullmatch(r"\d{4,6}", c))
+    moved = {x["account_code"] for v in f["verifications"] for x in v["lines"]} | {c for c, v in f["ib"].get(0, {}).items() if v}
+    old = ledger.old_names()
+    # a list of the whole BAS 2024 chart: what BAS has dropped since comes in only when the file uses it
+    new_accounts = sorted(c for c in used if c not in existing and re.fullmatch(r"\d{4,6}", c) and (c in moved or not _same(f["accounts"].get(c), old.get(c))))
+    # a number BAS uses otherwise now, that nothing in the book is on: the file says what it means
+    booked = {r[0] for r in book.q("SELECT DISTINCT account_code FROM lines")} | {r[0] for r in book.q("SELECT account_code FROM opening_balances")}
+    means = {c: f["accounts"][c] for c in sorted((moved & ledger.MEANS) - booked - book.kept()) if c in existing and f["accounts"].get(c)
+             and (_same(f["accounts"][c], old[c]) or existing[c].startswith(ledger.FREE_ACCOUNT)) and not _same(f["accounts"][c], existing[c])}
     differ = [{"account_code": c, "in_book": existing[c], "in_file": f["accounts"][c]}
-              for c in sorted(f["accounts"]) if c in existing and plain(f["accounts"][c]).strip().lower() != plain(existing[c]).strip().lower()]
+              for c in sorted(f["accounts"]) if c in existing and c not in means and plain(f["accounts"][c]).strip().lower() != plain(existing[c]).strip().lower()]
     if "accounts" in sections or new_accounts:
         plan["accounts"] = {"to_add": [{"account_code": c, "account_name": f["accounts"].get(c, f"Konto {c}")} for c in new_accounts][:50],
                             "to_add_count": len(new_accounts),
+                            **({"kept_from_bas_2024": means} if means else {}),
                             "named_differently": differ[:30], "named_differently_count": len(differ),
                             **({"note": "Accounts the file uses that the chart lacks are added even when the accounts section is "
                                         "not chosen: a verification cannot point at an account that does not exist."}
@@ -346,9 +360,11 @@ def import_file(book, raw, sections, by, dry_run=True, series_from_file=True, co
     with book.tx() as db:
         for c in new_accounts:
             typ = ktyp(c, f["account_types"].get(c))
-            db.execute("INSERT INTO accounts(code, name, type, category, normal_balance, active, origin) VALUES (?,?,?,?,?,1,'sie')",
+            db.execute("INSERT INTO accounts(code, name, type, category, normal_balance, active, origin) VALUES (?,?,?,?,?,1,?)",
                        (c, f["accounts"].get(c, f"Konto {c}"), typ, "",
-                        "debit" if typ in ("asset", "expense") else "credit"))
+                        "debit" if typ in ("asset", "expense") else "credit", ledger.KEPT if _same(f["accounts"].get(c), old.get(c)) else "sie"))
+        for c, name in means.items():
+            db.execute("UPDATE accounts SET name=?, origin=? WHERE code=?", (name, ledger.KEPT, c))
         source = f"SIE-fil {file_name}" if file_name else "SIE-fil"
         if moves:  # the book's own start is kept to compare with; the years before it were kept elsewhere
             if not db.execute("SELECT 1 FROM stated_openings WHERE fiscal_year=?", (moves,)).fetchone():

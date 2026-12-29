@@ -16,8 +16,6 @@ FUND_PER_MILLE = 4                       # schablonintäkt: 0,4 % of what fund u
 RESERVE_RATE = {2025: 196, 2026: 255}    # statslåneräntan 30 November the year before, in hundredths of a percent (at least 50)
 LINK = {}                                # "sru": how a link to the files is made; the server fills it in
 SHARES = ("8220", "8221", "8223", "8350")         # results from selling shares, fund units and the like
-NOT_DEDUCTIBLE = ("5099", "5199", "6072", "6342", "6982", "6992", "7622", "7623", "7632", "8423")
-TAX_FREE = ("8254", "8314")
 FIRST_YEAR = 2025                        # the oldest year this file's fields were read for
 
 SCHEDULE = [  # box, fields, what it is; the leaves come from k2
@@ -160,8 +158,8 @@ def adjustments(book, fy, rows, g):
     boxes = {
         "4.3a": -sum(v for c, v in acc.items() if c[:2] == "89"),
         "4.3b": max(0, -sum(v for c, v in acc.items() if c[:3] in ("807", "808", "817", "818", "827", "828", "837", "838"))),
-        "4.3c": -sum(acc.get(c, 0) for c in NOT_DEDUCTIBLE),
-        "4.5c": sum(acc.get(c, 0) for c in TAX_FREE),
+        "4.3c": -sum(acc.get(c, 0) for c in k2.NOT_DEDUCTIBLE),
+        "4.5c": sum(acc.get(c, 0) for c in k2.TAX_FREE),
         "4.6a": reserves * rate // 10000 if reserves > 0 and rate else 0,
         "4.6b": (g.get("fund_value_cents") or 0) * FUND_PER_MILLE // 1000,
         "4.7a": gain, "4.7b": loss,

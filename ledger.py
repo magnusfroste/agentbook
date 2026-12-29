@@ -18,6 +18,7 @@ import sqlite3
 import threading
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
+from functools import lru_cache
 from zoneinfo import ZoneInfo
 
 import words
@@ -50,7 +51,7 @@ EMPTIED = ("bank_match_entries", "bank_matches", "bank_rows", "bank_statements",
            "opening_balances", "stated_openings", "periods", "filings", "year_reports")
 STAYS = ("accounts", "templates", "tax_boxes", "settings", "fiscal_years", "agent_keys", "agent_seen", "history", "approvals")
 # What the book follows. One country so far; another would be a pack of its own, with its chart, returns and dates.
-PACK = {"id": "se-bas2024", "country": "SE", "chart": "BAS 2024", "vat_return": "SKV 4700 (2026)", "tax_return": "INK2 (2025, 2026)", "annual_report": "K2 (BFNAR 2016:10)",
+PACK = {"id": "se-bas2026", "country": "SE", "chart": "BAS 2026", "vat_return": "SKV 4700 (2026)", "tax_return": "INK2 (2025, 2026)", "annual_report": "K2 (BFNAR 2016:10)",
         "exchange": "SIE 4", "authority": "Skatteverket, Bolagsverket"}
 GUARDS = ("posted_is_final_update", "posted_is_final_delete", "posted_lines_insert", "posted_lines_update",
           "posted_lines_delete", "closed_month_delete")
@@ -417,16 +418,29 @@ BEGIN SELECT RAISE(ABORT, 'HISTORY_IS_KEPT'); END;
 """
 
 
-TEMPLATES_VERSION = "6"
+CHART_VERSION = "2026"
+# A book made with BAS 2024 gets BAS 2026 (_migrate_chart) and keeps the old accounts it uses, as origin KEPT. MEANS are
+# the numbers BAS has given to something else, or that say something narrower now: one in use keeps its old name too.
+KEPT = "bas2024"
+MEANS = {"1230", "1240", "1250", "1260", "2127", "2137", "4000", "4010", "4060", "4080", "4400", "4500", "5530", "5980"}
+# An asset of the old kinds goes with its own depreciation: the whole group is kept, and the cost account
+OLD_ASSETS = {"123": "7833", "124": "7834", "125": "7835", "126": "7836"}
+FREE_ACCOUNT = "(Fritt konto"  # BAS leaves the number to the company: what it calls it is the name
+# Every column with an account in it
+ACCOUNT_COLUMNS = (("lines", "account_code"), ("opening_balances", "account_code"), ("stated_openings", "account_code"),
+                   ("invoice_lines", "account_code"), ("invoice_payments", "account_code"), ("expense_reports", "liability_account"),
+                   ("expenses", "account_code"), ("plans", "result_account"), ("plans", "balance_account"), ("bank_statements", "account_code"),
+                   ("bank_match_entries", "account_code"), ("tax_boxes", "account_code"))
+TEMPLATES_VERSION = "7"
 # Each version's corrections, as (old name, the accounts it had, its place in the shipped file): v2 put 43
 # templates on the BAS accounts their names promise, v3 makes "Ägarinsättning" (2010, a sole trader's equity)
 # an owner's loan to a company (2893), v4 puts the year-end entries right: tax on 2512, the result on 2099,
 # v5 puts meals with customers and staff on the accounts that are not deductible (6072, 7632),
-# v6 follows the food VAT: 6 % from 2026-04-01 to 2027-12-31. Where only the percent changes, old_pcts tells
+# v6 follows the food VAT: 6 % from 2026-04-01 to 2027-12-31, v7 moves four to their accounts in BAS 2026. Where only the percent changes, old_pcts tells
 # the shipped template from one changed by hand.
 SEED_TEMPLATES = 98
 TEMPLATE_FIXES = {"2": "template_fixes_v2.json", "3": "template_fixes_v3.json", "4": "template_fixes_v4.json",
-                  "5": "template_fixes_v5.json", "6": "template_fixes_v6.json"}
+                  "5": "template_fixes_v5.json", "6": "template_fixes_v6.json", "7": "template_fixes_v7.json"}
 # A verification that should have its underlag here: posted, and not a reversal (its document is the original's).
 # The same rule for the list, check_books and the month checklist; SIE imports are counted apart, since their
 # underlag is in the system they came from.
@@ -440,6 +454,18 @@ GROUP = "(gruppkonto)"  # BAS's headings: they can be booked on, but the account
 def _load(name):
     with open(os.path.join(HERE, "data", name), encoding="utf-8") as f:
         return json.load(f)
+
+
+@lru_cache(maxsize=None)
+def old_names():
+    """{code: name} of BAS 2024, as the books made with it have it."""
+    return {r[0]: r[1] for r in _load("bas2024_accounts.json")}
+
+
+@lru_cache(maxsize=None)
+def chart():
+    """{code: row} of the chart a book has now."""
+    return {r[0]: r for r in _load("bas2026_accounts.json")}
 
 
 def book(slug):
@@ -506,8 +532,66 @@ class Book:
         if "expense_id" not in {r[1] for r in self.q("PRAGMA table_info(attachments)")}:
             with self.tx() as db:
                 db.execute("ALTER TABLE attachments ADD COLUMN expense_id INTEGER")
+        self._migrate_templates()  # first: which accounts the chart may drop depends on it
+        self._migrate_chart()
         self._migrate_boxes()
-        self._migrate_templates()
+
+    def kept(self):
+        """The accounts this book has from BAS 2024, that BAS 2026 lacks or means something else by."""
+        return {r[0] for r in self.q("SELECT code FROM accounts WHERE origin=?", (KEPT,))}
+
+    def _old_in_use(self, fixed=True):
+        """Of the accounts BAS 2026 dropped or gave to something else, those this book needs as they were: something is
+        booked on them or points at them, or someone gave them a name of their own. fixed: the shipped templates are corrected already, so what
+        is left in them is there because the book uses it."""
+        old, new = old_names(), set(chart())
+        at_stake = {c for c in old if c not in new or c in MEANS}
+        rows = {r[0]: r[1] for r in self.q("SELECT code, name FROM accounts WHERE origin='bas'") if r[0] in at_stake}
+        used = {c for c, name in rows.items() if name != old[c]}
+        for table, col in ACCOUNT_COLUMNS:
+            used |= {r[0] for r in self.q(f"SELECT DISTINCT {col} FROM {table}")} & set(rows)
+        for lines, origin in self.q("SELECT lines, origin FROM templates"):
+            codes = {ln["account_code"] for ln in json.loads(lines)} & set(rows)
+            used |= codes if origin != "bas" else codes - new if fixed else set()
+        for group, cost in OLD_ASSETS.items():
+            if any(c.startswith(group) for c in used):
+                used |= {c for c in rows if c.startswith(group) or c == cost}
+        return used
+
+    def _migrate_chart(self):
+        """BAS 2024 to BAS 2026: the new accounts and names come in, and what the book does not use of the old goes.
+        Nothing booked moves: an account in use stays, with its name when the number means something else now."""
+        if self.setting("chart") == CHART_VERSION:
+            return
+        old, new = old_names(), chart()
+        used = self._old_in_use()
+        renamed, dropped = 0, 0
+        with self.tx() as db:
+            have = {r[0]: (r[1], r[2]) for r in db.execute("SELECT code, name, origin FROM accounts")}
+            for code, (name, origin) in have.items():
+                if origin != "bas" or code not in old:
+                    continue
+                if code in used:
+                    db.execute("UPDATE accounts SET origin=? WHERE code=?", (KEPT, code))
+                elif code not in new:
+                    db.execute("DELETE FROM accounts WHERE code=?", (code,))
+                    dropped += 1
+                elif name == old[code]:
+                    r = new[code]
+                    db.execute("UPDATE accounts SET name=?, category=?" + (", active=0" if r[1].startswith(FREE_ACCOUNT) else "")
+                               + " WHERE code=?", (r[1], r[3], code))
+                    renamed += r[1] != name
+            added = [r for c, r in new.items() if c not in have]
+            db.executemany("INSERT INTO accounts(code, name, type, category, normal_balance, active, origin) VALUES (?,?,?,?,?,?, 'bas')", added)
+            names = dict(db.execute("SELECT code, name FROM accounts").fetchall())
+            for tid, raw in db.execute("SELECT id, lines FROM templates").fetchall():
+                lines = json.loads(raw)
+                for ln in lines:
+                    if ln["account_code"] in names and ln.get("account_name") in ("", None, old.get(ln["account_code"])):
+                        ln["account_name"] = names[ln["account_code"]]
+                db.execute("UPDATE templates SET lines=? WHERE id=?", (json.dumps(lines, ensure_ascii=False), tid))
+            db.execute("INSERT INTO settings(key, value) VALUES ('chart', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (CHART_VERSION,))
+            self.note(db, "agentbook", "chart_updated", chart=PACK["chart"], added=len(added), renamed=renamed, removed=dropped, kept=sorted(used))
 
     def _migrate_templates(self):
         """The templates' corrections since the book's version (TEMPLATE_FIXES), applied in order. A template a
@@ -515,7 +599,8 @@ class Book:
         have_version = self.setting("templates_version") or "1"
         if have_version == TEMPLATES_VERSION:
             return
-        new = _load("bas2024_templates.json")
+        new = _load("bas_templates.json")
+        in_use = self._old_in_use(fixed=False) if self.setting("chart") != CHART_VERSION else set()
         todo = [v for v in sorted(TEMPLATE_FIXES, key=int) if int(v) > int(have_version)]
         fixes = []
         for v in todo:  # a later version's old accounts are the earlier version's new ones
@@ -533,6 +618,8 @@ class Book:
                 if (have_codes == [ln["account_code"] for ln in t["lines"]] and f["old_name"] == t["name"]
                         and (not by_pct or pcts == [[ln["debit_pct"], ln["credit_pct"]] for ln in t["lines"]])):
                     continue  # already right
+                if in_use & ({*f["old_accounts"], *(ln["account_code"] for ln in t["lines"])}):
+                    continue  # the book stays on its accounts from BAS 2024
                 if have_codes != f["old_accounts"] or (by_pct and pcts != f["old_pcts"]):
                     if not any(g is not f and g["index"] == f["index"] and g["old_accounts"] == have_codes for g in fixes):
                         kept.append(f["old_name"])
@@ -574,7 +661,8 @@ class Book:
                     db.execute("INSERT OR IGNORE INTO tax_boxes(box, account_code) VALUES (?,?)", (new, acc))
                     moved.append(f"{acc}: {old}→{new}")
             mapped = {r[0] for r in db.execute("SELECT account_code FROM tax_boxes")}
-            known = {r[0] for r in db.execute("SELECT code FROM accounts")}
+            known = {r[0] for r in db.execute("SELECT code, name, origin FROM accounts")  # a number the company uses for something else is in no box
+                     if r[2] == "bas" or r[0] in chart() and r[1] == chart()[r[0]][1]}
             added = [(b["code"], a) for b in vat_se.BOXES for a in b.get("accounts", ()) if a in known and a not in mapped]
             db.executemany("INSERT OR IGNORE INTO tax_boxes(box, account_code) VALUES (?,?)", added)
             db.execute("INSERT INTO settings(key, value) VALUES ('box_map', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -615,8 +703,8 @@ class Book:
 
     def pack(self):
         """The accounting pack, and how much of its chart this book uses."""
-        n = self.q1("SELECT COUNT(*), SUM(active), SUM(origin<>'bas') FROM accounts")
-        return PACK | {"accounts": n[0], "accounts_active": n[1] or 0, "accounts_added": n[2] or 0,
+        n = self.q1(f"SELECT COUNT(*), SUM(active), SUM(origin NOT IN ('bas', '{KEPT}')), SUM(origin='{KEPT}') FROM accounts")
+        return PACK | {"accounts": n[0], "accounts_active": n[1] or 0, "accounts_added": n[2] or 0, "accounts_kept": n[3] or 0,
                        "templates": self.q1("SELECT COUNT(*) FROM templates WHERE active=1")[0]}
 
     def year_report(self, fy, kind):
@@ -631,11 +719,11 @@ class Book:
             self.note(db, by, f"{kind}_updated", fiscal_year=int(fy), fields=sorted(changed))
 
     def seed(self):
-        """A new book: the whole BAS 2024 chart (the common accounts active), its posting templates,
+        """A new book: the whole BAS 2026 chart (the common accounts active), its posting templates,
         and the VAT return's account map."""
         import vat_se
-        accounts = _load("bas2024_accounts.json")
-        templates = _load("bas2024_templates.json")
+        accounts = _load("bas2026_accounts.json")
+        templates = _load("bas_templates.json")
         with self.tx() as db:
             db.executemany("INSERT OR IGNORE INTO accounts(code, name, type, category, normal_balance, active, origin) "
                            "VALUES (?,?,?,?,?,?, 'bas')", accounts)
@@ -653,7 +741,8 @@ class Book:
                 db.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?,?)", (k, "chat" if k == "approvals" else v))
             db.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('templates_version', ?)", (TEMPLATES_VERSION,))
             db.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('box_map', ?)", (vat_se.MAP_VERSION,))
-            self.note(db, "agentbook", "book_created", chart="BAS 2024", accounts=len(accounts), templates=len(templates))
+            db.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('chart', ?)", (CHART_VERSION,))
+            self.note(db, "agentbook", "book_created", chart=PACK["chart"], accounts=len(accounts), templates=len(templates))
 
     # --- settings ---------------------------------------------------------------------------------
     def setting(self, key):
@@ -826,7 +915,8 @@ class Book:
     def _accounts_by_word(self, text, type_, include_inactive, limit, offset):
         """Accounts for what a person calls a thing, best first: the everyday words, then the names. An account the
         words point at is listed also when it is not in use yet, and so are the names when nothing else fits."""
-        by_word = words.accounts_for(text)
+        kept = self.kept()
+        by_word, notes = words.accounts_for(text, kept), words.notes(kept)
         known = any(s >= 0.5 for s, _ in by_word.values())
         used = {r[0] for r in self.q("SELECT DISTINCT account_code FROM lines")}
         hits, asleep = [], []
@@ -842,8 +932,8 @@ class Book:
             row = dict(r) | {"score": round(score + (0.05 if r["code"] in used else 0), 2)}
             if found and ws >= ns:
                 row["matched"] = found[:3]
-            if ws and words.note(r["code"]):
-                row["note"] = words.note(r["code"])
+            if ws and notes.get(r["code"]):
+                row["note"] = notes[r["code"]]
             if GROUP in r["name"] and not ws:
                 row |= {"score": round(row["score"] * 0.6, 2), "note": "A group's heading: use one of its accounts if any fits."}
             (hits if r["active"] or include_inactive or ws >= 0.5 else asleep).append(row)
@@ -860,7 +950,7 @@ class Book:
     def better_account(self, text, code):
         """What the words plainly mean when the chosen account is another: 'visitkort' booked on 6100 is 5930. None when
         the account fits, or when the words do not settle it."""
-        fits = words.accounts_for(text)
+        fits = words.accounts_for(text, self.kept())
         best = max(fits, key=lambda c: fits[c][0], default=None)
         if not best or fits[best][0] < 0.9 or fits.get(code, (0,))[0] >= 0.5:
             return None
@@ -1459,7 +1549,7 @@ class Book:
     def templates(self, search=None, category=None, include_inactive=False, limit=50):
         rows = self.q("SELECT * FROM templates" + ("" if include_inactive else " WHERE active=1") + " ORDER BY usage_count DESC, id")
         said = self._words(search)
-        near = {c: s for c, (s, _) in words.accounts_for(search).items() if s >= 0.5} if said else {}
+        near = {c: s for c, (s, _) in words.accounts_for(search, self.kept()).items() if s >= 0.5} if said else {}
         out, by_account = [], []
         for r in rows:
             if category and r["category"] != category:

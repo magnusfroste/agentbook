@@ -204,7 +204,7 @@
   "lines": [
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 100,
     "credit_pct": 0
    },
@@ -235,7 +235,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 100
    }
@@ -255,8 +255,8 @@
   ],
   "lines": [
    {
-    "account_code": "4000",
-    "account_name": "Inköp av varor från Sverige",
+    "account_code": "4010",
+    "account_name": "Inköp av handelsvaror i Sverige",
     "debit_pct": 100,
     "credit_pct": 0
    },
@@ -300,7 +300,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 125
    }
@@ -334,7 +334,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 125
    }
@@ -361,7 +361,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 100
    }
@@ -383,7 +383,7 @@
   "lines": [
    {
     "account_code": "5020",
-    "account_name": "El för belysning",
+    "account_name": "El",
     "debit_pct": 100,
     "credit_pct": 0
    },
@@ -395,7 +395,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 125
    }
@@ -429,7 +429,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 106
    }
@@ -464,7 +464,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 125
    }
@@ -492,7 +492,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 100
    }
@@ -528,7 +528,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 125
    }
@@ -562,7 +562,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 112
    }
@@ -586,7 +586,7 @@
   "lines": [
    {
     "account_code": "5610",
-    "account_name": "Personbilskostnader",
+    "account_name": "Personbils- och mc-kostnader, m.m.",
     "debit_pct": 100,
     "credit_pct": 0
    },
@@ -598,7 +598,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 125
    }
@@ -623,7 +623,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 100
    }
@@ -657,7 +657,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 125
    }
@@ -724,7 +724,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 125
    }
@@ -756,7 +756,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 70
    },
@@ -800,7 +800,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 131.42
    }
@@ -826,7 +826,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 100
    }
@@ -851,7 +851,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 100
    }
@@ -876,7 +876,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 100
    }
@@ -898,7 +898,7 @@
   "lines": [
    {
     "account_code": "1220",
-    "account_name": "Inventarier och verktyg",
+    "account_name": "Inventarier, verktyg och installationer",
     "debit_pct": 100,
     "credit_pct": 0
    },
@@ -929,13 +929,13 @@
   "lines": [
    {
     "account_code": "7832",
-    "account_name": "Avskrivningar på inventarier och verktyg",
+    "account_name": "Avskrivningar på inventarier, verktyg och installationer",
     "debit_pct": 100,
     "credit_pct": 0
    },
    {
     "account_code": "1229",
-    "account_name": "Ackumulerade avskrivningar på inventarier och verktyg",
+    "account_name": "Ackumulerade avskrivningar på inventarier, verktyg och installationer",
     "debit_pct": 0,
     "credit_pct": 100
    }
@@ -986,7 +986,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 100
    }
@@ -1032,7 +1032,7 @@
   "lines": [
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 100,
     "credit_pct": 0
    },
@@ -1234,7 +1234,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 100
    }
@@ -1265,7 +1265,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 125
    }
@@ -1292,7 +1292,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 100
    }
@@ -1322,7 +1322,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 70
    },
@@ -1354,7 +1354,7 @@
   "lines": [
    {
     "account_code": "4515",
-    "account_name": "Inköp av varor från annat EU-land, 25 %",
+    "account_name": "Inköp av råvaror och material från annat EU-land, 25 %",
     "debit_pct": 100,
     "credit_pct": 0
    },
@@ -1366,7 +1366,7 @@
    },
    {
     "account_code": "2614",
-    "account_name": "Utgående moms omvänd skattskyldighet, 25 %",
+    "account_name": "Utgående moms omvänd betalskyldighet, 25 %",
     "debit_pct": 0,
     "credit_pct": 25
    },
@@ -1403,7 +1403,7 @@
    },
    {
     "account_code": "2614",
-    "account_name": "Utgående moms omvänd skattskyldighet, 25 %",
+    "account_name": "Utgående moms omvänd betalskyldighet, 25 %",
     "debit_pct": 0,
     "credit_pct": 25
    },
@@ -1445,7 +1445,7 @@
    },
    {
     "account_code": "2614",
-    "account_name": "Utgående moms omvänd skattskyldighet, 25 %",
+    "account_name": "Utgående moms omvänd betalskyldighet, 25 %",
     "debit_pct": 0,
     "credit_pct": 25
    },
@@ -1486,7 +1486,7 @@
    },
    {
     "account_code": "2614",
-    "account_name": "Utgående moms omvänd skattskyldighet, 25 %",
+    "account_name": "Utgående moms omvänd betalskyldighet, 25 %",
     "debit_pct": 0,
     "credit_pct": 25
    },
@@ -1512,7 +1512,7 @@
   "lines": [
    {
     "account_code": "4545",
-    "account_name": "Import av varor, 25 % moms",
+    "account_name": "Import av råvaror och material, 25 % moms",
     "debit_pct": 100,
     "credit_pct": 0
    },
@@ -1661,7 +1661,7 @@
   "lines": [
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 125,
     "credit_pct": 0
    },
@@ -1694,7 +1694,7 @@
   "lines": [
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 100,
     "credit_pct": 0
    },
@@ -1746,7 +1746,7 @@
   "lines": [
    {
     "account_code": "5020",
-    "account_name": "El för belysning",
+    "account_name": "El",
     "debit_pct": 100,
     "credit_pct": 0
    },
@@ -1904,7 +1904,7 @@
   "lines": [
    {
     "account_code": "5610",
-    "account_name": "Personbilskostnader",
+    "account_name": "Personbils- och mc-kostnader, m.m.",
     "debit_pct": 100,
     "credit_pct": 0
    },
@@ -1916,7 +1916,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 125
    }
@@ -1935,7 +1935,7 @@
   "lines": [
    {
     "account_code": "5615",
-    "account_name": "Leasing av personbilar",
+    "account_name": "Leasing av personbilar, mc, m.m.",
     "debit_pct": 112.5,
     "credit_pct": 0
    },
@@ -1977,7 +1977,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 125
    }
@@ -1998,7 +1998,7 @@
   "lines": [
    {
     "account_code": "6250",
-    "account_name": "Postbefordran",
+    "account_name": "Porto",
     "debit_pct": 100,
     "credit_pct": 0
    },
@@ -2010,7 +2010,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 125
    }
@@ -2088,8 +2088,8 @@
   ],
   "lines": [
    {
-    "account_code": "4500",
-    "account_name": "Övriga momspliktiga inköp",
+    "account_code": "4610",
+    "account_name": "Inköp av tjänster och underentreprenader",
     "debit_pct": 100,
     "credit_pct": 0
    },
@@ -2177,7 +2177,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 125
    }
@@ -2201,7 +2201,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 100
    }
@@ -2223,7 +2223,7 @@
   "lines": [
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 100,
     "credit_pct": 0
    },
@@ -2253,7 +2253,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 100
    }
@@ -2271,7 +2271,7 @@
   "lines": [
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 100,
     "credit_pct": 0
    },
@@ -2301,7 +2301,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 100
    }
@@ -2514,14 +2514,14 @@
   ],
   "lines": [
    {
-    "account_code": "7834",
-    "account_name": "Avskrivningar på bilar och andra transportmedel",
+    "account_code": "7832",
+    "account_name": "Avskrivningar på inventarier, verktyg och installationer",
     "debit_pct": 100,
     "credit_pct": 0
    },
    {
-    "account_code": "1249",
-    "account_name": "Ackumulerade avskrivningar på bilar och andra transportmedel",
+    "account_code": "1229",
+    "account_name": "Ackumulerade avskrivningar på inventarier, verktyg och installationer",
     "debit_pct": 0,
     "credit_pct": 100
    }
@@ -2564,7 +2564,7 @@
   "lines": [
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 100,
     "credit_pct": 0
    },
@@ -2588,7 +2588,7 @@
   "lines": [
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 100,
     "credit_pct": 0
    },
@@ -2617,7 +2617,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 100
    }
@@ -2638,7 +2638,7 @@
   ],
   "lines": [
    {
-    "account_code": "1580",
+    "account_code": "1686",
     "account_name": "Fordringar för kontokort och kuponger",
     "debit_pct": 125,
     "credit_pct": 0
@@ -2677,7 +2677,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 100
    }
@@ -2702,7 +2702,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 100
    }
@@ -2721,7 +2721,7 @@
   "lines": [
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 100,
     "credit_pct": 0
    },
@@ -2753,7 +2753,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 100
    }
@@ -2778,7 +2778,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 100
    }
@@ -2797,7 +2797,7 @@
   "lines": [
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 100,
     "credit_pct": 0
    },
@@ -2852,7 +2852,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 100
    }
@@ -2915,7 +2915,7 @@
    },
    {
     "account_code": "2614",
-    "account_name": "Utgående moms omvänd skattskyldighet, 25 %",
+    "account_name": "Utgående moms omvänd betalskyldighet, 25 %",
     "debit_pct": 0,
     "credit_pct": 25
    },
@@ -2965,7 +2965,7 @@
   "lines": [
    {
     "account_code": "4425",
-    "account_name": "Inköpta tjänster i Sverige, omvänd skattskyldighet, 25 % moms",
+    "account_name": "Inköp av tjänster i Sverige, omvänd betalningsskyldighet, 25 % moms",
     "debit_pct": 100,
     "credit_pct": 0
    },
@@ -2977,7 +2977,7 @@
    },
    {
     "account_code": "2614",
-    "account_name": "Utgående moms omvänd skattskyldighet, 25 %",
+    "account_name": "Utgående moms omvänd betalskyldighet, 25 %",
     "debit_pct": 0,
     "credit_pct": 25
    },
@@ -3089,7 +3089,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 112
    }
@@ -3122,7 +3122,7 @@
    },
    {
     "account_code": "1930",
-    "account_name": "Företagskonto/checkkonto/affärskonto",
+    "account_name": "Företagskonto",
     "debit_pct": 0,
     "credit_pct": 125
    }
@@ -3158,6 +3158,81 @@
     "account_name": "Utgående moms, 6 %",
     "debit_pct": 0,
     "credit_pct": 6
+   }
+  ]
+ },
+ {
+  "name": "Inköp handelsvaror inom EU (omvänd moms)",
+  "description": "Varor från EU-land som säljs vidare: handelsvaror, ruta 20, moms åt båda håll 25%. Råvaror och material: 4515",
+  "category": "expense",
+  "keywords": [
+   "handelsvaror eu",
+   "varor för vidareförsäljning",
+   "unionsinternt förvärv",
+   "omvänd moms",
+   "goods for resale"
+  ],
+  "lines": [
+   {
+    "account_code": "4075",
+    "account_name": "Inköp av handelsvaror från annat EU-land, 25 % moms",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2645",
+    "account_name": "Beräknad ingående moms på förvärv från utlandet",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2614",
+    "account_name": "Utgående moms omvänd betalskyldighet, 25 %",
+    "debit_pct": 0,
+    "credit_pct": 25
+   },
+   {
+    "account_code": "2440",
+    "account_name": "Leverantörsskulder",
+    "debit_pct": 0,
+    "credit_pct": 100
+   }
+  ]
+ },
+ {
+  "name": "Import handelsvaror utanför EU (importmoms)",
+  "description": "Varor från land utanför EU som säljs vidare: handelsvaror, ruta 50, importmoms i ruta 60 och avdrag i ruta 48. Råvaror och material: 4545",
+  "category": "expense",
+  "keywords": [
+   "import handelsvaror",
+   "varor för vidareförsäljning",
+   "tredjeland",
+   "goods for resale"
+  ],
+  "lines": [
+   {
+    "account_code": "4085",
+    "account_name": "Import av handelsvaror, 25 % moms",
+    "debit_pct": 100,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2645",
+    "account_name": "Beräknad ingående moms på förvärv från utlandet",
+    "debit_pct": 25,
+    "credit_pct": 0
+   },
+   {
+    "account_code": "2615",
+    "account_name": "Utgående moms import av varor, 25 %",
+    "debit_pct": 0,
+    "credit_pct": 25
+   },
+   {
+    "account_code": "2440",
+    "account_name": "Leverantörsskulder",
+    "debit_pct": 0,
+    "credit_pct": 100
    }
   ]
  }

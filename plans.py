@@ -12,7 +12,7 @@ depreciation writes an asset down against its own account for accumulated deprec
 Nothing is computed twice: a part is booked when a verification for it stands. Void that, and the part falls due again. A part
 whose month was closed before the plan was made is booked, with the others like it, in the first month that is open.
 """
-from ledger import Refused, add_months, cents, kr, month_end, month_of, now_utc, voucher
+from ledger import KEPT, OLD_ASSETS, Refused, add_months, cents, kr, month_end, month_of, now_utc, voucher
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS plans(
@@ -40,7 +40,8 @@ PREPAID, ACCRUED = ("prepaid_cost", "prepaid_income"), ("accrued_cost", "accrued
 # the asset's account (first three digits) and where its depreciation is a cost; None: it does not wear out
 DEPRECIATION = {"101": "7811", "102": "7812", "103": "7813", "104": "7814", "105": "7815", "106": "7816", "107": "7817", "108": None,
                 "111": "7821", "112": "7840", "113": None, "114": None, "115": "7824", "118": None, "119": "7829", "120": "7832",
-                "121": "7831", "122": "7832", "123": "7833", "124": "7834", "125": "7835", "126": "7836", "128": None, "129": "7839"}
+                "121": "7831", "122": "7832", "123": "7831", "124": "7831", "125": "7832", "126": "7832", "128": None, "129": "7839"}
+FREE = {"123": "1219", "124": "1219", "125": "1229", "126": "1229"}  # BAS 2026 leaves these to the company, within the group they are in
 # where the balance waits, by the start of the result account; the first that fits
 WAITS = {"prepaid_cost": (("501", "1710"), ("521", "1720"), ("522", "1720"), ("5615", "1720"), ("631", "1730"), ("84", "1740"), ("", "1790")),
          "prepaid_income": (("", "2970"),),
@@ -324,6 +325,15 @@ def create(book, by, a, active):
     return out(book, pid) | {"note": "Proposed: nothing is booked until the person approves it on the book page (Perioder). Tell them what it does."}
 
 
+def wear(book, group):
+    """The account an asset group's depreciation gathers on. A number BAS leaves to the company has its own when the
+    company has made one, else that of the group it is counted in: vehicles and computers as BAS 2024 had them are equipment."""
+    own = group + "9"
+    if group not in FREE or book.account(own):
+        return own
+    return "1229" if any(c.startswith(group) for c in book.kept()) else FREE[group]
+
+
 def _asset(book, a, src, net, result, balance, total):
     """(cost account, accumulated depreciation, amount) for a depreciation, from the asset's account."""
     asset = str(a.get("asset_account") or "").strip()
@@ -335,24 +345,29 @@ def _asset(book, a, src, net, result, balance, total):
             raise Refused("NOT_AN_ASSET", f"{voucher(src)} puts nothing on an asset account (10xx-12xx): what was booked as a cost is not depreciated.")
         asset = fits[0]
     if not asset:
-        raise Refused("MISSING", "Give source_voucher (the purchase) or asset_account (1220, 1250 ...).")
+        raise Refused("MISSING", "Give source_voucher (the purchase) or asset_account (1220, 1224 ...).")
     asset = book.need_account(asset)["code"]
     group = asset[:3]
     if group not in DEPRECIATION or DEPRECIATION[group] is None or asset[3] in "89":
         raise Refused("NOT_DEPRECIATED", f"{asset} {book.account(asset)['name']} is not depreciated: land, work in progress and advances do not wear out.")
-    result, balance = result or DEPRECIATION[group], balance or group + "9"
+    own = wear(book, group)
+    cost = OLD_ASSETS.get(group)  # as BAS 2024 had it, in a book that keeps those accounts
+    if not (cost and own[:3] == group and (book.account(cost) or {"origin": ""})["origin"] == KEPT):
+        cost = DEPRECIATION[own[:3]]
+    result, balance = result or cost, balance or own
+    pool = [g for g in DEPRECIATION if wear(book, g) == own]
     if src and net.get(asset, 0) > 0 and total is None:
         total = net[asset]
     import bank
-    value = sum(bank.ledger_balance(book, r[0], book.today()) for r in book.q("SELECT code FROM accounts WHERE code LIKE ?", (group + "%",)))
-    for p in book.q("SELECT * FROM plans WHERE kind='depreciation' AND substr(balance_account, 1, 3)=? AND status<>'stopped'", (group,)):
+    value = sum(bank.ledger_balance(book, r[0], book.today()) for g in pool for r in book.q("SELECT code FROM accounts WHERE code LIKE ?", (g + "%",)))
+    for p in book.q("SELECT * FROM plans WHERE kind='depreciation' AND substr(balance_account, 1, 3)=? AND status<>'stopped'", (own[:3],)):
         value -= sum(n for _, n in left_parts(p, standing(book, p["id"])))
     if src and book.q1("SELECT 1 FROM plans WHERE source_entry_id=? AND kind='depreciation' AND status<>'stopped'", (src["id"],)) and total and total > value:
         raise Refused("DUPLICATE", f"{voucher(src)} has a depreciation plan already.")
     if total is None:
-        raise Refused("MISSING", f"total_cents is required: what is to be written down. {asset[:3]}x has {kr(value)} left that no plan covers.")
+        raise Refused("MISSING", f"total_cents is required: what is to be written down. {'x, '.join(pool)}x has {kr(value)} left that no plan covers.")
     if total > value:
-        raise Refused("MORE_THAN_THE_ASSET", f"{kr(total)} is more than the {kr(value)} left on {group}x that no plan covers.")
+        raise Refused("MORE_THAN_THE_ASSET", f"{kr(total)} is more than the {kr(value)} left on {'x, '.join(pool)}x that no plan covers.")
     return result, balance, total
 
 

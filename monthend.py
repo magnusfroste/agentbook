@@ -204,7 +204,7 @@ def not_written_down(book, last):
     for a in tb:
         g = a["account_code"][:3]
         if plans.DEPRECIATION.get(g):
-            groups.setdefault(g, []).append(a)
+            groups.setdefault(plans.wear(book, g)[:3], []).append(a)
     out = []
     for g, accs in sorted(groups.items()):
         value = sum(a["closing_cents"] for a in accs)

@@ -492,6 +492,7 @@ def _fixed_notes(book, fy, cur, prev):
     """For each row of fixed assets: what was bought, sold and written off in the year (5 kap. 8 § ÅRL)."""
     frm, to = book.fy_range(fy)
     opened, _ = book.opening(fy)
+    kept = book.kept()
     moved = {}  # day by day, so a booking and its correction the same day are neither a purchase nor a sale
     for code, n in book.q("SELECT l.account_code, SUM(l.debit_cents) - SUM(l.credit_cents) FROM lines l JOIN entries e ON e.id=l.entry_id WHERE e.status='posted' "
                           "AND e.entry_date BETWEEN ? AND ? AND l.account_code LIKE '1%' AND e.reversed_by_id IS NULL AND e.reverses_id IS NULL "
@@ -501,7 +502,7 @@ def _fixed_notes(book, fy, cur, prev):
     out = {}
     for _, keys, _ in FIXED:
         for key in keys:
-            accs = sorted(c for c in set(opened) | set(moved) if k2.leaf(c) == key)
+            accs = sorted(c for c in set(opened) | set(moved) if k2.leaf(c, kept) == key)
             if not accs or not (cur["assets"].get(key) or prev["assets"].get(key) or any(moved.get(c) for c in accs)):
                 continue
             kinds = {"cost": [], "written_off": [], "written_down": []}

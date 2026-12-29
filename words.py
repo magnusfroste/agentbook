@@ -1,7 +1,7 @@
 """Everyday words to accounts: 'USB-hubb' is 5410, 'domän' is 6540, though neither word is in the chart's names.
 
 data/account_words.json has, per account, the words people use (words), the ones that could also mean it (also) and
-what decides when it is not obvious (note). Swedish compounds end with what the thing is, so 'kontorsstol' is a stol."""
+what decides when it is not obvious (note). was is the account BAS 2024 had for it: a book that uses that one keeps it. Swedish compounds end with what the thing is, so 'kontorsstol' is a stol."""
 import json
 import os
 import re
@@ -70,8 +70,8 @@ SPLIT = {c: [([w for w in r[k] if " " not in w], [(w, [_join(x) for x in w.split
              for k, weight in (("words", 1.0), ("also", ALSO))] for c, r in LIST.items()}
 
 
-def accounts_for(text):
-    """{account: (score, [the words that matched])} for what a person wrote."""
+def accounts_for(text, kept=()):
+    """{account: (score, [the words that matched])} for what a person wrote. kept: the book's accounts from BAS 2024."""
     toks, out = tokens(text), {}
     flat = [f for forms, _ in toks for f in forms]
     for code, parts in SPLIT.items():
@@ -89,7 +89,7 @@ def accounts_for(text):
                     found.insert(0, phrase)
         score = max(phrases, sum(per))
         if score:
-            out[code] = (score, list(dict.fromkeys(found)))
+            out[place(code, kept)] = (score, list(dict.fromkeys(found)))
     return out
 
 
@@ -103,5 +103,16 @@ def name_score(text, name):
     return NAME * max(s, 0.6 if len(q) > 3 and q in n else 0)
 
 
-def note(code):
-    return LIST.get(code, {}).get("note")
+def place(code, kept):
+    """Where the thing is in a book with accounts kept from BAS 2024: on the old account when the book uses it, or
+    when the new number is one the book uses for something else."""
+    was = LIST[code].get("was")
+    return was if was and (was in kept or code in kept) else code
+
+
+def notes(kept=()):
+    """{account: note}, with the accounts the book has."""
+    moved = {c: place(c, kept) for c in LIST}
+    moved = {c: old for c, old in moved.items() if c != old}
+    swap = (lambda t: re.sub(r"\b\d{4}\b", lambda m: moved.get(m[0], m[0]), t)) if moved else (lambda t: t)
+    return {moved.get(c, c): swap(r["note"]) for c, r in LIST.items() if r.get("note")}

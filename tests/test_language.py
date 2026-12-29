@@ -52,10 +52,10 @@ class Language(unittest.TestCase):
 
     def test_the_settings_say_what_the_book_runs_on(self):
         p = T["manage_book_settings"](self.b, {"action": "get"}, "a")["accounting_pack"]
-        self.assertEqual((p["id"], p["country"], p["chart"], p["accounts"], p["accounts_added"]), ("se-bas2024", "SE", "BAS 2024", 1262, 0))
+        self.assertEqual((p["id"], p["country"], p["chart"], p["accounts"], p["accounts_added"]), ("se-bas2026", "SE", "BAS 2026", 1282, 0))
         self.b.add_account("5999", "Eget konto", "expense", "", None, "a")
         self.assertEqual(self.b.pack()["accounts_added"], 1)
-        self.assertEqual(T["agent_context"](self.b, {}, "a")["accounting_pack"], "se-bas2024")
+        self.assertEqual(T["agent_context"](self.b, {}, "a")["accounting_pack"], "se-bas2026")
 
 
 if __name__ == "__main__":
