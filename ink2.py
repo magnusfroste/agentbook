@@ -97,6 +97,16 @@ AMOUNTS = {"loss_cents": "Loss left in the last tax return (box 1.2 or 4.16 of i
 ANSWERS = {"assisted": "An accounting firm or consultant helped with the annual report", "audited": "The annual report has been audited"}
 
 
+WEB_FORM = {
+    "url": "https://www.skatteverket.se/foretag/inkomstdeklaration/deklareraatettaktiebolagellerenekonomiskforening/saharlamnarduinochfylleriinkomstdeklarationen.4.262c54c219391f2e96322d7.html",
+    "name": "Inkomstdeklaration 2, 3 och 4",
+    "how": "The simplest way to hand it in: the person signs in to Skatteverket's service, the boxes of page_1, schedule_INK2R, adjustments_INK2S and information_INK2S are filled "
+           "in, and the person signs with BankID. If you can use a browser where the person is signed in, you may offer to fill it in: only when ready is true and they have said yes, "
+           "and only the boxes given here. Type kr as it stands, without a sign, since the form has it printed (a negative kr is typed with its minus); leave other boxes empty. Then compare the "
+           "service's own sums with 3.26 or 3.27, 4.15 or 4.16 and 1.1 or 1.2, and stop: the person reads it through and signs. Never sign in, sign or submit for them. When it is signed, "
+           "record it with manage_statutory_filing. The SRU files (action=file) are the other way."}
+
+
 def period(to):
     y, m = int(to[:4]), int(to[5:7])
     return f"{y}P{1 if m <= 4 else 2 if m <= 6 else 3 if m <= 8 else 4}"
@@ -224,7 +234,7 @@ def compute(book, fy):
     return {"fiscal_year": fy, "date_from": frm, "date_to": to, "period": period(to), "page_1": page1, "schedule_INK2R": schedule, "adjustments_INK2S": lines,
             "information_INK2S": other, "taxable_kr": taxable, "tax_kr": tax, "tax_booked_kr": booked, "given": g, "ask_person": asks, "checks": checks,
             **({"share_losses_to_keep_kr": about["share_loss_kept"] // 100} if about["share_loss_kept"] else {}),
-            "ready": not asks and all(c["ok"] for c in checks)}
+            "ready": not asks and all(c["ok"] for c in checks), "web_form": WEB_FORM}
 
 
 def questions(book, fy, rows, g, about):

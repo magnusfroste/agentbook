@@ -139,6 +139,14 @@ class TaxReturn(unittest.TestCase):
         self.assertEqual(self.box(r, "4.2", "4.7b", "4.7f", "4.16", "1.2"), (14000, 12500, None, 1500, 1500))
         self.assertEqual((r["share_losses_to_keep_kr"], r["tax_kr"]), (12500, 0))
 
+    def test_the_boxes_stand_as_the_form_wants_them_typed(self):
+        r = ink2.compute(self.b, 2026)
+        self.assertTrue(r["web_form"]["url"].startswith("https://www.skatteverket.se/"))
+        order = [tuple(int(n) for n in x["box"].split(".")) for x in r["schedule_INK2R"]]
+        self.assertEqual(order, sorted(order))
+        self.assertTrue(all(x["kr"] >= 0 for part in ("page_1", "schedule_INK2R", "adjustments_INK2S", "information_INK2S") for x in r[part]))
+        self.assertFalse(r["ready"])
+
     def test_what_is_wrong_is_refused(self):
         for a, code in (({"loss_cents": -1}, "BAD_AMOUNT"), ({"boxes": {"4.1": 100}}, "BAD_BOX"), ({"assisted": "nej"}, "BAD_ANSWER"), ({}, "MISSING")):
             with self.assertRaises(Refused) as e:

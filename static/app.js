@@ -39,7 +39,11 @@
       draft: "utkast", posted: "bokförd", search: "Sök text eller referens", all: "Alla", onlyDrafts: "Utkast",
       onlyPosted: "Bokförda", withoutDocs: "Utan underlag", account: "Konto", debit: "Debet", credit: "Kredit",
       paper: {
-        ink: "Inkomstdeklaration 2", over: "Överskott", under: "Underskott", tax: "Bolagsskatt", booked: "bokförd skatt", kr: "kr", all: "Visa alla rutor", box: "Ruta", byHand: "satt för hand",
+        ink: "Inkomstdeklaration 2", over: "Överskott", under: "Underskott", tax: "Bolagsskatt", booked: "bokförd skatt", kr: "kr", byHand: "satt för hand", copy: "Kopiera", copied: "Kopierat", minus: "avdrag",
+        how: "Så här ser blanketten ut ifylld. Logga in i e-tjänsten Inkomstdeklaration 2, 3 och 4 hos Skatteverket, fyll i samma rutor och skriv under med BankID. Kopiera ett belopp genom att klicka på det, eller låt en agent fylla i åt dig i en webbläsare där du är inloggad. Rutor som inte visas lämnas tomma.",
+        preview: "Beloppen kan ändras tills bokslutet är klart och frågorna är besvarade.", service: "Till e-tjänsten, via Skatteverkets sida", copyAll: "Kopiera alla rutor", files: "Skicka som filer i stället",
+        parts: { page_1: "Sida 1: Inkomstdeklaration 2", balance: "Räkenskapsschema (INK2R): balansräkning", income: "Räkenskapsschema (INK2R): resultaträkning", adjust: "Skattemässiga justeringar (INK2S)", info: "Övriga uppgifter (INK2S)" },
+        ticks: { assisted: "Uppdragstagare har biträtt vid upprättandet av årsredovisningen", audited: "Årsredovisningen har varit föremål för revision" },
         sru: "Ladda ner filerna till Skatteverket", sruHint: "En zip med två filer. Packa upp den, prova filerna i testfunktionen på skatteverket.se/filoverforing, skicka dem där och skriv under på Mina sidor. Inget skickas härifrån.",
         asks: { LOSS: "Hur stort underskott finns kvar från förra deklarationen (ruta 1.2)? 0 om inget.", FUNDS: "Vad var bolagets fondandelar värda den 1 januari (marknadsvärde, i bankens årsbesked)? 0,4 % av det beskattas. 0 om det inte var fonder.",
           SHARE_LOSSES: "Finns det sparade förluster på aktier eller fonder från tidigare år? De minskar den skattepliktiga vinsten. 0 om inga.", RESERVE_RATE: "Schablonintäkten på periodiseringsfonder (ruta 4.6a) saknar räntesats för året.",
@@ -318,7 +322,11 @@
       draft: "draft", posted: "posted", search: "Search text or reference", all: "All", onlyDrafts: "Drafts",
       onlyPosted: "Posted", withoutDocs: "Without document", account: "Account", debit: "Debit", credit: "Credit",
       paper: {
-        ink: "Tax return (INK2)", over: "Taxable profit", under: "Taxable loss", tax: "Company tax", booked: "tax booked", kr: "kr", all: "Show every box", box: "Box", byHand: "set by hand",
+        ink: "Tax return (INK2)", over: "Taxable profit", under: "Taxable loss", tax: "Company tax", booked: "tax booked", kr: "kr", byHand: "set by hand", copy: "Copy", copied: "Copied", minus: "deducted",
+        how: "This is the form filled in. Sign in to Skatteverket's service Inkomstdeklaration 2, 3 och 4, fill in the same boxes and sign with BankID. Click an amount to copy it, or let an agent fill it in for you in a browser where you are signed in. Leave the boxes not shown empty.",
+        preview: "The amounts can change until the year-end is done and the questions are answered.", service: "To the service, by way of Skatteverket", copyAll: "Copy every box", files: "Send as files instead",
+        parts: { page_1: "Page 1: Inkomstdeklaration 2", balance: "Accounts (INK2R): balance sheet", income: "Accounts (INK2R): income statement", adjust: "Tax adjustments (INK2S)", info: "Other information (INK2S)" },
+        ticks: { assisted: "A consultant helped with the annual report", audited: "The annual report has been audited" },
         sru: "Download the files for Skatteverket", sruHint: "A zip with two files. Unpack it, try the files in the test function at skatteverket.se/filoverforing, send them there and sign on Mina sidor. Nothing is sent from here.",
         asks: { LOSS: "How much loss is left in the last tax return (box 1.2)? 0 if none.", FUNDS: "What were the company's fund units worth on 1 January (market value)? 0.4 % of it is taxed. 0 if none were funds.",
           SHARE_LOSSES: "Are there saved losses on shares or funds from earlier years? They lower the taxable gain. 0 if none.", RESERVE_RATE: "Box 4.6a (periodiseringsfonder) lacks the year's rate.",
@@ -1769,15 +1777,27 @@
       return h("div", { class: "check info" }, h("span", { class: "mark2" }, "?"), h("div", { class: "grow" }, text,
         h("form", { class: "row", onsubmit: (e) => { e.preventDefault(); const n = parseKr(inp.value); if (n !== null && n >= 0) set({ [q.key]: n }); } }, inp, h("button", { class: "btn small" }, P.save))));
     };
-    const boxes = (rows) => rows.map((x) => h("tr", null, h("td", { class: "code" }, x.box), h("td", { class: "wrap" }, x.label, x.by_hand ? h("span", { class: "small muted" }, " · " + P.byHand) : null),
-      h("td", { class: "num" }, (x.sign === "-" ? "−" : "") + whole(x.kr))));
+    const copy = async (text) => {
+      try { await navigator.clipboard.writeText(text); toast(P.copied + ": " + (text.includes("\n") ? P.copyAll.toLowerCase() : text)); } catch (e) { toast(L.error + ": " + e.message, true); }
+    };
+    // as on the form: the amount without its printed sign, which is what one types
+    const boxes = (rows) => rows.map((x) => h("tr", null, h("td", { class: "code" }, x.box), h("td", { class: "wrap" }, x.label, x.sign === "-" && !["1.2", "4.2", "4.16"].includes(x.box) ? h("span", { class: "small muted" }, " (−, " + P.minus + ")") : null,
+      x.by_hand ? h("span", { class: "small muted" }, " · " + P.byHand) : null), h("td", { class: "num" }, h("button", { class: "amount", title: P.copy, "aria-label": P.copy + " " + x.box, onclick: () => copy(String(x.kr)) }, whole(x.kr)))));
+    const part = (title, rows, more) => rows.length || more ? [h("h3", { class: "form-part" }, title), h("table", { class: "boxes" }, h("tbody", null, boxes(rows), more))] : null;
     function draw(r) {
+      const all = [...r.page_1, ...r.schedule_INK2R, ...r.adjustments_INK2S, ...r.information_INK2S];
+      const ticks = ["assisted", "audited"].filter((k) => r.given[k] !== undefined).map((k) => h("tr", null, h("td"), h("td", { class: "wrap" }, P.ticks[k]), h("td", { class: "num" }, r.given[k] ? P.yes : P.no)));
       const top = r.page_1[0], tax = r.checks.find((c) => c.code === "TAX_BOOKED");
       fill(el, card(P.ink, r.period, h("p", null, (r.taxable_kr >= 0 ? P.over : P.under) + " ", h("strong", null, whole(top.kr) + " " + P.kr), " · " + P.tax + " ", h("strong", null, whole(r.tax_kr) + " " + P.kr),
           tax && !tax.ok ? h("span", { class: "muted" }, " (" + P.booked + " " + whole(r.tax_booked_kr) + " " + P.kr + ")") : null),
         r.ask_person.map(question),
-        h("details", { class: "section-gap" }, h("summary", null, P.all), h("div", { class: "table-wrap" }, h("table", { class: "boxes" }, h("tbody", null, boxes(r.page_1), boxes(r.schedule_INK2R), boxes(r.adjustments_INK2S), boxes(r.information_INK2S))))),
-        h("div", { class: "row section-gap" }, h("a", { class: "btn small", href: "/export/ink2?fiscal_year=" + S.fy }, P.sru)), h("p", { class: "small muted" }, P.sruHint)));
+        h("p", { class: "section-gap" }, P.how), r.ready ? null : h("div", { class: "note warn" }, P.preview),
+        h("div", { class: "row section-gap" }, h("a", { class: "btn small primary", target: "_blank", rel: "noopener", href: r.web_form.url }, P.service),
+          h("button", { class: "btn small", onclick: () => copy(all.map((x) => x.box + "\t" + x.kr + "\t" + x.label).join("\n")) }, P.copyAll)),
+        h("div", { class: "form-paper section-gap" }, h("p", { class: "small muted" }, S.ctx.company + " · " + (S.ctx.org_number || "") + " · " + r.date_from + " – " + r.date_to),
+          part(P.parts.page_1, r.page_1), part(P.parts.balance, r.schedule_INK2R.filter((x) => x.box.startsWith("2."))), part(P.parts.income, r.schedule_INK2R.filter((x) => x.box.startsWith("3."))),
+          part(P.parts.adjust, r.adjustments_INK2S), part(P.parts.info, r.information_INK2S, ticks.length ? ticks : null)),
+        h("details", { class: "section-gap" }, h("summary", null, P.files), h("p", { class: "small muted" }, P.sruHint), h("a", { class: "btn small", href: "/export/ink2?fiscal_year=" + S.fy }, P.sru))));
     }
     try { load(await api("income_tax_return", { fiscal_year: S.fy })); } catch (e) { fill(el, card(P.ink, null, h("p", { class: "muted" }, e.message))); }
   }
