@@ -28,8 +28,8 @@ The tools carry FlowWink's names and arguments, so an agent that has booked in o
 | --- | --- |
 | `manage_journal_entry`, `post_journal_entry`, `manage_journal_entry_document` | the same: create / list / void (a mirror entry, never an edit) / delete drafts, template booking with `template_id` + `amount_cents` |
 | `manage_files`, `import_archive` | AgentBook's own: the receipts and invoices kept as files, and a year with all of them read from another AgentBook |
-| `manage_chart_of_accounts` | the same, with the whole BAS 2024 chart (1 262 accounts, the common 460 active), searched with everyday words: *usb-hubb* finds 5410, *domän* 6540 (`data/account_words.json`; add words there) |
-| `manage_accounting_template`, `suggest_accounting_template` | 107 templates, each checked against the official BAS 2024 workbook (`data/bas2024_official.json`, from FlowWink): every account is a BAS account and books what the template's name says |
+| `manage_chart_of_accounts` | the same, with the whole BAS 2026 chart (1 282 accounts, the common 450 active), searched with everyday words: *usb-hubb* finds 5410, *domän* 6540 (`data/account_words.json`; add words there) |
+| `manage_accounting_template`, `suggest_accounting_template` | 109 templates, each checked against the official BAS 2026 workbook (`data/bas2026_official.json`): every account is a BAS account and books what the template's name says |
 | `accounting_reports` | balance sheet, income statement, trial balance, general ledger; new here: the month's report |
 | `manage_accrual_plan` | new here: accruals and depreciation as a plan approved once and booked month by month |
 | `manage_opening_balances` | the same rule: only the first year is stored, every later year is derived (UB becomes IB) |
@@ -248,7 +248,13 @@ Agent:   manage_expenses(action="create", person="Anna Ek", spent_on="2026-10-14
 
 The page is in Swedish or English: what the book has chosen under *Inställningar* (`language`), else `PAGE_LANG`, else the browser's language, else English. The language changes only the page.
 
-What the book follows is another matter, and it is Sweden: the BAS chart, the VAT return, SIE, K2, INK2 and the filing dates. *Inställningar* shows it as the accounting pack (`se-bas2024`). There is one pack so far; another country would be one of its own, with its chart, returns and dates.
+What the book follows is another matter, and it is Sweden: the BAS chart, the VAT return, SIE, K2, INK2 and the filing dates. *Inställningar* shows it as the accounting pack (`se-bas2026`). There is one pack so far; another country would be one of its own, with its chart, returns and dates.
+
+The chart is BAS 2026 since 0.27. A book made with BAS 2024 is updated when it opens, and the history says how many accounts came, went and changed name. Nothing booked moves:
+
+- An account BAS has dropped stays if the book uses it, and goes otherwise.
+- Some numbers mean something else now (4010 was material and is goods for resale, 1240 was vehicles and is free). If the book uses one, it keeps its old name and its old row in the annual report and the tax return, and the templates and the word search go on pointing at it.
+- An SIE file from a program still on BAS 2024 is read the same way: the accounts it books on keep the meaning they have in the file.
 
 ## Run it
 

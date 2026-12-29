@@ -51,13 +51,13 @@ class Ledger(Base):
     def test_unbalanced_refused(self):
         with self.assertRaises(Refused) as c:
             self.b.create_entry("a", "x", "2025-01-02", [{"account_code": "1930", "debit_cents": 100},
-                                                         {"account_code": "3010", "credit_cents": 99}])
+                                                         {"account_code": "3001", "credit_cents": 99}])
         self.assertEqual(c.exception.code, "UNBALANCED")
 
     def test_unknown_account_refused_with_neighbours(self):
         with self.assertRaises(Refused) as c:
             self.b.create_entry("a", "x", "2025-01-02", [{"account_code": "1939", "debit_cents": 1},
-                                                         {"account_code": "3010", "credit_cents": 1}])
+                                                         {"account_code": "3001", "credit_cents": 1}])
         self.assertIn("1930", str(c.exception))
 
     def test_posted_is_final_in_the_database(self):
@@ -80,11 +80,11 @@ class Ledger(Base):
 
     def test_draft_post_and_delete(self):
         d = self.b.create_entry("a", "draft", "2025-02-01", [{"account_code": "1930", "debit_cents": 5},
-                                                             {"account_code": "3010", "credit_cents": 5}], post=False)
+                                                             {"account_code": "3001", "credit_cents": 5}], post=False)
         self.assertIsNone(d["voucher"])
         self.assertEqual(self.b.post_entry(d["id"], "p")["voucher"], "A1")
         d2 = self.b.create_entry("a", "draft2", "2025-02-01", [{"account_code": "1930", "debit_cents": 5},
-                                                               {"account_code": "3010", "credit_cents": 5}], post=False)
+                                                               {"account_code": "3001", "credit_cents": 5}], post=False)
         self.b.delete_draft(d2["id"], "p")
         with self.assertRaises(Refused):
             self.b.delete_draft(d["id"], "p")
@@ -200,7 +200,7 @@ class Sie(Base):
         self.assertEqual(again["imported"]["verifications"], 0)
 
     def test_observe_reports_damage(self):
-        raw = '#FNAMN "Bj\ufffdrk"\n#VER A 1 20250101 "x"\n{\n#TRANS 1930 {} 10.00\n#TRANS 3010 {} -9.00\n}\n'.encode()
+        raw = '#FNAMN "Bj\ufffdrk"\n#VER A 1 20250101 "x"\n{\n#TRANS 1930 {} 10.00\n#TRANS 3001 {} -9.00\n}\n'.encode()
         o = sie.observe(raw)
         self.assertEqual(o["integrity"]["replacement_chars"], 1)
         self.assertEqual(o["contains"]["unbalanced_verifications"], 1)
@@ -212,7 +212,7 @@ class Tools(Base):
     def test_draft_policy_holds_agents(self):
         self.b.set_settings({"agent_posting": "draft"}, "person")
         e = tools.t_entry(self.b, {"action": "create", "description": "x", "entry_date": "2025-04-01",
-                                   "lines": [{"account_code": "1930", "debit_cents": 1}, {"account_code": "3010", "credit_cents": 1}]}, "hermes")
+                                   "lines": [{"account_code": "1930", "debit_cents": 1}, {"account_code": "3001", "credit_cents": 1}]}, "hermes")
         self.assertEqual(e["status"], "draft")
         with self.assertRaises(Refused):
             tools.t_post(self.b, {"entry_id": e["id"]}, "hermes")

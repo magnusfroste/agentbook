@@ -11,14 +11,14 @@ from ledger import Refused, add_months, day, last_day, month_end
 BOXES = [
     {"code": "05", "label": "Momspliktig försäljning ex moms", "kind": "base_from_vat",
      "derive_from": [("10", 0.25), ("11", 0.12), ("12", 0.06)]},
-    {"code": "20", "label": "Inköp av varor från annat EU-land", "kind": "base_debit", "accounts": ["4515", "4516", "4517", "4518"]},
+    {"code": "20", "label": "Inköp av varor från annat EU-land", "kind": "base_debit", "accounts": ["4515", "4516", "4517", "4518", "4075", "4076", "4077", "4078"]},
     {"code": "21", "label": "Inköp av tjänster från annat EU-land enligt huvudregeln", "kind": "base_debit",
      "accounts": ["4535", "4536", "4537", "4538"]},
     {"code": "22", "label": "Inköp av tjänster från land utanför EU", "kind": "base_debit", "accounts": ["4531", "4532", "4533", "4534"]},
     {"code": "23", "label": "Inköp av varor i Sverige som köparen är skattskyldig för", "kind": "base_debit",
-     "accounts": ["4415", "4416", "4417"]},
+     "accounts": ["4415", "4416", "4417", "4065", "4066", "4067"]},
     {"code": "24", "label": "Övriga inköp av tjänster", "kind": "base_debit", "accounts": ["4425", "4426", "4427"]},
-    {"code": "50", "label": "Beskattningsunderlag vid import", "kind": "base_debit", "accounts": ["4545", "4546", "4547"]},
+    {"code": "50", "label": "Beskattningsunderlag vid import", "kind": "base_debit", "accounts": ["4545", "4546", "4547", "4085", "4086", "4087"]},
     {"code": "35", "label": "Försäljning av varor till annat EU-land", "kind": "base_credit", "accounts": ["3106", "3108"]},
     {"code": "36", "label": "Försäljning av varor utanför EU", "kind": "base_credit", "accounts": ["3105"]},
     {"code": "39", "label": "Försäljning av tjänster till näringsidkare i annat EU-land enligt huvudregeln",
@@ -50,7 +50,7 @@ MAPPABLE = [b["code"] for b in BOXES if "accounts" in b]
 # import VAT, which has its own boxes 60–62 since 2015, not 30–32 with reverse charge (v3).
 MAP_FIXES = [("35", "3105", "36"), ("41", "3305", "40"), ("41", "3306", "40"),
              ("30", "2615", "60"), ("31", "2625", "61"), ("32", "2635", "62")]
-MAP_VERSION = "4"  # 4: momsfri hyra och arrende (3911, 3912) in box 42
+MAP_VERSION = "5"  # 4: momsfri hyra och arrende (3911, 3912) in box 42; 5: BAS 2026's handelsvaror (406x, 407x, 408x)
 OUTPUT = ("10", "11", "12", "30", "31", "32", "60", "61", "62")
 SETTLEMENT = "2650"  # Redovisningskonto för moms: where the return is settled, never a box
 
@@ -195,8 +195,8 @@ def settlement(per, mapping, to, settlements):
 
 
 PURCHASE_BOXES = ("20", "21", "22", "23", "24")
-EXEMPT_PURCHASES = ("4518", "4534", "4538")  # bought without VAT also in Sweden: a base, no VAT to compute
-RATES = {"6": 0.12, "7": 0.06}               # BAS: 45x6 is 12 %, 45x7 is 6 %, the rest 25 %
+EXEMPT_PURCHASES = ("4078", "4518", "4534", "4538")  # bought without VAT also in Sweden: a base, no VAT to compute
+RATES = {"6": 0.12, "7": 0.06}               # BAS: 40x6 and 45x6 are 12 %, 40x7 and 45x7 6 %, the rest 25 %
 OUTSIDE_EU = {"4532": 0.12, "4533": 0.06}    # but services from outside the EU go 4531, 4532, 4533
 
 
@@ -207,12 +207,12 @@ def checks(book, frm, to, amounts, mapped, names, settled, per, mapping):
     rc = sum(amounts.get(c, 0) for c in ("30", "31", "32"))
     taxed = {a: per[a][0] - per[a][1] for b in PURCHASE_BOXES for a in mapping.get(b, ()) if a in per and a not in EXEMPT_PURCHASES}
     base = sum(taxed.values())
-    expected = round(sum(n * (OUTSIDE_EU.get(a) or RATES.get(a[-1], 0.25) if a[:2] in ("44", "45") else 0.25) for a, n in taxed.items()))
+    expected = round(sum(n * (OUTSIDE_EU.get(a) or RATES.get(a[-1], 0.25) if a[:2] in ("40", "44", "45") else 0.25) for a, n in taxed.items()))
     if rc and not base:
         out.append({"code": "REVERSE_CHARGE_WITHOUT_BASE", "boxes": ["30-32", "20-24"],
                     "text": f"Box 30–32 has {rc / 100:.2f} kr of VAT on purchases where the buyer pays it, but boxes 20–24 "
                             "are empty: the purchase itself is booked on an account no box reads (a cost account instead of "
-                            "4515 goods from the EU, 4535 services from the EU, 4531 services from outside the EU, 4415/4425 "
+                            "4515 or 4075 goods from the EU, 4535 services from the EU, 4531 services from outside the EU, 4415/4425 "
                             "reverse charge in Sweden). Keep the cost where it is and add the base to that verification or one of its own: debit 4535 "
                             "(or 4531, 4515), credit 4599 Justering, omvänd moms, with the price without VAT."})
     elif base and not rc:
@@ -228,7 +228,7 @@ def checks(book, frm, to, amounts, mapped, names, settled, per, mapping):
     if imp and not amounts.get("50"):
         out.append({"code": "IMPORT_VAT_WITHOUT_BASE", "boxes": ["60-62", "50"],
                     "text": f"Box 60–62 has {imp / 100:.2f} kr of import VAT but box 50 (the import base) is empty: book the "
-                            "goods on 4545–4547."})
+                            "goods on 4545–4547 (4085–4087 when they are sold on)."})
     elif amounts.get("50") and not imp:
         out.append({"code": "IMPORT_BASE_WITHOUT_VAT", "boxes": ["50", "60-62", "48"],
                     "text": f"Box 50 has {amounts['50'] / 100:.2f} kr of imported goods but box 60–62 is empty: book the import VAT "

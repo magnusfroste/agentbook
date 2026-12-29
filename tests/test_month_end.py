@@ -209,12 +209,12 @@ class Accrued(Base):
 
 class Depreciation(Base):
     def test_a_computer_over_five_years(self):
-        e = self.pay("2026-02-10", "1250", 6000000, "Dator")
+        e = self.pay("2026-02-10", "1224", 6000000, "Dator")
         self.assertIn("Ask the person", self.refused("MISSING", self.plan, "create", kind="depreciation", source_voucher=e["voucher"]))
         p = self.running(kind="depreciation", source_voucher=e["voucher"], months=60)
-        self.assertEqual((p["result_account"], p["balance_account"], p["month_cents"]), ("7835", "1259", 100000))
+        self.assertEqual((p["result_account"], p["balance_account"], p["month_cents"]), ("7832", "1229", 100000))
         self.plan("book")
-        self.assertEqual((self.bal("1259", "2026-05-31"), self.cost("7835", "2026-04")), (-400000, 100000))
+        self.assertEqual((self.bal("1229", "2026-05-31"), self.cost("7832", "2026-04")), (-400000, 100000))
         self.refused("DUPLICATE", self.plan, "create", kind="depreciation", source_voucher=e["voucher"], months=36, name="Igen")
 
     def test_an_asset_from_the_opening_balances_and_what_does_not_wear_out(self):
@@ -227,11 +227,11 @@ class Depreciation(Base):
         self.assertEqual(monthend.not_written_down(self.b, "2026-05-31"), [])
 
     def test_sold_before_it_was_written_down(self):
-        e = self.pay("2026-01-10", "1250", 6000000, "Dator")
+        e = self.pay("2026-01-10", "1224", 6000000, "Dator")
         self.running(kind="depreciation", source_voucher=e["voucher"], months=60)
         self.plan("book")
         r = self.plan("stop", plan_id=1, reason="såld")
-        self.assertEqual((r["rest_left"]["amount_cents"], r["rest_left"]["account"]), (5500000, "125x"))
+        self.assertEqual((r["rest_left"]["amount_cents"], r["rest_left"]["account"]), (5500000, "122x"))
 
 
 class WhoDecides(Base):

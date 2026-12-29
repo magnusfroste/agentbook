@@ -256,7 +256,7 @@ def t_chart(book, a, caller):
                     "active=0 is fine: posting to an account activates it." if rows else "Nothing fits: try another word for what was "
                     "bought, in Swedish or English, or a number prefix ('54')."}
         return {"total": total, "accounts": rows,
-                **({"note": "Only active accounts are listed; the whole BAS 2024 chart is there "
+                **({"note": "Only active accounts are listed; the whole BAS 2026 chart is there "
                             "(include_inactive=true). Posting to an inactive account activates it."} if not a.get("include_inactive") else {})}
     if action == "add":
         need(a, "account_code", "account_name", "account_type")
@@ -1045,8 +1045,8 @@ TOOLS = [
      "facts you do not know; never guess a legal form, a VAT period, a VAT number or a bank account.",
      schema({"action": {"type": "string", "enum": ["get", "set"]}, **{k: S for k in SETTINGS}})),
     ("manage_chart_of_accounts", t_chart, False,
-     "List, search, add, rename, activate or deactivate accounts. The book holds the whole BAS 2024 chart (1262 accounts); "
-     "about 460 common ones are active and listed by default. Search with the everyday word for what was bought or sold "
+     "List, search, add, rename, activate or deactivate accounts. The book holds the whole BAS 2026 chart (1282 accounts); "
+     "about 450 common ones are active and listed by default. Search with the everyday word for what was bought or sold "
      "('usb-hubb', 'domän', 'parkering'; Swedish or English): the best accounts come first, with a note on what decides. Or by "
      "number prefix ('65'). "
      "add is not an upsert: a code already taken is refused with its name, because the same number meaning two things "
@@ -1128,7 +1128,7 @@ TOOLS = [
     ("manage_accounting_template", t_templates, False,
      "Posting templates: list (search ranks by keywords, then use), create, update, activate, deactivate. Lines are "
      "PERCENT of the net amount: each line debit_pct OR credit_pct, Σ debit_pct = Σ credit_pct (25% VAT sale: 1510 "
-     "debit 125, 3001 credit 100, 2610 credit 25). The book starts with 107 BAS templates. Book one with "
+     "debit 125, 3001 credit 100, 2610 credit 25). The book starts with 109 BAS templates. Book one with "
      "manage_journal_entry template_id + amount_cents.",
      schema({"action": {"type": "string", "enum": ["list", "create", "update", "activate", "deactivate"]}, "search": S,
              "category": {"type": "string", "enum": list(TEMPLATE_CATEGORIES)}, "include_inactive": B, "limit": I, "id": I,
@@ -1189,7 +1189,7 @@ TOOLS = [
      schema({"action": {"type": "string", "enum": ["get", "set", "file"]}, "fiscal_year": FY,
              **{k: {"type": ["integer", "null"], "description": v} for k, v in ink2.AMOUNTS.items()},
              **{k: {"type": ["boolean", "null"], "description": v} for k, v in ink2.ANSWERS.items()},
-             "goods": {"type": ["string", "null"], "enum": ["handelsvaror", "råvaror", None], "description": "What is bought on 40xx is sold on as it is, or used in the work"},
+             "goods": {"type": ["string", "null"], "enum": ["handelsvaror", "råvaror", None], "description": "What is bought on 43xx-48xx is sold on as it is (handelsvaror), or used in the work; what is on 40xx-42xx is handelsvaror by itself"},
              "boxes": {"type": "object", "description": "INK2S boxes set by hand, {box: öre, positive}; null takes one back"}})),
     ("annual_report", t_annual_report, False,
      "The annual report (årsredovisning) of a small aktiebolag after K2, as a PDF to sign. The statements, notes on assets, equity and key figures come from the books. The rest "
@@ -1230,7 +1230,7 @@ TOOLS = [
              "months": {"type": "integer", "description": "How many months it belongs to"}, "start_month": {"type": "string", "description": "YYYY-MM, the first of them; default the source's"},
              "result_account": {"type": "string", "description": "The cost or income account; default the source's"},
              "balance_account": {"type": "string", "description": "Where it waits; default 1710-1790, 2960-2990 or the asset's accumulated depreciation"},
-             "asset_account": {"type": "string", "description": "depreciation: 1220, 1250 ..."},
+             "asset_account": {"type": "string", "description": "depreciation: 1220, 1224 ..."},
              "reverse_month": {"type": "string", "description": "accrued: YYYY-MM the invoice is expected"},
              "note": {"type": "string", "description": "How the amount or the time was arrived at"},
              "document": {"type": "object", "properties": {"label": S, "url": S, "ref": S}},

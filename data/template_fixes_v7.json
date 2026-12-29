@@ -1,0 +1,37 @@
+[
+ {
+  "old_name": "Leverantörsfaktura med 25% moms",
+  "old_accounts": [
+   "4000",
+   "2640",
+   "2440"
+  ],
+  "index": 8
+ },
+ {
+  "old_name": "Underkonsult",
+  "old_accounts": [
+   "4500",
+   "2640",
+   "2440"
+  ],
+  "index": 67
+ },
+ {
+  "old_name": "Avskrivning fordon",
+  "old_accounts": [
+   "7834",
+   "1249"
+  ],
+  "index": 83
+ },
+ {
+  "old_name": "Kortbetalning försäljning 25% moms",
+  "old_accounts": [
+   "1580",
+   "3001",
+   "2610"
+  ],
+  "index": 88
+ }
+]

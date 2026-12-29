@@ -26,8 +26,8 @@ ASSETS = (
     ("other_intangible", "Övriga immateriella anläggningstillgångar", "7201", "1080-1087, 1089-1099"),
     ("intangible_advances", "Pågående förbättringar och förskott avseende immateriella anläggningstillgångar", "7202", "1088"),
     ("buildings", "Byggnader och mark", "7214", "1100-1119, 1130-1179, 1190-1199"),
-    ("machines", "Maskiner och andra tekniska anläggningar", "7215", "1200-1219"),
-    ("equipment", "Inventarier, verktyg och installationer", "7215", "1220-1279"),
+    ("machines", "Maskiner och andra tekniska anläggningar", "7215", "1200-1219, 1230-1249"),
+    ("equipment", "Inventarier, verktyg och installationer", "7215", "1220-1229, 1250-1279"),
     ("leasehold_improvements", "Förbättringsutgifter på annans fastighet", "7216", "112x"),
     ("other_tangible", "Övriga materiella anläggningstillgångar", "7215", "129x"),
     ("tangible_advances", "Pågående nyanläggningar och förskott avseende materiella anläggningstillgångar", "7217", "118x, 128x"),
@@ -102,8 +102,8 @@ INCOME = (
      "4900-4909, 4930-4959, 4970-4979, 4990-4999"),
     ("own_work", "Aktiverat arbete för egen räkning", ("7412", "7412"), "38xx"),
     ("other_income", "Övriga rörelseintäkter", ("7413", "7413"), "39xx"),
-    ("materials", "Råvaror och förnödenheter", ("7511", "7511"), "40xx-48xx, 4910-4929"),
-    ("goods_cost", "Handelsvaror", ("7512", "7512"), "496x, 498x"),
+    ("materials", "Råvaror och förnödenheter", ("7511", "7511"), "43xx-48xx, 4910-4929"),
+    ("goods_cost", "Handelsvaror", ("7512", "7512"), "40xx-42xx, 496x, 498x"),
     ("external", "Övriga externa kostnader", ("7513", "7513"), "50xx-69xx"),
     ("personnel", "Personalkostnader", ("7514", "7514"), "70xx-76xx"),
     ("depreciation", "Av- och nedskrivningar av materiella och immateriella anläggningstillgångar", ("7515", "7515"), "7700-7739, 7750-7789, 78xx"),
@@ -135,7 +135,17 @@ LABEL = {x[0]: x[1] for t in (ASSETS, EQUITY, LIABILITIES, INCOME) for x in t}
 SIDE = {x[0]: s for s, t in (("asset", ASSETS), ("debt", EQUITY + LIABILITIES), ("income", INCOME)) for x in t}
 
 
-def leaf(code):
+# What BAS 2024 meant by numbers BAS 2026 uses otherwise, for the accounts a book has kept from it (Book.kept)
+OLD_LEAF = {"123": "equipment", "124": "equipment", "125": "equipment", "126": "equipment", "40": "materials", "41": "materials"}
+NOT_DEDUCTIBLE = ("5099", "5199", "5982", "6072", "6342", "6392", "6982", "6992", "7622", "7623", "7632", "8423")  # 5099, 5199: BAS 2024
+TAX_FREE = ("8254", "8314")
+
+
+def leaf(code, kept=()):
+    if code in kept:
+        old = OLD_LEAF.get(code[:3]) or OLD_LEAF.get(code[:2])
+        if old:
+            return old
     return LEAF.get(int(code[:4])) if code[:4].isdigit() else None
 
 
@@ -175,17 +185,17 @@ def _balances(book, fy, frm, to, opening_only=False):
 
 def year(book, fy, goods=None):
     """The year in K2's rows: {"assets": {leaf: kr}, "debts": {...}, "income": {...}, "total": kr, "result": kr, ...}.
-    goods: 'handelsvaror' when what is bought on 40xx-48xx is sold on as it is."""
+    goods: 'handelsvaror' when what is bought on 43xx-48xx, or on an account kept from BAS 2024, is sold on as it is."""
     frm, to = book.fy_range(fy)
-    return _rows(*_balances(book, fy, frm, to), goods)
+    return _rows(*_balances(book, fy, frm, to), goods, book.kept())
 
 
 def opening(book, fy):
     """What the year opened with, as the balance sheet of the year before. Its income statement is not known from this."""
-    return _rows(*_balances(book, fy, None, None, True), None)
+    return _rows(*_balances(book, fy, None, None, True), None, book.kept())
 
 
-def _rows(bal, income, equity_left, goods):
+def _rows(bal, income, equity_left, goods, kept):
     notes, odd = [], []
     bal = {k: v for k, v in bal.items() if v}
     per = {}
@@ -217,7 +227,7 @@ def _rows(bal, income, equity_left, goods):
     for code, n in bal.items():
         if code in seen:
             continue
-        key = leaf(code)
+        key = leaf(code, kept)
         if key is None:
             odd.append(code)
             continue
@@ -231,7 +241,7 @@ def _rows(bal, income, equity_left, goods):
             put(key, n)
     inc = {}
     for code, n in income.items():
-        key = leaf(code)
+        key = leaf(code, kept)
         if key is None or SIDE[key] != "income":
             odd.append(code)
             continue

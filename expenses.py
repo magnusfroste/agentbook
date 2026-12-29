@@ -30,7 +30,8 @@ REPRESENTATION = ("6071", "6072")
 # the VAT return reads, by rate, and the VAT is booked both ways: 2645 to deduct against 2614/2624/2634 to pay.
 REVERSE_CHARGE = {"eu_services": {25: "4535", 12: "4536", 6: "4537"}, "non_eu_services": {25: "4531", 12: "4532", 6: "4533"},
                   "eu_goods": {25: "4515", 12: "4516", 6: "4517"}}
-RC_ACCOUNTS = {acc: kind for kind, per in REVERSE_CHARGE.items() for acc in per.values()}
+RESALE = {25: "4075", 12: "4076", 6: "4077"}  # goods from the EU that are sold on: the box reads these too
+RC_ACCOUNTS = {acc: kind for kind, per in REVERSE_CHARGE.items() for acc in per.values()} | {acc: "eu_goods" for acc in RESALE.values()}
 RC_OUTPUT = {25: "2614", 12: "2624", 6: "2634"}
 RC_INPUT = "2645"
 # A purchase with a cost account of its own (an advertisement: 5910) stays there. The base still has to reach its box,
@@ -257,7 +258,7 @@ def _reverse_charge(book, a, f, old):
         raise Refused("BAD_VAT", "vat_rate with reverse_charge is the Swedish rate of what was bought: 25 (most services), 12 or 6.")
     box = REVERSE_CHARGE[rc][int(rate)]
     acc = str(a.get("account_code") or "").strip()
-    if (acc in RC_ACCOUNTS and acc != box) or acc == RC_ADJUST:
+    if (acc in RC_ACCOUNTS and acc != box and not (rc == "eu_goods" and acc == RESALE[int(rate)])) or acc == RC_ADJUST:
         raise Refused("BAD_ACCOUNT", f"With reverse_charge={rc} at {rate} % the VAT return reads the purchase from {box}, not {acc}. "
                       "Give the cost account of what was bought (5910 for an advertisement, 6540 for hosting), or leave account_code out.")
     if not acc:  # what it has stays, unless that is the account of another box
@@ -270,7 +271,7 @@ def _reverse_charge(book, a, f, old):
 def rc_box_account(f):
     """The account the VAT return reads a reverse-charge purchase from, when the purchase itself is on another; else None."""
     box = REVERSE_CHARGE[f["reverse_charge"]][f["vat_rate"]] if f.get("reverse_charge") else None
-    return box if box != f["account_code"] else None
+    return box if f["account_code"] not in RC_ACCOUNTS else None
 
 
 def _clean(book, a, old=None):

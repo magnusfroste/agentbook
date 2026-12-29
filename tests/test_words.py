@@ -25,7 +25,7 @@ FIRST = {
     "hyra": "5010", "hyra av maskiner": "5220", "städning": "5060", "lampor till hallen": "5410", "bredband": "6230", "mobilabonnemang": "6212",
     "lunch med kund": "6072", "kaffe till gästerna": "6071", "kaffe": "7690", "present till kund": "5960", "present till anställd": "7690", "julbord": "7632",
     "kurs": "7610", "facklitteratur": "6970", "visitkort": "5930", "annons": "5910", "bokföring": "6530", "revisor": "6420", "advokat": "6580",
-    "bankavgift": "6570", "försäkring": "6310", "parkeringsböter": "6992", "virke": "4010", "varor till rea": "4000", "tillsynsavgifter": "6950",
+    "bankavgift": "6570", "försäkring": "6310", "parkeringsböter": "6992", "virke": "4310", "varor till rea": "4010", "tillsynsavgifter": "6950",
 }
 
 
@@ -45,19 +45,19 @@ class Words(unittest.TestCase):
 
     def test_short_words_do_not_match_inside_others(self):
         for q in ("ägg", "ris", "ost"):
-            self.assertEqual([a["code"] for a in self.find(q)["accounts"]], ["4010"])
+            self.assertEqual([a["code"] for a in self.find(q)["accounts"]], ["4310"])
 
     def test_an_account_not_in_use_yet_is_found_and_says_what_decides(self):
         a = self.find("arbetskläder")["accounts"][0]
         self.assertEqual((a["code"], a["active"], a["matched"]), ("5480", 0, ["arbetskläder"]))
         self.assertIn("29 600", self.find("dator")["accounts"][0]["note"])
-        self.assertIn("1250", [x["code"] for x in self.find("dator")["accounts"]])
+        self.assertIn("1224", [x["code"] for x in self.find("dator")["accounts"]])
 
     def test_names_numbers_and_types_work_as_before(self):
         self.assertEqual(self.find("Kundfordringar")["accounts"][0]["code"], "1510")
         self.assertEqual(self.find("Lokalhyra")["accounts"][0]["code"], "5010")
         self.assertTrue(all(a["code"].startswith("65") for a in self.find("65")["accounts"]))
-        self.assertEqual(self.find("5310")["accounts"][0]["name"], "El för drift")  # known, not in use
+        self.assertEqual(self.find("5310")["accounts"][0]["name"], "El för drift (ej råvaror och förnödenheter)")  # known, not in use
         self.assertTrue(all(a["type"] == "asset" for a in self.find("dator", account_type="asset")["accounts"]))
         self.assertTrue(self.find("fordr")["accounts"])
         r = self.find("qqqq")
@@ -104,7 +104,7 @@ class Words(unittest.TestCase):
         self.assertEqual(T["manage_accounting_template"](self.b, {"action": "list", "search": "qqqq"}, "a")["templates"], [])
 
     def test_the_list_is_sound(self):
-        chart = {r[0]: r for r in json.load(open(os.path.join(HERE, "data", "bas2024_accounts.json"), encoding="utf-8"))}
+        chart = {r[0]: r for r in json.load(open(os.path.join(HERE, "data", "bas2026_accounts.json"), encoding="utf-8"))}
         for code, r in words.LIST.items():
             self.assertIn(code, chart)
             self.assertFalse(set(r["words"]) & set(r["also"]), code)

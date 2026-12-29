@@ -1,4 +1,4 @@
-"""The chart and the templates against BAS 2024 (the official workbook, as FlowWink keeps it), and the VAT
+"""The chart and the templates against BAS 2026 (the official workbook), and the VAT
 return against what the templates book. The templates were once written against a chart whose names were
 later corrected, so a template's purpose and its account drifted apart: this keeps them together."""
 import json
@@ -14,10 +14,10 @@ os.environ.setdefault("DATA_DIR", tempfile.mkdtemp(prefix="agentbook-test-"))
 import ledger  # noqa: E402
 import vat_se  # noqa: E402
 
-OFFICIAL = json.load(open(os.path.join(HERE, "data", "bas2024_official.json")))
+OFFICIAL = json.load(open(os.path.join(HERE, "data", "bas2026_official.json")))
 BAS = OFFICIAL["accounts"]
-TEMPLATES = json.load(open(os.path.join(HERE, "data", "bas2024_templates.json")))
-CHART = {r[0]: r for r in json.load(open(os.path.join(HERE, "data", "bas2024_accounts.json")))}
+TEMPLATES = json.load(open(os.path.join(HERE, "data", "bas_templates.json")))
+CHART = {r[0]: r for r in json.load(open(os.path.join(HERE, "data", "bas2026_accounts.json")))}
 BOXED = {a: b["code"] for b in vat_se.BOXES for a in b.get("accounts", ())}
 
 # What a template's name promises, and the accounts that keep the promise (BAS group prefixes).
@@ -50,7 +50,7 @@ class Bas(unittest.TestCase):
         for t in TEMPLATES:
             for ln in t["lines"]:
                 c = ln["account_code"]
-                self.assertIn(c, BAS, f"{t['name']}: {c} is not a BAS 2024 account")
+                self.assertIn(c, BAS, f"{t['name']}: {c} is not a BAS 2026 account")
                 self.assertEqual(ln["account_name"], CHART[c][1], f"{t['name']}: {c}")
 
     def test_every_template_balances(self):
@@ -119,7 +119,7 @@ class VatReturn(unittest.TestCase):
             {"account_code": "5420", "debit_cents": 10000}, {"account_code": "2645", "debit_cents": 2500},
             {"account_code": "2614", "credit_cents": 2500}, {"account_code": "2440", "credit_cents": 10000}])
         self.b.create_entry("hermes", "Tjänst till EU på fel konto", "2026-03-11", [
-            {"account_code": "1510", "debit_cents": 20000}, {"account_code": "3310", "credit_cents": 20000}])
+            {"account_code": "1510", "debit_cents": 20000}, {"account_code": "3300", "credit_cents": 20000}])
         _, r = self.boxes()
         codes = [w["code"] for w in r["coverage"]["warnings"]]
         self.assertEqual(codes, ["REVERSE_CHARGE_WITHOUT_BASE", "SALES_WITHOUT_VAT_UNBOXED"])
@@ -179,7 +179,7 @@ class Migration(unittest.TestCase):
         lines = lambda n: [ln["account_code"] for ln in json.loads(b.q1("SELECT lines FROM templates WHERE name=?", (n,))[0])]
         self.assertEqual(lines("Lån från ägare (aktiebolag)"), ["1930", "2893"])
         self.assertIsNone(b.q1("SELECT 1 FROM templates WHERE name='Ägarinsättning'"))
-        self.assertEqual(b.q1("SELECT COUNT(*) FROM templates")[0], 107)
+        self.assertEqual(b.q1("SELECT COUNT(*) FROM templates")[0], 109)
         self.assertEqual(b.q1("SELECT box FROM tax_boxes WHERE account_code='3911'")[0], "42")
 
     def test_a_version_4_book_gets_meals_that_are_not_deducted(self):
@@ -202,7 +202,7 @@ class Migration(unittest.TestCase):
         as_version_4(["6071", "2640", "1930"], ["7631", "1930"])
         b.migrate()
         self.assertEqual({n: lines(n) for n in right}, right)
-        self.assertEqual(b.q1("SELECT COUNT(*) FROM templates")[0], 107)
+        self.assertEqual(b.q1("SELECT COUNT(*) FROM templates")[0], 109)
         self.assertIsNone(b.q1("SELECT 1 FROM templates WHERE name IN ('Representation', 'Personalfest')"))
         as_version_4(["6071", "2640", "1930"], ["7699", "1930"])  # one changed by hand: kept
         b.migrate()
@@ -231,7 +231,7 @@ class Migration(unittest.TestCase):
         b.migrate()
         self.assertEqual({n: shape(n) for n in right}, right)
         self.assertIsNone(b.q1("SELECT 1 FROM templates WHERE name='Försäljning 12% moms (livsmedel)'"))
-        self.assertEqual(b.q1("SELECT COUNT(*) FROM templates")[0], 107)
+        self.assertEqual(b.q1("SELECT COUNT(*) FROM templates")[0], 109)
         as_version_5(25)  # its percent changed by hand: kept
         b.migrate()
         self.assertEqual(shape(fika)[1], ["2640", 25, 0])

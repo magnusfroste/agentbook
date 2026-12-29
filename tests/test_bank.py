@@ -314,7 +314,7 @@ class Around(Base):
 
     def test_words_the_whole_year_test_missed(self):
         first = lambda w: self.b.accounts(w)[1][0]["code"]
-        for w, code in {"öresavrundning": "3740", "kapitalvinst": "8221", "fondandelar": "1880", "kortfordran": "1580", "skatteåterbäring": "1630",
+        for w, code in {"öresavrundning": "3740", "kapitalvinst": "8221", "fondandelar": "1880", "kortfordran": "1686", "skatteåterbäring": "1630",
                         "årsstämma": "2091", "banktjänster": "6570", "stripeavgift": "6570"}.items():
             self.assertEqual(first(w), code, w)
 

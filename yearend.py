@@ -5,6 +5,7 @@ The order matters: whatever changes the result (documents, expenses, accruals, t
 before the tax, the tax before the result is moved to equity, and that before December is closed.
 """
 import reports
+from k2 import NOT_DEDUCTIBLE, TAX_FREE
 import vat_se
 from ledger import Refused, add_months, cents, kr, month_end
 
@@ -13,8 +14,6 @@ TAXED = ("AB", "EK")
 CONFIRM = ("documents", "balances_agree", "accruals")                   # what only the person can answer for
 RESULT = {"AB": "2099", "EK": "2099", "IF": "2069", "EF": "2019"}      # where the year's result goes
 EARLIER = {"2099": "2098", "2069": "2068", "2019": "2010"}             # and where it goes on the next year's first day
-NOT_DEDUCTIBLE = ("5099", "5199", "6072", "6342", "6982", "6992", "7622", "7623", "7632", "8423")
-TAX_FREE = ("8254", "8314")
 FIXED = ("10", "11", "12")                                              # assets that lose value
 
 
