@@ -58,6 +58,18 @@ class ReverseCharge(unittest.TestCase):
         self.assertEqual(self.booked(), {"4535": 10000, "6991": 1900, "2645": 2500, "2614": -2500, "2820": -11900})
         self.assertEqual(self.boxes()[0]["21"], 10000)
 
+    def test_the_cost_stays_on_its_own_account_and_the_base_still_reaches_its_box(self):
+        self.x(account_code="5910", merchant="Annonser Ltd")
+        self.x(account_code="6540", total_cents=23800, foreign_vat_cents=3800)
+        self.x(account_code="6540", total_cents=40000, reverse_charge="non_eu_services", vat_rate=12, merchant="Cloud Inc")
+        self.x(total_cents=5000)
+        self.assertEqual(self.booked(), {"5910": 10000, "6540": 60000, "6991": 3800, "4535": 35000, "4532": 40000, "4599": -70000,
+                                         "2645": 13550, "2614": -8750, "2624": -4800, "2820": -78800})
+        b, cov = self.boxes()
+        self.assertEqual((b["21"], b["22"], b["30"], b["31"], b["48"]), (35000, 40000, 8750, 4800, 13550))
+        self.assertTrue(cov["complete"], cov)
+        self.assertEqual(self.b.account("4599")["name"], "Justering, omvänd moms")
+
     def test_several_kinds_and_rates_in_one_report(self):
         self.x()
         self.x(total_cents=20000, reverse_charge="non_eu_services", merchant="Cloud Inc")
@@ -70,7 +82,7 @@ class ReverseCharge(unittest.TestCase):
         self.assertTrue(cov["complete"], cov)
 
     def test_what_would_go_wrong_is_refused(self):
-        for kw, code in (({"vat_cents": 2000}, "BAD_VAT"), ({"account_code": "6540"}, "BAD_ACCOUNT"), ({"vat_rate": 0}, "BAD_VAT"),
+        for kw, code in (({"vat_cents": 2000}, "BAD_VAT"), ({"account_code": "4531"}, "BAD_ACCOUNT"), ({"account_code": "4599"}, "BAD_ACCOUNT"), ({"vat_rate": 0}, "BAD_VAT"),
                          ({"reverse_charge": "eu"}, "BAD_REVERSE_CHARGE"), ({"foreign_vat_cents": 10000}, "BAD_VAT"),
                          ({"reverse_charge": "none", "account_code": "4535"}, "USE_REVERSE_CHARGE"),
                          ({"reverse_charge": "none", "account_code": "6540", "foreign_vat_cents": 5}, "BAD_VAT")):
@@ -82,7 +94,10 @@ class ReverseCharge(unittest.TestCase):
         e = self.x(reverse_charge="none", account_code="6540", vat_cents=2000, vat_rate=25)
         up = lambda **kw: T["manage_expenses"](self.b, {"action": "update", "expense_id": e["id"]} | kw, "a")
         r = up(reverse_charge="eu_services")
-        self.assertEqual((r["account_code"], r["vat_cents"], r["reverse_charge_vat_cents"]), ("4535", 0, 2500))
+        self.assertEqual((r["account_code"], r["vat_cents"], r["reverse_charge_vat_cents"]), ("6540", 0, 2500))
+        self.assertEqual(up(reverse_charge="none")["account_code"], "6540")
+        self.assertEqual(up(reverse_charge="eu_services", account_code="4535")["account_code"], "4535")
+        self.assertEqual(up(vat_rate=12)["account_code"], "4536")
         with self.assertRaises(Refused):
             up(reverse_charge="none")
         r = up(reverse_charge="none", account_code="6540")
@@ -116,6 +131,62 @@ CLOSE = lambda y, n: (f"{y}1231", [(8999, n), (2099, -n)])
 Y24 = sie_file(2024, [], [("20240110", [(1930, 1000), (2081, -1000)])])
 Y25 = sie_file(2025, [(1930, 1000), (2081, -1000)], [("20250301", [(1930, 500), (3001, -500)]), CLOSE(2025, 500)])
 Y26 = sie_file(2026, [(1930, 1500), (2081, -1000), (2099, -500)], [("20260301", [(1930, 200), (3001, -200)])])
+
+
+class OneTransfer(unittest.TestCase):
+    """The bank has one row when several reports are paid back at once, so the book has one verification."""
+    def setUp(self):
+        self.b = new_book()
+        for p in ("Anna", "Bo"):
+            T["manage_expense_person"](self.b, {"action": "create", "name": p}, "a")
+        self.r = [self.report("Anna", "2026-10", 10000), self.report("Anna", "2026-11", 2550), self.report("Bo", "2026-11", 700)]
+
+    def report(self, who, month, n):
+        T["manage_expenses"](self.b, {"action": "create", "person": who, "spent_on": month + "-05", "merchant": "Butik", "purpose": "Kabel",
+                                      "total_cents": n, "account_code": "5410"}, "a")
+        r = T["generate_monthly_expense_report"](self.b, {"person": who, "month": month}, "a")["id"]
+        expenses.approve(self.b, "person", r)
+        return r
+
+    def pay(self, *ids, **kw):
+        return T["mark_expense_report_paid"](self.b, {"report_ids": list(ids), "paid_on": "2026-11-30"} | kw, "person")
+
+    def test_one_verification_pays_them_all(self):
+        got = self.pay(self.r[0], self.r[1])
+        self.assertEqual((got["total_cents"], got["paid"]), (12550, self.r[:2]))
+        rows = [tuple(x) for x in self.b.q("SELECT account_code, debit_cents, credit_cents FROM lines WHERE entry_id=? ORDER BY id", (got["payment"]["id"],))]
+        self.assertEqual(rows, [("2820", 12550, 0), ("1930", 0, 12550)])
+        for i in self.r[:2]:
+            x = expenses.report_out(self.b, i)
+            self.assertEqual((x["status"], x["payment"]["id"]), ("paid", got["payment"]["id"]))
+        self.assertEqual(expenses.report(self.b, self.r[2])["status"], "approved")
+
+    def test_two_people_or_one_already_paid_is_refused_and_nothing_is_booked(self):
+        n = lambda: self.b.q1("SELECT COUNT(*) FROM entries")[0]
+        before = n()
+        for ids, code in ((self.r, "SEVERAL_PEOPLE"), ([self.r[0], 99], "NOT_FOUND")):
+            with self.assertRaises(Refused) as e:
+                self.pay(*ids)
+            self.assertEqual(e.exception.code, code)
+        self.assertEqual(n(), before)
+        self.pay(self.r[0])
+        with self.assertRaises(Refused) as e:
+            self.pay(self.r[0], self.r[1])
+        self.assertEqual(e.exception.code, "ALREADY_PAID")
+        with self.assertRaises(Refused):
+            T["mark_expense_report_paid"](self.b, {"paid_on": "2026-11-30"}, "person")
+
+    def test_taking_one_back_in_creative_mode_leaves_the_others_owed(self):
+        self.pay(self.r[0], self.r[1])
+        self.addCleanup(setattr, ledger, "CREATIVE_BOOKS", ledger.CREATIVE_BOOKS)
+        ledger.CREATIVE_BOOKS = frozenset({"rc"})
+        got = expenses.reject(self.b, "a", self.r[1])
+        self.assertEqual(got["to_pay_again"], [self.r[0]])
+        self.assertEqual(len(got["removed"]), 2)
+        x = expenses.report_out(self.b, self.r[0])
+        self.assertEqual((x["status"], x["payment"], x["paid_on"]), ("approved", None, None))
+        self.assertEqual(self.b.q1("SELECT SUM(credit_cents - debit_cents) FROM lines WHERE account_code='2820'")[0], 10700)
+        self.pay(self.r[0])
 
 
 class OpeningBalances(unittest.TestCase):

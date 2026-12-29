@@ -93,9 +93,9 @@ def _expense_report(book, a):
 
 def _expense_paid(book, a):
     import expenses
-    r = expenses.report(book, a["report_id"])
-    return (f"expense_report_paid:{r['id']}", f"{r['title']}: bokföra att {kr(r['total_cents'])} har betalats ut från banken {a.get('paid_on') or book.today()}. Stämmer det?",
-            [r["status"], r["total_cents"]])
+    rs = expenses.to_pay(book, a.get("report_ids") or [a["report_id"]])
+    return (f"expense_report_paid:{','.join(str(r['id']) for r in rs)}", f"{', '.join(r['title'] for r in rs)}: bokföra att {kr(sum(r['total_cents'] for r in rs))} "
+            f"har betalats ut från banken {a.get('paid_on') or book.today()}. Stämmer det?", [[r["status"], r["total_cents"]] for r in rs])
 
 
 def _plan(book, a):

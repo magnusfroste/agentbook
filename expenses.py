@@ -33,6 +33,9 @@ REVERSE_CHARGE = {"eu_services": {25: "4535", 12: "4536", 6: "4537"}, "non_eu_se
 RC_ACCOUNTS = {acc: kind for kind, per in REVERSE_CHARGE.items() for acc in per.values()}
 RC_OUTPUT = {25: "2614", 12: "2624", 6: "2634"}
 RC_INPUT = "2645"
+# A purchase with a cost account of its own (an advertisement: 5910) stays there. The base still has to reach its box,
+# so it is booked on the box's account too, and taken back here: the two are nothing together.
+RC_ADJUST, RC_ADJUST_NAME = "4599", "Justering, omvänd moms"
 REPORT_GUARDS = ("expense_final_update", "expense_report_final_update", "expense_report_paid_final", "expense_report_final_delete")
 FOREIGN_VAT = "6991"  # VAT a foreign supplier charged although the buyer accounts for it: a cost, never deducted
 FIELDS = ("spent_on", "merchant", "purpose", "account_code", "total_cents", "vat_cents", "vat_rate", "attendees",
@@ -236,7 +239,7 @@ def _reverse_charge(book, a, f, old):
         if rc != "none" and rc not in REVERSE_CHARGE:
             raise Refused("BAD_REVERSE_CHARGE", f"reverse_charge is {', '.join(REVERSE_CHARGE)} or none.")
         rc = None if rc == "none" else rc
-        if f.get("reverse_charge") and not rc and not a.get("account_code"):
+        if f.get("reverse_charge") and not rc and not a.get("account_code") and f.get("account_code") in RC_ACCOUNTS:
             raise Refused("MISSING", "Without reverse_charge the expense needs its own account_code.")
         f["reverse_charge"] = rc
     rc = f.get("reverse_charge")
@@ -252,13 +255,22 @@ def _reverse_charge(book, a, f, old):
     rate = a.get("vat_rate") if a.get("vat_rate") not in (None, "") else (f.get("vat_rate") or 25)
     if str(rate) not in ("25", "12", "6"):
         raise Refused("BAD_VAT", "vat_rate with reverse_charge is the Swedish rate of what was bought: 25 (most services), 12 or 6.")
-    acc = REVERSE_CHARGE[rc][int(rate)]
-    if a.get("account_code") and str(a["account_code"]).strip() != acc:
-        raise Refused("BAD_ACCOUNT", f"A purchase with reverse_charge={rc} at {rate} % is booked on {acc}, the account the VAT "
-                      "return reads its box from. Leave account_code out.")
+    box = REVERSE_CHARGE[rc][int(rate)]
+    acc = str(a.get("account_code") or "").strip()
+    if (acc in RC_ACCOUNTS and acc != box) or acc == RC_ADJUST:
+        raise Refused("BAD_ACCOUNT", f"With reverse_charge={rc} at {rate} % the VAT return reads the purchase from {box}, not {acc}. "
+                      "Give the cost account of what was bought (5910 for an advertisement, 6540 for hosting), or leave account_code out.")
+    if not acc:  # what it has stays, unless that is the account of another box
+        acc = f.get("account_code") if old and f.get("account_code") not in (None, *RC_ACCOUNTS) else box
     if "foreign_vat_cents" in a or not old:
         f["foreign_vat_cents"] = cents(a.get("foreign_vat_cents") or 0, "foreign_vat_cents")
     return {k: v for k, v in a.items() if k != "vat_cents"} | {"vat_cents": 0, "vat_rate": int(rate), "account_code": acc}
+
+
+def rc_box_account(f):
+    """The account the VAT return reads a reverse-charge purchase from, when the purchase itself is on another; else None."""
+    box = REVERSE_CHARGE[f["reverse_charge"]][f["vat_rate"]] if f.get("reverse_charge") else None
+    return box if box != f["account_code"] else None
 
 
 def _clean(book, a, old=None):
@@ -447,7 +459,7 @@ def _save(book, by, a, eid=None):
         else:
             eid = insert(db, by, p["id"], f, key)
             book.note(db, by, "expense_created", expense=eid, person=p["name"], total_cents=f["total_cents"])
-    hint = book.better_account(f["purpose"], f["account_code"]) if f["kind"] == "receipt" and not f.get("reverse_charge") else None
+    hint = book.better_account(f["purpose"], f["account_code"]) if f["kind"] == "receipt" and f["account_code"] not in RC_ACCOUNTS else None
     warn = warnings(f) + ([] if old else like_it(book, p["id"], f, eid))
     return out(book, eid) | ({"warnings": warn} if warn else {}) | (
         {"account_hint": f"'{f['purpose']}' is usually booked on {hint}, not {f['account_code']}. If that is what was bought, change it: "
@@ -651,17 +663,27 @@ def _approve(book, by, rid):
         raise Refused("ALREADY_APPROVED", f"Report {rid} is already {r['status']}.")
     p = person(book, r["person_id"])
     lines = [dict(x) for x in book.q("SELECT * FROM expenses WHERE report_id=? ORDER BY spent_on, id", (rid,))]
-    per_acc, vat, own = {}, 0, {}
+    per_acc, vat, own, boxed = {}, 0, {}, {}
     for x in lines:
         foreign = x["foreign_vat_cents"] or 0
         per_acc[x["account_code"]] = per_acc.get(x["account_code"], 0) + x["total_cents"] - x["vat_cents"] - foreign
         if foreign:
             per_acc[FOREIGN_VAT] = per_acc.get(FOREIGN_VAT, 0) + foreign
         vat += x["vat_cents"]
+        if rc_box_account(x):
+            boxed[rc_box_account(x)] = boxed.get(rc_box_account(x), 0) + x["total_cents"] - foreign
         if x["reverse_charge"]:
             own[RC_OUTPUT[x["vat_rate"]]] = own.get(RC_OUTPUT[x["vat_rate"]], 0) + rc_vat(x)
     total = sum(x["total_cents"] for x in lines)
     vlines = [{"account_code": acc, "debit_cents": n, "credit_cents": 0} for acc, n in sorted(per_acc.items()) if n]
+    if boxed:
+        vlines += [{"account_code": acc, "debit_cents": n, "credit_cents": 0} for acc, n in sorted(boxed.items())]
+        vlines.append({"account_code": RC_ADJUST, "debit_cents": 0, "credit_cents": sum(boxed.values())})
+        adjust = book.account(RC_ADJUST)
+        if not adjust:
+            book.add_account(RC_ADJUST, RC_ADJUST_NAME, "expense", "Varuinköp", "debit", by)
+        elif not adjust["active"]:
+            book.update_account(RC_ADJUST, by, active=True)
     if vat:
         vlines.append({"account_code": INPUT_VAT, "debit_cents": vat, "credit_cents": 0})
     if sum(own.values()):
@@ -717,38 +739,64 @@ def _undo(book, by, r, reason=None):
                 db.execute("UPDATE expenses SET doc_label=?, doc_url=?, doc_ref=? WHERE id=?", (t[1], t[2], t[3], t[0]))
             db.execute("UPDATE expenses SET report_id=NULL WHERE report_id=?", (r["id"],))
             db.execute("DELETE FROM expense_reports WHERE id=?", (r["id"],))
+            also = [x[0] for x in db.execute("SELECT id FROM expense_reports WHERE paid_entry_id=? ORDER BY id", (r["paid_entry_id"],))]
+            if also:  # one transfer paid them all: without its verification they are owed again
+                db.execute("UPDATE expense_reports SET status='approved', paid_on=NULL, paid_via=NULL, paid_entry_id=NULL, paid_by=NULL "
+                           "WHERE paid_entry_id=?", (r["paid_entry_id"],))
             for e in entries:
                 book._remove_posted(db, e, by, reason)
             book.note(db, by, "expense_report_rejected", report=r["id"], person=person(book, r["person_id"])["name"], was=r["status"],
                       **({"reason": _text(reason, 300)} if reason else {}))
-    return {"rejected": r["id"], "removed": [voucher(e) for e in entries], "creative_mode": True,
+    return {"rejected": r["id"], "removed": [voucher(e) for e in entries], "creative_mode": True, **({"to_pay_again": also} if also else {}),
             "note": "Creative mode: the report's bookings are gone and its expenses are unreported again: correct them and report anew."}
 
 
-def mark_paid(book, by, rid, paid_on=None, via="bank", account_code=None):
-    r = report(book, rid)
-    if r["status"] == "paid":
-        raise Refused("ALREADY_PAID", f"Report {rid} is already paid ({r['paid_on']}).")
-    if r["status"] != "approved":
-        raise Refused("NOT_APPROVED", f"Report {rid} waits for approval; it is paid back once approved and booked.")
+def to_pay(book, rids):
+    """The reports one payment covers, each approved and not paid, all of one person's."""
+    rs = [report(book, i) for i in dict.fromkeys(int(x) for x in rids)]
+    if not rs:
+        raise Refused("MISSING", "report_id or report_ids is required.")
+    for r in rs:
+        if r["status"] == "paid":
+            raise Refused("ALREADY_PAID", f"Report {r['id']} is already paid ({r['paid_on']}).")
+        if r["status"] != "approved":
+            raise Refused("NOT_APPROVED", f"Report {r['id']} waits for approval; it is paid back once approved and booked.")
+    if len({r["person_id"] for r in rs}) > 1:
+        raise Refused("SEVERAL_PEOPLE", "These reports are not one person's: a transfer goes to one person. Mark each person's by itself.")
+    return rs
+
+
+def mark_paid(book, by, rids, paid_on=None, via="bank", account_code=None):
+    """One report, or several paid back with one transfer: one verification, as the bank has one row."""
+    many = isinstance(rids, (list, tuple))
+    rs = to_pay(book, rids if many else [rids])
     if via not in ("bank", "salary"):
         raise Refused("BAD_VIA", "via is bank (booked: 2820 against the bank) or salary (paid with the salary; the payroll books it).")
     d = day(paid_on, "paid_on") if paid_on else book.today()
-    p = person(book, r["person_id"])
+    p, total = person(book, rs[0]["person_id"]), sum(r["total_cents"] for r in rs)
+    owed = {}
+    for r in rs:
+        owed[r["liability_account"]] = owed.get(r["liability_account"], 0) + r["total_cents"]
+    ids = ", ".join(str(r["id"]) for r in rs)
+    title = rs[0]["title"] if len(rs) == 1 else f"{len(rs)} utläggsrapporter {p['name']}"
     with book.tx() as db:
         eid = None
         if via == "bank":
             bank = str(account_code or BANK)
             book.need_account(bank)
             book.check_open(d)
-            clean = book.clean_lines([{"account_code": r["liability_account"], "debit_cents": r["total_cents"], "credit_cents": 0},
-                                      {"account_code": bank, "debit_cents": 0, "credit_cents": r["total_cents"]}])
-            eid = book._insert_entry(db, by, f"Utbetalning {r['title']}", d, book.fy_of(d), clean, SERIES, f"utlägg {rid}",
-                                     book._clean_docs([{"label": f"Utläggsredovisning {r['title']}"[:120], "ref": f"expense_report:{rid}"}]), True, "person" if by == "person" else "agent")
-        db.execute("UPDATE expense_reports SET status='paid', paid_on=?, paid_via=?, paid_entry_id=?, paid_by=? WHERE id=?",
-                   (d, via, eid, by, int(rid)))
-        book.note(db, by, "expense_report_paid", eid, report=int(rid), person=p["name"], total_cents=r["total_cents"], via=via)
-    return report_out(book, rid)
+            clean = book.clean_lines([{"account_code": acc, "debit_cents": n, "credit_cents": 0} for acc, n in sorted(owed.items())]
+                                     + [{"account_code": bank, "debit_cents": 0, "credit_cents": total}])
+            eid = book._insert_entry(db, by, f"Utbetalning {title}", d, book.fy_of(d), clean, SERIES, f"utlägg {ids}"[:120],
+                                     book._clean_docs([{"label": f"Utläggsredovisning {r['title']}"[:120], "ref": f"expense_report:{r['id']}"} for r in rs]),
+                                     True, "person" if by == "person" else "agent")
+        for r in rs:
+            db.execute("UPDATE expense_reports SET status='paid', paid_on=?, paid_via=?, paid_entry_id=?, paid_by=? WHERE id=?",
+                       (d, via, eid, by, r["id"]))
+            book.note(db, by, "expense_report_paid", eid, report=r["id"], person=p["name"], total_cents=r["total_cents"], via=via)
+    if not many:
+        return report_out(book, rs[0]["id"])
+    return {"paid": [r["id"] for r in rs], "person": p["name"], "total_cents": total, "paid_on": d, "paid_via": via, "payment": _voucher(book, eid)}
 
 
 def owed_by_person(book):

@@ -186,7 +186,7 @@
         NOT_BOOKED_YET: (w) => "Rapporten visar bara det som är bokfört. " + [
           w.expenses ? w.expenses + " utlägg väntar på att redovisas eller godkännas (" + money(w.input_vat_cents) + " kr moms att dra av" + (w.reverse_charge_vat_cents ? ", " + money(w.reverse_charge_vat_cents) + " kr omvänd moms" : "") + ")." : "",
           w.invoice_drafts ? w.invoice_drafts + " fakturautkast är inte utfärdade (" + money(w.output_vat_cents) + " kr moms)." : ""].filter(Boolean).join(" ") + " Bokför dem eller ta bort dem innan du deklarerar.",
-        REVERSE_CHARGE_WITHOUT_BASE: "Ruta 30–32 har moms men ruta 20–24 är tom: inköpet ligger på ett konto som ingen ruta läser (t.ex. ett kostnadskonto i stället för 4535 tjänst från EU, 4531 utanför EU, 4515 varor från EU). Deklarationen saknar belopp.",
+        REVERSE_CHARGE_WITHOUT_BASE: "Ruta 30–32 har moms men ruta 20–24 är tom: inköpet ligger på ett konto som ingen ruta läser. Låt kostnaden stå kvar och bokför underlaget också: debet 4535 tjänst från EU (4531 utanför EU, 4515 varor från EU), kredit 4599. Deklarationen saknar belopp.",
         REVERSE_CHARGE_BASE_MISMATCH: "Momsen i ruta 30–32 stämmer inte med inköpen i ruta 20–24: en del av ett inköp eller dess moms ligger på ett konto som ingen ruta läser.",
         BASE_WITHOUT_REVERSE_CHARGE: "Ruta 20–24 har inköp där köparen redovisar momsen, men ruta 30–32 är tom. Momsen ska bokas åt båda håll: debet 2645, kredit 2614. Deklarationen saknar belopp.",
         IMPORT_BASE_WITHOUT_VAT: "Ruta 50 har importerade varor men ruta 60–62 är tom: boka importmomsen åt båda håll, debet 2645 och kredit 2615.",

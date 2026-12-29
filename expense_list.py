@@ -116,7 +116,7 @@ def _row(book, cell, a, by_merchant, epoch):
     rc = _norm(cell("reverse_charge")).replace(" ", "_")
     code = by_merchant.get(x["merchant"].lower()) or sheet.text(cell("account_code")) or a.get("account_code")
     if rc not in ("", "none", "nej", "no"):
-        x["reverse_charge"] = rc
+        x |= {"reverse_charge": rc, **({"account_code": code} if code else {})}
     else:
         x |= {"account_code": code, "vat_cents": vat}
     doc = sheet.text(cell("document"))
