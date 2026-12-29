@@ -892,7 +892,7 @@ def t_expense_approve(book, a, caller):
         for i in dict.fromkeys(int(x) for x in a["report_ids"]):
             try:
                 r = t_expense_approve(book, {"report_id": i, "decision": a.get("decision"), "reason": a.get("reason")}, caller)
-                done.append({k: r.get(k) for k in ("id", "title", "status", "total_cents", "verification")})
+                done.append({k: r[k] for k in ("id", "title", "status", "total_cents", "verification", "rejected", "removed", "to_pay_again") if k in r})
             except approvals.Waiting as e:
                 asks += e.result["ask"]
             except Refused as e:
