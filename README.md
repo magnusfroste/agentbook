@@ -244,6 +244,12 @@ Agent:   manage_expenses(action="create", person="Anna Ek", spent_on="2026-10-14
 - **Who approves** is the person's choice: see [Who approves, and how](#who-approves-and-how).
 - AgentBook warns about a receipt missing and about representation without attendees, and `check_books` names reports waiting, money owed, expenses unreported after 45 days and receipts missing.
 
+## Language and country
+
+The page is in Swedish or English: what the book has chosen under *Inställningar* (`language`), else `PAGE_LANG`, else the browser's language, else English. The language changes only the page.
+
+What the book follows is another matter, and it is Sweden: the BAS chart, the VAT return, SIE, K2, INK2 and the filing dates. *Inställningar* shows it as the accounting pack (`se-bas2024`). There is one pack so far; another country would be one of its own, with its chart, returns and dates.
+
 ## Run it
 
 ```bash

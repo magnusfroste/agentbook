@@ -14,7 +14,7 @@ Config (env):
   PUBLIC_URL      https://<your domain>, for the links handed out
   SMTP_URL, SMTP_FROM  the company's mail server, for sending invoices (see mailer.py); without them invoices
                   are downloaded and sent by hand
-  DATA_DIR (/data), PORT (8000), PAGE_LANG (sv|en, else the browser's)
+  DATA_DIR (/data), PORT (8000), PAGE_LANG (sv|en, else the browser's; a book can have its own, in its settings)
 """
 import base64
 import contextvars
@@ -48,7 +48,7 @@ import sie
 import tools
 from ledger import Refused
 
-SERVER_NAME, SERVER_VERSION = "agentbook", "0.25.1"
+SERVER_NAME, SERVER_VERSION = "agentbook", "0.26.0"
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 SECRET = (os.environ.get("LINK_SECRET") or secrets.token_hex(32)).encode()
 OPERATOR = os.environ.get("OPERATOR_TOKEN", "")
@@ -477,8 +477,9 @@ class Handler(BaseHTTPRequestHandler):
     def say(self, status, **fields):
         return self.send(status, json.dumps(fields, ensure_ascii=False).encode())
 
-    def lang(self):
-        return page.language(self.headers.get("Accept-Language"), PAGE_LANG)
+    def lang(self, b=None):
+        """The book's own language where one is chosen; else PAGE_LANG, else the browser's, else English."""
+        return (b.setting("language") if b else "") or page.language(self.headers.get("Accept-Language"), PAGE_LANG)
 
     def session_cookie(self, b):
         return cookie("book", sign("s", b.slug, book_code(b.slug)[:12], seconds=SESSION_DAYS * 86400), SESSION_DAYS * 86400)
@@ -559,7 +560,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, raw, "application/zip", {"Content-Disposition": f'attachment; filename="{name}"'})
             raw, name, _ = annual.render(b, fy, kind == "arc2")
         except Refused as e:
-            return self.html(422, page.message_page(self.lang(), page.TEXT[self.lang()]["not_yet"], str(e)))
+            return self.html(422, page.message_page(self.lang(b), page.TEXT[self.lang(b)]["not_yet"], str(e)))
         return self.send(200, raw, "application/pdf", {"Content-Disposition": f'inline; filename="{name}"', "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'"})
 
     def kept_file(self, b, fid):
@@ -638,7 +639,7 @@ class Handler(BaseHTTPRequestHandler):
             if not b:
                 t = page.TEXT[self.lang()]
                 return self.html(401, page.message_page(self.lang(), t["expired"], t["expired_text"]))
-            return self.html(200, page.book_page(self.lang(), b.setting("company_name") or b.slug))
+            return self.html(200, page.book_page(self.lang(b), b.setting("company_name") or b.slug))
         if path.startswith("/document/"):  # a file of the book, for the person whose book it is
             b = session_book(self)
             if not b or not path[10:].isdigit():

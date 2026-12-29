@@ -57,6 +57,10 @@
           signers: "Vem som skriver under.", balance: "Balansräkningen går inte ihop.", year_ended: "Året är inte slut.", year_end: "Bokslutet är inte klart.", sign_date: "Underskriftsdagen ligger före årets slut.", years: (y) => y + " i flerårsöversikten.",
           block: (t, asked) => t + (asked ? ": svara ja eller nej." : ": text saknas.") },
       },
+      vatPer: ["Varje månad", "Varje kvartal", "En gång om året", "Inte momsregistrerat"], lang: "Språk", langAuto: "Som webbläsaren",
+      pack: { title: "Bokföringspaket", hint: "det här kör boken", country: "Land", se: "Sverige", chart: "Kontoplan", counts: (p) => p.accounts + " konton, " + p.accounts_active + " aktiva" + (p.accounts_added ? ", " + p.accounts_added + " egna eller importerade" : ""),
+        templates: "Konteringsmallar", vat: "Momsdeklaration", tax: "Inkomstdeklaration", report: "Årsredovisning", file: "Filformat", who: "Datum och regler från", currency: "Valuta",
+        note: "Boken är byggd för svenska regler. Fler länder finns inte än, men skulle bli egna paket. Språket ändrar bara sidan: konton, blanketter och årsredovisning är på svenska." },
       ye: {
         title: "Bokslut", done: "Året är klart.", confirm: "Kontrollerat", book: "Bokför", loss: "Underskott kvar från förra deklarationen (kr, 0 om inget)", use: "Räkna om",
         waits: "Väntar på stegen före.", closeNow: "Stäng", tax: "Så räknas skatten",
@@ -340,6 +344,10 @@
           signers: "Who signs.", balance: "The balance sheet does not balance.", year_ended: "The year has not ended.", year_end: "The year-end is not finished.", sign_date: "The day of signing is before the year's end.", years: (y) => y + " in the overview.",
           block: (t, asked) => t + (asked ? ": answer yes or no." : ": the text is missing.") },
       },
+      vatPer: ["Every month", "Every quarter", "Once a year", "Not registered for VAT"], lang: "Language", langAuto: "Same as the browser",
+      pack: { title: "Accounting pack", hint: "what this book runs on", country: "Country", se: "Sweden", chart: "Chart of accounts", counts: (p) => p.accounts + " accounts, " + p.accounts_active + " active" + (p.accounts_added ? ", " + p.accounts_added + " added or imported" : ""),
+        templates: "Posting templates", vat: "VAT return", tax: "Tax return", report: "Annual report", file: "File format", who: "Dates and rules from", currency: "Currency",
+        note: "The book is built for Swedish rules. There are no other countries yet; each would be a pack of its own. The language changes only this page: accounts, forms and the annual report are in Swedish." },
       ye: { title: "Year-end", done: "The year is done.", confirm: "Checked", book: "Book", loss: "Loss left in the last tax return (kr, 0 if none)", use: "Recompute",
         waits: "Waits for the steps before.", closeNow: "Close", tax: "How the tax is computed", text: {},
         name: { year_ended: "The year has ended", no_drafts: "No drafts left", expenses_booked: "Expenses are booked", bank_rows_booked: "The bank statement is booked", plans_booked: "Accruals and depreciation are booked", invoices_issued: "Invoices are issued",
@@ -2003,7 +2011,7 @@
     search.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(load, 250); });
     fill(main, h("div", { class: "toolbar" }, search,
       h("label", { class: "row small muted" }, h("input", { type: "checkbox", onchange: (e) => { all = e.target.checked; load(); } }), L.includeInactive)),
-    card(L.accounts, null, list));
+    card(L.accounts, (await api("manage_book_settings", { action: "get" })).accounting_pack.chart, list));
     await load();
   };
 
@@ -2093,7 +2101,7 @@
   VIEWS.settings = async () => {
     const [st, tpl] = await Promise.all([api("manage_book_settings", { action: "get" }),
       api("manage_accounting_template", { action: "list", limit: 200 })]);
-    const s = st.settings;
+    const s = st.settings, pk = st.accounting_pack;
     const field = (key, label, input) => h("label", null, h("span", null, label), input);
     const inp = (key) => h("input", { type: "text", name: key, value: s[key] || "" });
     const sel = (key, opts) => h("select", { name: key }, opts.map(([v, t]) => h("option", { value: v, selected: s[key] === v }, t)));
@@ -2101,14 +2109,18 @@
       e.preventDefault();
       const data = { action: "set" };
       new FormData(form).forEach((v, k) => { data[k] = v; });
-      if (await act(() => api("manage_book_settings", data), L.saved)) { await refreshCtx(); frame(); show(); }
+      if (await act(() => api("manage_book_settings", data), L.saved)) {
+        if (data.language !== (s.language || "")) { location.reload(); return; }
+        await refreshCtx(); frame(); show();
+      }
     } },
     field("company_name", L.company, inp("company_name")), field("org_number", L.orgnr, inp("org_number")),
     field("legal_form", L.legal, sel("legal_form", [["", "—"], ["AB", "Aktiebolag (AB)"], ["EF", "Enskild firma (EF)"], ["HB", "Handelsbolag (HB)"], ["KB", "Kommanditbolag (KB)"], ["EK", "Ekonomisk förening"], ["IF", "Ideell förening"]])),
-    field("vat_period", L.vatp, sel("vat_period", [["monthly", "månad / monthly"], ["quarterly", "kvartal / quarterly"], ["yearly", "år / yearly"], ["none", "—"]])),
+    field("vat_period", L.vatp, sel("vat_period", [["monthly", L.vatPer[0]], ["quarterly", L.vatPer[1]], ["yearly", L.vatPer[2]], ["none", L.vatPer[3]]])),
     field("eu_trade", L.euTrade, sel("eu_trade", [["", "—"], ["yes", L.yes], ["no", L.no]])),
     field("fiscal_start_month", L.startMonth, sel("fiscal_start_month", MONTHS.map((m, i) => [String(i + 1), m]))),
     field("time_zone", L.tz, inp("time_zone")),
+    field("language", L.lang, sel("language", [["", L.langAuto], ["sv", "Svenska"], ["en", "English"]])),
     field("agent_posting", L.agentPosting, sel("agent_posting", [["direct", L.direct], ["draft", L.asDraft]])),
     h("button", { class: "btn primary", type: "submit" }, L.save));
 
@@ -2147,7 +2159,7 @@
     } },
     field("address", L.address, inp("address")),
     h("div", { class: "grid two" }, field("postal_code", L.postal, inp("postal_code")), field("city", L.city, inp("city"))),
-    h("div", { class: "grid two" }, field("vat_number", L.vatNo, inp("vat_number")), field("f_skatt", L.fskatt, sel("f_skatt", [["yes", "Ja / yes"], ["no", "Nej / no"]]))),
+    h("div", { class: "grid two" }, field("vat_number", L.vatNo, inp("vat_number")), field("f_skatt", L.fskatt, sel("f_skatt", [["yes", L.yes], ["no", L.no]]))),
     field("registered_office", L.seat, inp("registered_office")),
     h("div", { class: "grid two" }, field("bankgiro", L.bankgiro, inp("bankgiro")), field("plusgiro", L.plusgiro, inp("plusgiro"))),
     h("div", { class: "grid two" }, field("iban", L.iban, inp("iban")), field("bic", L.bic, inp("bic"))),
@@ -2181,6 +2193,9 @@
     fill(main, h("div", { class: "grid two" },
       h("div", { class: "grid" }, card(L.settings, null, form), card(L.invoicing, L.invoicingHint, inv)),
       h("div", { class: "grid" },
+        card(L.pack.title, L.pack.hint, h("dl", { class: "facts" }, [[L.pack.country, L.pack[pk.country.toLowerCase()] || pk.country], [L.pack.chart, pk.chart + " · " + L.pack.counts(pk)], [L.pack.templates, String(pk.templates)],
+          [L.pack.vat, pk.vat_return], [L.pack.tax, pk.tax_return], [L.pack.report, pk.annual_report], [L.pack.file, pk.exchange], [L.pack.currency, s.currency], [L.pack.who, pk.authority]]
+          .map(([k, v]) => [h("dt", null, k), h("dd", null, v)])), h("p", { class: "small muted" }, L.pack.note)),
         card(L.ap.title, L.ap.hint, ap),
         card(L.sieImport, null, h("p", { class: "small muted" }, L.sieImportHint), file, plan),
         card(L.sieExport, null, h("p", { class: "small muted" }, L.sieExportHint),
