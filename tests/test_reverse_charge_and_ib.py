@@ -188,6 +188,14 @@ class OneTransfer(unittest.TestCase):
         self.assertEqual(self.b.q1("SELECT SUM(credit_cents - debit_cents) FROM lines WHERE account_code='2820'")[0], 10700)
         self.pay(self.r[0])
 
+    def test_sending_several_back_says_which(self):
+        r = self.report("Bo", "2026-10", 900)
+        T["manage_expenses"](self.b, {"action": "create", "person": "Bo", "spent_on": "2026-09-05", "merchant": "Butik", "purpose": "Kabel",
+                                      "total_cents": 100, "account_code": "5410"}, "a")
+        w = T["generate_monthly_expense_report"](self.b, {"person": "Bo", "month": "2026-09"}, "a")["id"]
+        got = T["approve_expense_report"](self.b, {"report_ids": [w, r], "decision": "reject"}, "a")
+        self.assertEqual((got["done"], got["reports"], got["failed"][0]["report_id"]), (1, [{"rejected": w}], r))
+
 
 class OpeningBalances(unittest.TestCase):
     def setUp(self):
