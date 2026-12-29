@@ -49,6 +49,9 @@ EMPTIED = ("bank_match_entries", "bank_matches", "bank_rows", "bank_statements",
            "invoice_lines", "invoices", "customers", "expenses", "expense_reports", "expense_people", "attachments", "files", "lines", "entries",
            "opening_balances", "stated_openings", "periods", "filings", "year_reports")
 STAYS = ("accounts", "templates", "tax_boxes", "settings", "fiscal_years", "agent_keys", "agent_seen", "history", "approvals")
+# What the book follows. One country so far; another would be a pack of its own, with its chart, returns and dates.
+PACK = {"id": "se-bas2024", "country": "SE", "chart": "BAS 2024", "vat_return": "SKV 4700 (2026)", "tax_return": "INK2 (2025, 2026)", "annual_report": "K2 (BFNAR 2016:10)",
+        "exchange": "SIE 4", "authority": "Skatteverket, Bolagsverket"}
 GUARDS = ("posted_is_final_update", "posted_is_final_delete", "posted_lines_insert", "posted_lines_update",
           "posted_lines_delete", "closed_month_delete")
 SLUG = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?")
@@ -64,6 +67,7 @@ SETTINGS = {
     "company_name": ("", None, "The company's name, as on the annual report"),
     "org_number": ("", r"(\d{6}-?\d{4})?", "Organisationsnummer, NNNNNN-NNNN"),
     "currency": ("SEK", r"[A-Z]{3}", "Reporting currency"),
+    "language": ("", r"(sv|en)?", "The book page's language: sv, en, or empty for the browser's (English when that is neither)"),
     "fiscal_start_month": ("1", r"([1-9]|1[0-2])", "Month 1-12 the fiscal year starts in"),
     "vat_period": ("quarterly", r"monthly|quarterly|yearly|none", "How often VAT is declared (none: not VAT-registered)"),
     "eu_trade": ("", r"(yes|no)?", "Buys OR sells goods or services across a border to another EU country (yes/no); one "
@@ -608,6 +612,12 @@ class Book:
     def note(self, db, by, action, entry_id=None, **detail):
         db.execute("INSERT INTO history(at, by, action, entry_id, detail) VALUES (?,?,?,?,?)",
                    (now_utc(), by, action, entry_id, json.dumps(detail, ensure_ascii=False) if detail else None))
+
+    def pack(self):
+        """The accounting pack, and how much of its chart this book uses."""
+        n = self.q1("SELECT COUNT(*), SUM(active), SUM(origin<>'bas') FROM accounts")
+        return PACK | {"accounts": n[0], "accounts_active": n[1] or 0, "accounts_added": n[2] or 0,
+                       "templates": self.q1("SELECT COUNT(*) FROM templates WHERE active=1")[0]}
 
     def year_report(self, fy, kind):
         r = self.q1("SELECT data FROM year_reports WHERE fiscal_year=? AND kind=?", (int(fy), kind))

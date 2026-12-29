@@ -21,7 +21,7 @@ import reports
 import sie
 import vat_se
 import yearend
-from ledger import PERSON_SETTINGS, SETTINGS, TEMPLATE_CATEGORIES, TYPES, Refused, day, month_of
+from ledger import PACK, PERSON_SETTINGS, SETTINGS, TEMPLATE_CATEGORIES, TYPES, Refused, day, month_of
 
 PERSON = "person"
 
@@ -186,6 +186,7 @@ def t_context(book, a, caller):
     out = {
         "book": book.slug, "company": s["company_name"] or None, "org_number": s["org_number"] or None,
         "legal_form": s["legal_form"] or None, "today": today, "time_zone": s["time_zone"], "currency": s["currency"],
+        "accounting_pack": PACK["id"],
         "fiscal_year": {"key": fy, "from": frm, "to": to}, "fiscal_start_month": int(s["fiscal_start_month"]),
         "this_month": {"month": today[:7], "status": "closed" if today[:7] in closed else "open"},
         "last_closed_month": closed[-1] if closed else None,
@@ -231,7 +232,7 @@ def next_deadlines(cal):
 def t_settings(book, a, caller):
     action = a.get("action") or "get"
     if action == "get":
-        return {"settings": book.settings(), "approvals_now": approvals.modes(book), "what": {k: v[2] for k, v in SETTINGS.items()}}
+        return {"settings": book.settings(), "accounting_pack": book.pack(), "approvals_now": approvals.modes(book), "what": {k: v[2] for k, v in SETTINGS.items()}}
     if action == "set":
         changes = {k: a[k] for k in SETTINGS if k in a}
         if not changes:

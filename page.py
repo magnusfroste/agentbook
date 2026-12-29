@@ -1,5 +1,5 @@
 """The person's page: a shell that loads static/app.js and static/app.css, and short message pages.
-Swedish or English, after the browser (or PAGE_LANG)."""
+Swedish or English: the book's own choice, else PAGE_LANG, else the browser's."""
 import hashlib
 import html
 import os
