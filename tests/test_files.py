@@ -9,6 +9,7 @@ import re
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import zipfile
 from http.server import ThreadingHTTPServer
@@ -325,7 +326,12 @@ class Http(unittest.TestCase):
         r, raw = self.go("GET", self.path(link))
         self.assertEqual((r.status, r.getheader("Content-Type"), int(r.getheader("Content-Length"))), (200, "application/zip", len(raw)))
         self.assertIn("arkiv.json", zipfile.ZipFile(io.BytesIO(raw)).namelist())
-        self.assertFalse([n for n in os.listdir(os.path.join(self.b.dir, "uploads")) if n.startswith("zip-")])
+        left = lambda: [n for n in os.listdir(os.path.join(self.b.dir, "uploads")) if n.startswith("zip-")]
+        for _ in range(50):  # the server takes it away after the answer has gone out
+            if not left():
+                break
+            time.sleep(0.05)
+        self.assertFalse(left())
         new = ledger.book("filweb2")
         up = T["create_upload_link"](new, {"purpose": "archive"}, "claude")
         r, got = self.go("POST", self.path(up["upload_url"]), raw)
