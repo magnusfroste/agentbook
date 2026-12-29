@@ -21,7 +21,7 @@ VERSION = hashlib.sha256(JS + CSS + b"".join(body for body, _ in ICONS.values())
 
 TEXT = {
     "sv": {"home": "Här förs bokföring av agenter. Den som äger böckerna öppnar dem med sin personliga länk.",
-           "expired": "Länken fungerar inte", "expired_text": "Länken är fel eller gammal. Be om en ny.",
+           "not_yet": "Inte klart än", "expired": "Länken fungerar inte", "expired_text": "Länken är fel eller gammal. Be om en ny.",
            "link_expired": "Nedladdningslänken har gått ut (den gäller en timme). Be agenten om en ny.",
            "pitch": "Bokföring som din agent sköter över MCP, med en sida för den som äger böckerna.",
            "points": ["Agenten bokför verifikationer med underlag, gör momsdeklarationen, stänger månader och skriver fakturor som PDF.",
@@ -34,7 +34,7 @@ TEXT = {
            "wrong": "Det gick inte att öppna", "wrong_text": "Koden är fel. Kontrollera att hela koden kom med.",
            "books": "Böcker", "books_text": "Öppna en bok, eller kopiera dess länk till den som äger den."},
     "en": {"home": "Books kept by agents. The owner of the books opens them with their personal link.",
-           "expired": "The link does not work", "expired_text": "The link is wrong or old. Ask for a new one.",
+           "not_yet": "Not ready yet", "expired": "The link does not work", "expired_text": "The link is wrong or old. Ask for a new one.",
            "link_expired": "The download link has run out (it lasts an hour). Ask the agent for a new one.",
            "pitch": "Bookkeeping your agent keeps over MCP, with a page for the person whose books they are.",
            "points": ["The agent books verifications with their documents, prepares the VAT return, closes months and writes invoices as PDF.",

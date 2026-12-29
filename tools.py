@@ -4,12 +4,14 @@ import json
 import os
 import re
 
+import annual
 import approvals
 import archive
 import bank
 import expense_list
 import expenses
 import files
+import ink2
 import invoicing
 import ledger
 import mailer
@@ -536,6 +538,39 @@ def t_periods(book, a, caller):
 def t_year_end(book, a, caller):
     return yearend.checklist(book, a.get("fiscal_year"), a.get("tax_loss_carryforward_cents"), a.get("tax_adjustments_cents"),
                              a.get("confirmed"))
+
+
+def _year_of(book, a):
+    """The year asked for; else the latest that has ended, until its year-end is done."""
+    return yearend.pick_year(book, a.get("fiscal_year") or yearend.year_to_close(book))["fiscal_year"]
+
+
+def t_income_tax(book, a, caller):
+    fy, act = _year_of(book, a), a.get("action") or "get"
+    if act == "set":
+        return ink2.save(book, caller, fy, a)
+    if act == "file":
+        r = ink2.compute(book, fy)
+        ink2.sru(book, fy)
+        return {"fiscal_year": fy, "period": r["period"], "link": ink2.LINK["sru"](book.slug, fy), "ready": r["ready"], "ask_person": r["ask_person"],
+                "checks": [c for c in r["checks"] if not c["ok"]],
+                "note": "A zip with INFO.SRU and BLANKETTER.SRU, for the person: unpack it, try the files in the test function at skatteverket.se/filoverforing, send them "
+                        "there, and sign on Mina sidor. Nothing is filed until the person has signed. Then record it with manage_statutory_filing."}
+    return ink2.compute(book, fy)
+
+
+def t_annual_report(book, a, caller):
+    fy, act = _year_of(book, a), a.get("action") or "get"
+    if act == "set":
+        return annual.save(book, caller, fy, a)
+    if act == "pdf":
+        certified = bool(a.get("certified"))
+        _, name, r = annual.render(book, fy, certified)
+        return {"fiscal_year": fy, "file": name, "link": annual.LINK["certified" if certified else "report"](book.slug, fy), "draft": r["draft"], "missing": r["missing"],
+                "note": "For the person to read, every word: the board answers for it. " + (
+                    "The copy for Bolagsverket: a board member or the VD signs the fastställelseintyg on it; it is due seven months after the year's end." if certified else
+                    "It is marked UTKAST until nothing is missing." if r["draft"] else "Print and sign it. After the annual general meeting, make the copy for Bolagsverket with certified=true and agm_date.")}
+    return annual.view(book, fy)
 
 
 def t_month_checklist(book, a, caller):
@@ -1140,11 +1175,37 @@ TOOLS = [
     ("year_end_checklist", t_year_end, True,
      "The year-end (årsbokslut) step by step: what is done and what is left, in the order it must be done, with the VAT settlement, "
      "the company tax and the result to equity as entries ready to book. Default: the latest year that has ended, until all of it is done. "
-     "Do next, then call it again. Reads only. Ask the person about the ask steps and pass what they say: confirmed (the steps they "
+     "Do next, then call it again. Reads only. The tax return (income_tax_return) and the annual report (annual_report) follow from it. Ask the person about the ask steps and pass what they say: confirmed (the steps they "
      "have answered for), tax_loss_carryforward_cents (loss left in the last tax return, positive), tax_adjustments_cents (other additions to the taxable "
      "result, negative for deductions).",
      schema({"fiscal_year": FY, "tax_loss_carryforward_cents": I, "tax_adjustments_cents": I,
              "confirmed": {"type": "array", "items": {"type": "string", "enum": list(yearend.CONFIRM)}}})),
+    ("income_tax_return", t_income_tax, False,
+     "Inkomstdeklaration 2 for an aktiebolag, box by box from the books: page 1, the accounts (INK2R) and the tax adjustments (INK2S), and the SRU files for "
+     "Skatteverket's Filöverföring. get gives the boxes, ask_person (what only the person knows: ask it all at once) and checks. set keeps the answers for the year: "
+     "loss_cents, fund_value_cents, share_loss_cents, assisted, audited, and boxes={'4.13+': öre} for what the books cannot tell. The answers also go into the year-end's "
+     "tax. file gives the person a link to the files. Never answer for the person, and nothing is filed from here.",
+     schema({"action": {"type": "string", "enum": ["get", "set", "file"]}, "fiscal_year": FY,
+             **{k: {"type": ["integer", "null"], "description": v} for k, v in ink2.AMOUNTS.items()},
+             **{k: {"type": ["boolean", "null"], "description": v} for k, v in ink2.ANSWERS.items()},
+             "goods": {"type": ["string", "null"], "enum": ["handelsvaror", "råvaror", None], "description": "What is bought on 40xx is sold on as it is, or used in the work"},
+             "boxes": {"type": "object", "description": "INK2S boxes set by hand, {box: öre, positive}; null takes one back"}})),
+    ("annual_report", t_annual_report, False,
+     "The annual report (årsredovisning) of a small aktiebolag after K2, as a PDF to sign. The statements, notes on assets, equity and key figures come from the books. The rest "
+     "is blocks: get lists each with status (required and ask: K2 wants it here; suggested: the figures or the line of business speak for it, with why; optional), a starting text and "
+     "what is missing. Work like this: set industry, get, then propose to the person which blocks fit THIS company and write their texts, in Swedish, short and factual, from what you know "
+     "and what the person tells you; never make up facts. set takes blocks={key: 'text' or false}, figures (key figures the book computes) and own_figures (such as "
+     "beläggningsgrad), custom=[{part: business, events or other_notes, title, text}] for what no block covers, years for the four-year overview, employees, dividend_cents, "
+     "signers, place, sign_date, agm_date. pdf gives the link; certified=true the copy for Bolagsverket after the annual general meeting. K2 allows no other headings or rows in the statements.",
+     schema({"action": {"type": "string", "enum": ["get", "set", "pdf"]}, "fiscal_year": FY, "industry": {"type": "string", "enum": list(annual.INDUSTRIES)},
+             "blocks": {"type": "object", "description": "{key: text, or false for no, or {use, text}}"}, "figures": {"type": "array", "items": {"type": "string", "enum": list(annual.FIGURES)}},
+             "own_figures": {"type": "array", "items": {"type": "object"}, "description": "[{label: 'Beläggningsgrad (%)', values: {'2026': 82}}]: all of them, replaces those kept"},
+             "custom": {"type": "array", "items": {"type": "object"}, "description": "[{part, title, text}]: all of them, replaces those kept"},
+             "years": {"type": "object", "description": "{'2024': {net_sales_cents, result_cents (after financial items), solidity_percent}} for years not in the book, or {none: true}"},
+             "previous": {"type": "object", "description": "The year before's income statement when it is not in the book: {net_sales: öre, external: -öre, tax: -öre, ...}"},
+             "employees": {"type": ["number", "null"], "description": "Average number of employees"}, "dividend_cents": {"type": ["integer", "null"], "description": "Proposed dividend, whole kronor"},
+             "signers": {"type": "array", "items": {"type": "object"}, "description": "[{name, role}]: the whole board, and the VD"}, "place": S, "sign_date": DATE, "agm_date": DATE,
+             "certified": B})),
     ("month_close_checklist", t_month_checklist, True,
      "The month-end (månadsbokslut): what to go through before closing a month. blocking stops the close: the month has not ended, an earlier one is "
      "open, drafts, a plan's part not booked. look_at does not, but a careful close settles it or asks the person: does the book agree with the bank "

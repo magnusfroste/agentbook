@@ -38,6 +38,21 @@
       voucher: "Ver", date: "Datum", text: "Text", amount: "Belopp", docs: "Underlag", status: "Status",
       draft: "utkast", posted: "bokförd", search: "Sök text eller referens", all: "Alla", onlyDrafts: "Utkast",
       onlyPosted: "Bokförda", withoutDocs: "Utan underlag", account: "Konto", debit: "Debet", credit: "Kredit",
+      paper: {
+        ink: "Inkomstdeklaration 2", over: "Överskott", under: "Underskott", tax: "Bolagsskatt", booked: "bokförd skatt", kr: "kr", all: "Visa alla rutor", box: "Ruta", byHand: "satt för hand",
+        sru: "Ladda ner filerna till Skatteverket", sruHint: "En zip med två filer. Packa upp den, prova filerna i testfunktionen på skatteverket.se/filoverforing, skicka dem där och skriv under på Mina sidor. Inget skickas härifrån.",
+        asks: { LOSS: "Hur stort underskott finns kvar från förra deklarationen (ruta 1.2)? 0 om inget.", FUNDS: "Vad var bolagets fondandelar värda den 1 januari (marknadsvärde, i bankens årsbesked)? 0,4 % av det beskattas. 0 om det inte var fonder.",
+          SHARE_LOSSES: "Finns det sparade förluster på aktier eller fonder från tidigare år? De minskar den skattepliktiga vinsten. 0 om inga.", RESERVE_RATE: "Schablonintäkten på periodiseringsfonder (ruta 4.6a) saknar räntesats för året.",
+          ASSISTED: "Har en redovisningskonsult hjälpt till med årsredovisningen?", AUDITED: "Har årsredovisningen reviderats?" }, answered: "Svar", yes: "Ja", no: "Nej", save: "Spara",
+        ar: "Årsredovisning (K2)", draft: "Utkast", ready: "Klar att skriva under", left: "Kvar att göra", open: "Öppna som PDF", certified: "Exemplar till Bolagsverket", industry: "Bransch", pick: "Välj bransch",
+        industryHint: "Branschen avgör vilka block som föreslås. Agenten kan skriva texterna, du bestämmer.", req: "Krävs", ask: "Fråga", sug: "Föreslås", own: "Eget", opt: "Valbart", more: "Fler block", none: "Finns inte",
+        figures: "Nyckeltal utöver de tre som alltid är med", sugFig: "föreslås", ideas: "Egna nyckeltal som brukar passa: ", people: "Medelantal anställda", dividend: "Utdelning som föreslås (kr)", place: "Ort", signed: "Underskriftsdag",
+        agm: "Årsstämmans dag", signers: "Vem skriver under: namn, roll. En per rad.", years: "Tidigare år i flerårsöversikten", sales: "Nettoomsättning", result: "Resultat efter finansiella poster", solid: "Soliditet %",
+        details: "Uppgifter och underskrifter", below: "fyll i nedan", starting: "Använd förslaget", add: "Ta med", notK2: "Den här delen gäller aktiebolag.",
+        lack: { registered_office: "Bolagets säte saknas (Inställningar).", company: "Bolagets namn eller organisationsnummer saknas (Inställningar).", previous: "Förra årets resultaträkning finns inte i boken. Agenten kan lägga in den.",
+          signers: "Vem som skriver under.", balance: "Balansräkningen går inte ihop.", year_ended: "Året är inte slut.", year_end: "Bokslutet är inte klart.", sign_date: "Underskriftsdagen ligger före årets slut.", years: (y) => y + " i flerårsöversikten.",
+          block: (t, asked) => t + (asked ? ": svara ja eller nej." : ": text saknas.") },
+      },
       ye: {
         title: "Bokslut", done: "Året är klart.", confirm: "Kontrollerat", book: "Bokför", loss: "Underskott kvar från förra deklarationen (kr, 0 om inget)", use: "Räkna om",
         waits: "Väntar på stegen före.", closeNow: "Stäng", tax: "Så räknas skatten",
@@ -302,6 +317,21 @@
       voucher: "No.", date: "Date", text: "Text", amount: "Amount", docs: "Docs", status: "Status",
       draft: "draft", posted: "posted", search: "Search text or reference", all: "All", onlyDrafts: "Drafts",
       onlyPosted: "Posted", withoutDocs: "Without document", account: "Account", debit: "Debit", credit: "Credit",
+      paper: {
+        ink: "Tax return (INK2)", over: "Taxable profit", under: "Taxable loss", tax: "Company tax", booked: "tax booked", kr: "kr", all: "Show every box", box: "Box", byHand: "set by hand",
+        sru: "Download the files for Skatteverket", sruHint: "A zip with two files. Unpack it, try the files in the test function at skatteverket.se/filoverforing, send them there and sign on Mina sidor. Nothing is sent from here.",
+        asks: { LOSS: "How much loss is left in the last tax return (box 1.2)? 0 if none.", FUNDS: "What were the company's fund units worth on 1 January (market value)? 0.4 % of it is taxed. 0 if none were funds.",
+          SHARE_LOSSES: "Are there saved losses on shares or funds from earlier years? They lower the taxable gain. 0 if none.", RESERVE_RATE: "Box 4.6a (periodiseringsfonder) lacks the year's rate.",
+          ASSISTED: "Has an accounting consultant helped with the annual report?", AUDITED: "Has the annual report been audited?" }, answered: "Answers", yes: "Yes", no: "No", save: "Save",
+        ar: "Annual report (K2)", draft: "Draft", ready: "Ready to sign", left: "Left to do", open: "Open as PDF", certified: "Copy for Bolagsverket", industry: "Line of business", pick: "Choose",
+        industryHint: "It decides which blocks are suggested. The agent can write the texts, you decide. The report itself is in Swedish, as the law says.", req: "Required", ask: "Question", sug: "Suggested", own: "Own", opt: "Optional", more: "More blocks", none: "Does not apply",
+        figures: "Key figures beside the three that are always there", sugFig: "suggested", ideas: "Own key figures that often fit: ", people: "Average number of employees", dividend: "Proposed dividend (kr)", place: "Place", signed: "Day of signing",
+        agm: "Day of the annual general meeting", signers: "Who signs: name, role. One per line.", years: "Earlier years in the overview", sales: "Net sales", result: "Result after financial items", solid: "Solidity %",
+        details: "Details and signatures", below: "fill in below", starting: "Use the suggestion", add: "Include", notK2: "This part is for an aktiebolag.",
+        lack: { registered_office: "The registered office is missing (Settings).", company: "The company's name or org number is missing (Settings).", previous: "Last year's income statement is not in the book. The agent can add it.",
+          signers: "Who signs.", balance: "The balance sheet does not balance.", year_ended: "The year has not ended.", year_end: "The year-end is not finished.", sign_date: "The day of signing is before the year's end.", years: (y) => y + " in the overview.",
+          block: (t, asked) => t + (asked ? ": answer yes or no." : ": the text is missing.") },
+      },
       ye: { title: "Year-end", done: "The year is done.", confirm: "Checked", book: "Book", loss: "Loss left in the last tax return (kr, 0 if none)", use: "Recompute",
         waits: "Waits for the steps before.", closeNow: "Close", tax: "How the tax is computed", text: {},
         name: { year_ended: "The year has ended", no_drafts: "No drafts left", expenses_booked: "Expenses are booked", bank_rows_booked: "The bank statement is booked", plans_booked: "Accruals and depreciation are booked", invoices_issued: "Invoices are issued",
@@ -1723,6 +1753,101 @@
     fill(el, card(L.ye.title, c.label, c.done ? h("div", { class: "note good" }, L.ye.done) : null, c.steps.map(row)));
   }
 
+  // --- the tax return and the annual report: the books' figures, and what only people can add -------------------
+  const whole = (n) => money(n * 100).replace(/[.,]00$/, "");
+  async function taxReturn(el) {
+    const P = L.paper, load = (r) => draw(r);
+    const set = async (a) => { const r = await act(() => api("income_tax_return", { action: "set", fiscal_year: S.fy, ...a }), L.saved); if (r) load(r); };
+    const question = (q) => {
+      const text = P.asks[q.code] || q.text;
+      if (q.key === "boxes") return h("div", { class: "check info" }, h("span", { class: "mark2" }, "?"), h("div", { class: "grow" }, text));
+      if (q.code === "ASSISTED" || q.code === "AUDITED") {
+        return h("div", { class: "check info" }, h("span", { class: "mark2" }, "?"), h("div", { class: "grow" }, text, h("div", { class: "row" },
+          h("button", { class: "btn small", onclick: () => set({ [q.key]: true }) }, P.yes), h("button", { class: "btn small", onclick: () => set({ [q.key]: false }) }, P.no))));
+      }
+      const inp = h("input", { inputmode: "decimal", class: "short", "aria-label": text });
+      return h("div", { class: "check info" }, h("span", { class: "mark2" }, "?"), h("div", { class: "grow" }, text,
+        h("form", { class: "row", onsubmit: (e) => { e.preventDefault(); const n = parseKr(inp.value); if (n !== null && n >= 0) set({ [q.key]: n }); } }, inp, h("button", { class: "btn small" }, P.save))));
+    };
+    const boxes = (rows) => rows.map((x) => h("tr", null, h("td", { class: "code" }, x.box), h("td", { class: "wrap" }, x.label, x.by_hand ? h("span", { class: "small muted" }, " · " + P.byHand) : null),
+      h("td", { class: "num" }, (x.sign === "-" ? "−" : "") + whole(x.kr))));
+    function draw(r) {
+      const top = r.page_1[0], tax = r.checks.find((c) => c.code === "TAX_BOOKED");
+      fill(el, card(P.ink, r.period, h("p", null, (r.taxable_kr >= 0 ? P.over : P.under) + " ", h("strong", null, whole(top.kr) + " " + P.kr), " · " + P.tax + " ", h("strong", null, whole(r.tax_kr) + " " + P.kr),
+          tax && !tax.ok ? h("span", { class: "muted" }, " (" + P.booked + " " + whole(r.tax_booked_kr) + " " + P.kr + ")") : null),
+        r.ask_person.map(question),
+        h("details", { class: "section-gap" }, h("summary", null, P.all), h("div", { class: "table-wrap" }, h("table", { class: "boxes" }, h("tbody", null, boxes(r.page_1), boxes(r.schedule_INK2R), boxes(r.adjustments_INK2S), boxes(r.information_INK2S))))),
+        h("div", { class: "row section-gap" }, h("a", { class: "btn small", href: "/export/ink2?fiscal_year=" + S.fy }, P.sru)), h("p", { class: "small muted" }, P.sruHint)));
+    }
+    try { load(await api("income_tax_return", { fiscal_year: S.fy })); } catch (e) { fill(el, card(P.ink, null, h("p", { class: "muted" }, e.message))); }
+  }
+  async function annualReport(el) {
+    const P = L.paper, opened = {};
+    const set = async (a) => { const r = await act(() => api("annual_report", { action: "set", fiscal_year: S.fy, ...a }), L.saved); if (r) draw(r); };
+    const tag = { required: [P.req, "draft"], ask: [P.ask, "draft"], suggested: [P.sug, "good"], optional: [P.opt, ""], own: [P.own, ""] };
+    function block(b) {
+      const area = h("textarea", { rows: 3, "aria-label": b.title, placeholder: b.starting_text || "" });
+      area.value = b.text || "";
+      const own = b.status === "own", silent = b.key === "employees";
+      const keep = () => { if (area.value.trim() && area.value.trim() !== (b.text || "").trim()) set({ blocks: { [b.key]: area.value } }); };
+      const row = h("div", { class: "row" });
+      if (!own) {
+        if (b.starting_text && !b.text) row.append(h("button", { class: "btn small", onclick: () => { area.value = b.starting_text; area.focus(); } }, P.starting));
+        if (!silent || b.text) row.append(h("button", { class: "btn small primary", onclick: keep }, P.save));
+        if (b.status !== "required") row.append(h("button", { class: "btn small", onclick: () => set({ blocks: { [b.key]: false } }) }, P.none));
+      }
+      const editing = b.use || opened[b.key];
+      const body = editing ? [own ? h("p", { class: "small" }, b.text) : silent && !b.text ? h("div", { class: "small muted" }, P.people + ": " + (last.given.employees === undefined ? P.below : last.given.employees)) : area, row]
+        : [h("div", { class: "row" }, h("button", { class: "btn small", onclick: () => { if (silent) set({ blocks: { [b.key]: true } }); else { opened[b.key] = true; draw(last); } } }, b.status === "ask" ? P.yes : P.add),
+          b.status === "ask" && b.unanswered ? h("button", { class: "btn small", onclick: () => set({ blocks: { [b.key]: false } }) }, P.no) : null)];
+      return h("div", { class: "check " + (b.missing ? "info" : b.use ? "ok" : "maybe") }, h("span", { class: "mark2" }, b.missing ? "?" : b.use ? "✓" : "+"),
+        h("div", { class: "grow" }, h("div", null, b.title + " ", chip(tag[b.status][0], tag[b.status][1])), b.why ? h("div", { class: "small muted" }, b.why) : null, body));
+    }
+    let last;
+    function draw(r) {
+      last = r;
+      const g = r.given, front = r.blocks.filter((b) => b.status !== "optional" || b.use || opened[b.key]), rest = r.blocks.filter((b) => !front.includes(b));
+      const lack = (m) => { const [k, v] = m.what.split(":"), b = r.blocks.find((x) => x.key === v), t = P.lack[k]; return k === "block" ? t(b.title, b.unanswered) : typeof t === "function" ? t(v) : t || m.text; };
+      const industry = h("select", { "aria-label": P.industry, onchange: (e) => e.target.value && set({ industry: e.target.value }) }, h("option", { value: "" }, P.pick),
+        Object.entries(r.industries).map(([k, v]) => h("option", { value: k, selected: g.industry === k }, v)));
+      const chosen = g.figures || [];
+      const figs = Object.entries(r.figures).map(([k, v]) => h("label", { class: "row small" }, h("input", { type: "checkbox", checked: chosen.includes(k), onchange: (e) => set({ figures: chosen.filter((x) => x !== k).concat(e.target.checked ? [k] : []) }) }),
+        v, r.suggested_figures.includes(k) ? chip(P.sugFig, "good") : null));
+      const lines = (g.signers || []).map((x) => x.name + ", " + x.role).join("\n");
+      const details = h("form", { class: "settings", onsubmit: (e) => {
+        e.preventDefault();
+        const f = Object.fromEntries(new FormData(e.target).entries()), a = { place: f.place, sign_date: f.sign_date || null, agm_date: f.agm_date || null,
+          signers: f.signers.split("\n").map((x) => x.split(",")).filter((x) => x[0].trim()).map((x) => ({ name: x[0].trim(), role: x.slice(1).join(",").trim() })) };
+        a.employees = f.employees.trim() ? Number(f.employees.replace(",", ".")) : null;
+        a.dividend_cents = f.dividend.trim() ? parseKr(f.dividend) : null;
+        const years = {};
+        for (const m of missing) {
+          const n = parseKr(f["s" + m] || ""), q = parseKr(f["r" + m] || ""), s = Number((f["p" + m] || "").replace(",", ".") || NaN);
+          if (n !== null && q !== null && !Number.isNaN(s)) years[m] = { net_sales_cents: n, result_cents: q, solidity_percent: s };
+        }
+        if (Object.keys(years).length) a.years = years;
+        set(a);
+      } });
+      const missing = r.missing.filter((m) => m.what.startsWith("years:")).map((m) => m.what.slice(6));
+      const inp = (name, label, value, type) => h("label", null, h("span", null, label), h("input", { name, type: type || "text", value: value === undefined || value === null ? "" : String(value) }));
+      const signers = h("textarea", { name: "signers", rows: 2 });
+      signers.value = lines;
+      details.append(h("div", { class: "cols" }, inp("employees", P.people, g.employees), inp("dividend", P.dividend, g.dividend_cents ? g.dividend_cents / 100 : ""), inp("place", P.place, g.place),
+        inp("sign_date", P.signed, g.sign_date, "date"), inp("agm_date", P.agm, g.agm_date, "date")), h("label", null, h("span", null, P.signers), signers),
+        ...missing.map((y) => h("div", { class: "cols" }, inp("s" + y, y + ": " + P.sales), inp("r" + y, y + ": " + P.result), inp("p" + y, y + ": " + P.solid))), h("button", { class: "btn small primary" }, P.save));
+      fill(el, card(P.ar, h("span", null, chip(r.draft ? P.draft : P.ready, r.draft ? "draft" : "good")),
+        h("div", { class: "row" }, h("a", { class: "btn small", target: "_blank", rel: "noopener", href: "/export/annual?fiscal_year=" + S.fy }, P.open),
+          !r.draft && g.agm_date ? h("a", { class: "btn small", target: "_blank", rel: "noopener", href: "/export/annual?certified=1&fiscal_year=" + S.fy }, P.certified) : null),
+        r.missing.length ? h("div", { class: "note section-gap" }, h("strong", null, P.left), h("ul", { class: "rules" }, r.missing.map((m) => h("li", null, lack(m))))) : null,
+        h("label", { class: "row section-gap" }, P.industry, industry), h("p", { class: "small muted" }, P.industryHint),
+        front.map(block),
+        h("details", { class: "section-gap" }, h("summary", null, P.more), rest.map(block)),
+        h("details", { class: "section-gap" }, h("summary", null, P.figures), figs, r.own_figure_ideas.length ? h("p", { class: "small muted" }, P.ideas + r.own_figure_ideas.join(" · ")) : null),
+        h("details", { class: "section-gap", open: r.missing.some((m) => m.what === "signers" || m.what.startsWith("years:")) }, h("summary", null, P.details), details)));
+    }
+    try { draw(await api("annual_report", { fiscal_year: S.fy })); } catch (e) { fill(el, card(P.ar, null, h("p", { class: "muted" }, e.message))); }
+  }
+
   const said = (x) => { const t = L.monthCheck[x.check][1]; return typeof t === "function" ? t(x) : t; };
 
   // --- plans: what is spread over months, approved once and booked month by month ------------------------------
@@ -1830,7 +1955,14 @@
             const reason = prompt(L.reopenPrompt);
             if (reason && await act(() => api("reopen_accounting_period", { month: m.month, reason }), L.open)) reload();
           } }, L.reopen) : null)))))), h("div", { class: "section-gap" }, plansCard), ye);
-    if (r.date_from <= S.ctx.today) await yearEnd(ye, reload);
+    if (r.date_from <= S.ctx.today) {
+      await yearEnd(ye, reload);
+      if (S.ctx.legal_form === "AB") {
+        const tax = h("div", { class: "section-gap" }), report = h("div", { class: "section-gap" });
+        main.append(report, tax);
+        await Promise.all([annualReport(report), taxReturn(tax)]);
+      }
+    }
   };
 
   VIEWS.accounts = async () => {

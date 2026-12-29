@@ -20,6 +20,9 @@
 !approvals.py
 !files.py
 !archive.py
+!k2.py
+!ink2.py
+!annual.py
 !entrypoint.sh
 !static
 !data
